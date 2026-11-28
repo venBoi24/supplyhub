@@ -21,17 +21,14 @@ export function getDatabase(): PrismaClient {
     new PrismaClient({
       adapter: new PrismaPg({
         connectionString: getServerEnv().DATABASE_URL,
-        // The local `prisma dev` server rejects additional sessions once one is held.
-        // Serializing through a single connection keeps development reliable; deployed
-        // databases use the driver's pool default.
-        max: process.env.NODE_ENV === "production" ? undefined : 1,
+        // Keep a single shared client and a small pool to avoid exhausting Supabase's
+        // connection limit across Next.js route workers.
+        max: process.env.NODE_ENV === "production" ? 5 : 1,
       }),
       log: ["error"],
     });
 
-  if (process.env.NODE_ENV !== "production") {
-    globalForPrisma.__supplyhubPrisma = prismaClient;
-  }
+  globalForPrisma.__supplyhubPrisma = prismaClient;
 
   return prismaClient;
 }
