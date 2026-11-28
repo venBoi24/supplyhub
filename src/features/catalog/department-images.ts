@@ -6,6 +6,7 @@ export const DEPARTMENT_IMAGES: Record<string, string> = {
   textiles: "/images/departments/textiles.jpg.jpg",
   "gaming-consoles": "/images/departments/consoles.jpg.jpg",
   "audio-headphones": "/images/departments/headphones.jpg.jpg",
+  "cameras-drones": "/images/departments/camera.jpg.jpg",
   "laptops-computers": "/images/departments/laptops%20&%20computers.jpg.jpg",
   "monitors-displays": "/images/departments/monitors.jpg.jpg",
   networking: "/images/departments/networking.jpg.jpg",
