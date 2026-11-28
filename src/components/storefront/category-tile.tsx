@@ -1,6 +1,6 @@
 "use client";
 
-import { PackageSearch } from "lucide-react";
+
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
@@ -87,9 +87,13 @@ export function CategoryTile({ category, priority = false }: CategoryTileProps) 
             />
           ))
         ) : (
-          <div className="grid size-full place-items-center text-muted-foreground">
-            <PackageSearch className="size-8" aria-hidden="true" />
-          </div>
+          <Image
+            src="/images/demo/placeholder.jpg"
+            alt=""
+            fill
+            sizes="(min-width: 1024px) 23vw, (min-width: 640px) 31vw, 46vw"
+            className="object-contain p-4"
+          />
         )}
 
         <div
