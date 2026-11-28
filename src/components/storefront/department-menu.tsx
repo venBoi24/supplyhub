@@ -13,6 +13,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { departmentImageFor } from "@/features/catalog/department-images";
 import { useI18n } from "@/i18n/client";
 
 export interface DepartmentMenuProps {
@@ -38,6 +39,7 @@ export function DepartmentMenu({ categories }: DepartmentMenuProps) {
         <DropdownMenuLabel>{t("nav.browseByDepartment")}</DropdownMenuLabel>
         {categories.map((category) => {
           const thumb = category.images?.[0];
+          const cover = !thumb ? departmentImageFor(category.slug) : null;
 
           return (
             <DropdownMenuItem key={category.slug} asChild>
@@ -52,6 +54,14 @@ export function DepartmentMenu({ categories }: DepartmentMenuProps) {
                     width={40}
                     height={40}
                     className="size-10 shrink-0 rounded-md object-cover"
+                  />
+                ) : cover ? (
+                  <Image
+                    src={cover}
+                    alt=""
+                    width={40}
+                    height={40}
+                    className="size-10 shrink-0 rounded-md object-contain"
                   />
                 ) : (
                   <span className="grid size-10 shrink-0 place-items-center rounded-md bg-surface-muted text-muted-foreground">

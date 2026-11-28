@@ -5,6 +5,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
+import { departmentImageFor } from "@/features/catalog/department-images";
 import type { CategorySummary } from "@/features/catalog/types";
 import { useT } from "@/i18n/client";
 
@@ -16,11 +17,13 @@ export interface CategoryTileProps {
 export function CategoryTile({ category, priority = false }: CategoryTileProps) {
   const t = useT();
   const [active, setActive] = useState(0);
+  const [imageFailed, setImageFailed] = useState(false);
   const timers = useRef<{
     first?: ReturnType<typeof setTimeout>;
     repeat?: ReturnType<typeof setInterval>;
   }>({});
   const images = category.images;
+  const departmentImage = departmentImageFor(category.slug);
 
   useEffect(() => {
     const current = timers.current;
@@ -86,10 +89,20 @@ export function CategoryTile({ category, priority = false }: CategoryTileProps) 
               }`}
             />
           ))
-        ) : (
+        ) : imageFailed || !departmentImage ? (
           <div className="grid size-full place-items-center text-muted-foreground">
             <PackageSearch className="size-8" aria-hidden="true" />
           </div>
+        ) : (
+          <Image
+            src={departmentImage}
+            alt=""
+            fill
+            priority={priority}
+            sizes="(min-width: 1024px) 23vw, (min-width: 640px) 31vw, 46vw"
+            className="object-contain p-4 transition-transform duration-700 ease-out group-hover:scale-[1.02]"
+            onError={() => setImageFailed(true)}
+          />
         )}
 
         <div

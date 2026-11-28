@@ -1,4 +1,7 @@
+import Image from "next/image";
 import Link from "next/link";
+
+import { departmentImageFor } from "@/features/catalog/department-images";
 
 import { listCategorySummaries, listVendorSummaries } from "@/features/catalog/queries";
 import { getServerI18n } from "@/i18n/server";
@@ -34,13 +37,28 @@ export async function SiteFooter() {
                   {t("footer.allObjects")}
                 </Link>
               </li>
-              {categories.map((category) => (
-                <li key={category.slug}>
-                  <Link href={`/categories/${category.slug}`} className={footerLinkClassName}>
-                    {category.name}
-                  </Link>
-                </li>
-              ))}
+              {categories.map((category) => {
+                const image = departmentImageFor(category.slug);
+                return (
+                  <li key={category.slug}>
+                    <Link
+                      href={`/categories/${category.slug}`}
+                      className="inline-flex w-fit items-center gap-2 text-sm text-primary-foreground/70 transition-colors hover:text-primary-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-foreground focus-visible:ring-offset-2 focus-visible:ring-offset-primary"
+                    >
+                      {image ? (
+                        <Image
+                          src={image}
+                          alt=""
+                          width={20}
+                          height={20}
+                          className="size-5 shrink-0 rounded object-contain"
+                        />
+                      ) : null}
+                      {category.name}
+                    </Link>
+                  </li>
+                );
+              })}
             </ul>
           </div>
 
