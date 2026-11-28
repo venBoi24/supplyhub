@@ -100,7 +100,7 @@ export function CategoryTile({ category, priority = false }: CategoryTileProps) 
             fill
             priority={priority}
             sizes="(min-width: 1024px) 23vw, (min-width: 640px) 31vw, 46vw"
-            className="object-contain p-4 transition-transform duration-700 ease-out group-hover:scale-[1.02]"
+            className="object-cover transition-transform duration-700 ease-out group-hover:scale-[1.02]"
             onError={() => setImageFailed(true)}
           />
         )}
