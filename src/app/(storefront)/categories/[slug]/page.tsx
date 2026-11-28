@@ -64,9 +64,7 @@ async function CategoryContent({
     listProductPage({ category: category.slug, sort: query.sort, page: query.page }),
     listCategorySummaries(),
   ]);
-  const banner = category.images[0] ?? (category.coverImageUrl
-    ? { src: category.coverImageUrl, alt: category.name, width: 1200, height: 514 }
-    : undefined);
+  const banner = category.images[0];
 
   return (
     <PageShell className="pt-10 sm:pt-14">

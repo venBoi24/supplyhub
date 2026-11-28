@@ -286,13 +286,6 @@ export const createCategoryInputSchema = (t: Translator) =>
         .max(600, { error: t("validation.maxCharacters", { max: 600 }) })
         .default(""),
     ),
-    coverImageUrl: z.preprocess(
-      trimmed,
-      z
-        .string()
-        .max(2000, { error: t("validation.maxCharacters", { max: 2000 }) })
-        .default(""),
-    ),
   });
 
 export const createProductModerationSchema = (t: Translator) =>

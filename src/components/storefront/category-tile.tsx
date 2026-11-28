@@ -21,7 +21,6 @@ export function CategoryTile({ category, priority = false }: CategoryTileProps) 
     repeat?: ReturnType<typeof setInterval>;
   }>({});
   const images = category.images;
-  const coverImage = category.coverImageUrl;
 
   useEffect(() => {
     const current = timers.current;
@@ -87,15 +86,6 @@ export function CategoryTile({ category, priority = false }: CategoryTileProps) 
               }`}
             />
           ))
-        ) : coverImage ? (
-          <Image
-            src={coverImage}
-            alt=""
-            fill
-            priority={priority}
-            sizes="(min-width: 1024px) 23vw, (min-width: 640px) 31vw, 46vw"
-            className="object-contain p-4 transition-transform duration-700 ease-out group-hover:scale-[1.02]"
-          />
         ) : (
           <div className="grid size-full place-items-center text-muted-foreground">
             <PackageSearch className="size-8" aria-hidden="true" />

@@ -19,7 +19,6 @@ export function CategoryForm({
     slug: string;
     headline: string;
     description: string;
-    coverImageUrl?: string | null;
   };
 }) {
   const t = useT();
@@ -97,23 +96,6 @@ export function CategoryForm({
           aria-describedby={
             errors?.description ? `${prefix}-category-description-error` : undefined
           }
-        />
-      </Field>
-
-      <Field
-        label={t("admin.coverImage")}
-        htmlFor={`${prefix}-category-cover-image`}
-        hint={t("common.optional")}
-        error={errors?.coverImageUrl}
-      >
-        <Input
-          id={`${prefix}-category-cover-image`}
-          name="coverImageUrl"
-          defaultValue={category?.coverImageUrl ?? ""}
-          type="url"
-          placeholder="https://..."
-          aria-invalid={errors?.coverImageUrl ? true : undefined}
-          aria-describedby={errors?.coverImageUrl ? `${prefix}-category-cover-image-error` : undefined}
         />
       </Field>
 

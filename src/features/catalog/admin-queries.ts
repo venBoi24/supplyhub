@@ -39,7 +39,6 @@ export interface AdminCategorySummary {
   slug: string;
   headline: string;
   description: string;
-  coverImageUrl: string | null;
   status: CategoryStatus;
   sortOrder: number;
   productCount: number;
@@ -176,7 +175,6 @@ export async function listAdminCategories(): Promise<AdminCategorySummary[]> {
     slug: category.slug,
     headline: category.headline,
     description: category.description,
-    coverImageUrl: category.coverImageUrl,
     status: category.status,
     sortOrder: category.sortOrder,
     productCount: category._count.products,
@@ -265,7 +263,6 @@ export async function getAdminCategory(id: string): Promise<AdminCategorySummary
     slug: category.slug,
     headline: category.headline,
     description: category.description,
-    coverImageUrl: category.coverImageUrl,
     status: category.status,
     sortOrder: category.sortOrder,
     productCount: category._count.products,

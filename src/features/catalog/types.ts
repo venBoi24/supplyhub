@@ -13,7 +13,6 @@ export interface Category {
   name: string;
   headline: string;
   description: string;
-  coverImageUrl?: string | null;
 }
 
 export interface Vendor {
