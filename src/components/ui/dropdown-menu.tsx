@@ -18,7 +18,7 @@ export function DropdownMenuContent({
       <DropdownMenuPrimitive.Content
         sideOffset={sideOffset}
         className={cn(
-          "z-50 min-w-56 rounded-lg border border-border bg-surface p-1.5 shadow-[0_24px_60px_-28px_rgb(6_10_20/0.5)]",
+          "z-50 max-h-[var(--radix-dropdown-menu-content-available-height)] min-w-56 overflow-y-auto rounded-lg border border-border bg-surface p-1.5 shadow-[0_24px_60px_-28px_rgb(6_10_20/0.5)]",
           "data-[state=open]:animate-[overlay-fade-in_140ms_ease-out]",
           className,
         )}
