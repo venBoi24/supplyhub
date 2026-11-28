@@ -138,6 +138,7 @@
     "signedIn": "Signed in",
     "studioWorkspace": "Studio workspace",
     "vendorApplications": "Vendor applications",
+    "coverImage": "Cover image",
     "more": "More",
     "accountTypeLabel": "Account Type Label",
     "active": "Active",
@@ -1068,6 +1069,8 @@
   "admin": {
     "nav": "Administration",
     "vendors": "Vendors",
+    "vendorApplications": "Vendor applications",
+    "coverImage": "Cover image",
     "more": "More",
     "orders": "Orders",
     "users": "Users",

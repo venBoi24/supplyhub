@@ -92,12 +92,14 @@ function mapCategory(category: {
   slug: string;
   headline: string;
   description: string;
+  coverImageUrl?: string | null;
 }): Category {
   return {
     slug: category.slug,
     name: category.name,
     headline: category.headline,
     description: category.description,
+    coverImageUrl: category.coverImageUrl,
   };
 }
 
@@ -327,6 +329,7 @@ export async function listCategorySummaries(): Promise<CategorySummary[]> {
       slug: true,
       headline: true,
       description: true,
+      coverImageUrl: true,
       products: {
         where: { status: "PUBLISHED", vendor: { status: "APPROVED" } },
         orderBy: [{ createdAt: "desc" }],

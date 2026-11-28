@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { FolderTree, Plus } from "lucide-react";
+import Image from "next/image";
 import Link from "next/link";
 import { Suspense } from "react";
 
@@ -103,11 +104,21 @@ async function AdminCategoriesContent({
           {categories.map((category) => (
             <li key={category.id}>
               <div className="flex flex-wrap items-center justify-between gap-4 p-5 sm:p-6">
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2.5">
-                    <h2 className="font-display text-xl font-medium tracking-[-0.02em]">
-                      {category.name}
-                    </h2>
+                <div className="flex min-w-0 items-start gap-4">
+                  {category.coverImageUrl ? (
+                    <Image
+                      src={category.coverImageUrl}
+                      alt=""
+                      width={56}
+                      height={56}
+                      className="size-14 shrink-0 rounded-lg object-contain bg-surface-muted"
+                    />
+                  ) : null}
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <h2 className="font-display text-xl font-medium tracking-[-0.02em]">
+                        {category.name}
+                      </h2>
                     <Badge tone={category.status === "ACTIVE" ? "success" : "neutral"}>
                       {category.status === "ACTIVE"
                         ? t("admin.status.active")
@@ -122,6 +133,7 @@ async function AdminCategoriesContent({
                   ) : null}
                 </div>
 
+                </div>
                 <div className="flex min-w-0 flex-wrap items-center gap-4">
                   <dl className="flex flex-wrap gap-4 text-sm">
                     <div>

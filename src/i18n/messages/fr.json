@@ -138,6 +138,7 @@
     "signedIn": "Connecté",
     "studioWorkspace": "Espace studio",
     "vendorApplications": "Candidatures vendeur",
+    "coverImage": "Image de couverture",
     "more": "Plus",
     "accountTypeLabel": "Account Type Label",
     "active": "Active",
@@ -1068,6 +1069,8 @@
   "admin": {
     "nav": "Administration",
     "vendors": "Vendeurs",
+    "vendorApplications": "Candidatures vendeurs",
+    "coverImage": "Image de couverture",
     "more": "Plus",
     "orders": "Commandes",
     "users": "Utilisateurs",

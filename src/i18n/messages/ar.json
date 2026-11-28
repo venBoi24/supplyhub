@@ -138,6 +138,7 @@
     "signedIn": "تم تسجيل الدخول",
     "studioWorkspace": "مساحة عمل الاستوديو",
     "vendorApplications": "طلبات انضمام البائعين",
+    "coverImage": "صورة الغلاف",
     "more": "المزيد",
     "accountTypeLabel": "Account Type Label",
     "active": "Active",
@@ -1068,6 +1069,8 @@
   "admin": {
     "nav": "الإدارة",
     "vendors": "البائعون",
+    "vendorApplications": "طلبات البائعين",
+    "coverImage": "صورة الغلاف",
     "more": "المزيد",
     "orders": "الطلبات",
     "users": "المستخدمون",

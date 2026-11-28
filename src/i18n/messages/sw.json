@@ -138,6 +138,7 @@
     "signedIn": "Umeingia",
     "studioWorkspace": "Nafasi ya kazi ya studio",
     "vendorApplications": "Maombi ya wauzaji",
+    "coverImage": "Picha ya jalada",
     "more": "Zaidi",
     "accountTypeLabel": "Account Type Label",
     "active": "Active",
@@ -1068,6 +1069,8 @@
   "admin": {
     "nav": "Utawala",
     "vendors": "Wauzaji",
+    "vendorApplications": "Maombi ya wauzaji",
+    "coverImage": "Picha ya jalada",
     "more": "Zaidi",
     "orders": "Oda",
     "users": "Watumiaji",
