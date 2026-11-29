@@ -1,9 +1,10 @@
-import { LogOut, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
-import { Wordmark } from "@/components/storefront/wordmark";
+
 import { Button } from "@/components/ui/button";
+import { StudioAccountMenu } from "@/components/vendor/studio-account-menu";
 import { StudioNav } from "@/components/vendor/studio-nav";
 import { StudioBottomNav } from "@/components/vendor/studio-bottom-nav";
 import { VendorStatusBadge } from "@/components/vendors/vendor-status-badge";
@@ -33,12 +34,12 @@ export async function StudioShell({ studio, children }: StudioShellProps) {
           <Link
             href="/"
             aria-label={t("studio.studioHomeAria")}
-            className="inline-flex shrink-0 rounded-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-surface focus-visible:outline-none"
+            className="inline-flex shrink-0 items-center justify-center rounded-[4px] border border-current px-2 py-1 font-display text-[1.05rem] font-semibold focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-surface focus-visible:outline-none"
           >
-            <Wordmark compact />
+            S
           </Link>
 
-          <span aria-hidden="true" className="hidden h-6 w-px shrink-0 bg-border sm:block" />
+          <span aria-hidden="true" className="h-6 w-px shrink-0 bg-border" />
 
           <div className="flex min-w-0 items-center gap-2">
             <span
@@ -62,7 +63,7 @@ export async function StudioShell({ studio, children }: StudioShellProps) {
             {studio.status ? (
               <VendorStatusBadge
                 status={studio.status}
-                className="hidden rounded-full font-sans text-[0.6563rem] font-medium tracking-normal normal-case sm:inline-flex"
+                className="rounded-full font-sans text-[0.625rem] font-medium tracking-normal normal-case"
               />
             ) : null}
             {approved && studio.slug ? (
@@ -71,25 +72,14 @@ export async function StudioShell({ studio, children }: StudioShellProps) {
               </Button>
             ) : null}
             {approved ? (
-              <Button asChild size="sm">
+              <Button asChild size="sm" className="hidden sm:inline-flex">
                 <Link href="/vendor/products/new">
                   <Plus className="size-4" aria-hidden="true" />
                   <span className="hidden sm:inline">{t("studio.addObject")}</span>
                 </Link>
               </Button>
             ) : null}
-            <form action={signOutAction}>
-              <Button
-                type="submit"
-                variant="ghost"
-                size="sm"
-                aria-label={t("account.signOut")}
-                className="gap-1.5 text-muted-foreground hover:text-foreground"
-              >
-                <LogOut className="size-4" aria-hidden="true" />
-                <span className="hidden sm:inline">{t("account.signOut")}</span>
-              </Button>
-            </form>
+            <StudioAccountMenu name={studio.name} slug={studio.slug} signOutAction={signOutAction} />
           </div>
         </div>
       </header>
