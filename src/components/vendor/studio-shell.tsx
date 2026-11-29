@@ -29,7 +29,7 @@ export async function StudioShell({ studio, children }: StudioShellProps) {
   return (
     <div className="flex min-h-dvh flex-col bg-background">
       <header className="sticky top-0 z-40 border-b border-border bg-surface">
-        <div className="mx-auto flex h-16 w-full max-w-[1180px] items-center gap-3 px-4 sm:px-6">
+        <div className="mx-auto flex h-16 w-full max-w-[1180px] flex-wrap items-center gap-3 px-4 sm:px-6">
           <Link
             href="/"
             aria-label={t("studio.studioHomeAria")}
@@ -74,7 +74,7 @@ export async function StudioShell({ studio, children }: StudioShellProps) {
               <Button asChild size="sm">
                 <Link href="/vendor/products/new">
                   <Plus className="size-4" aria-hidden="true" />
-                  {t("studio.addObject")}
+                  <span className="hidden sm:inline">{t("studio.addObject")}</span>
                 </Link>
               </Button>
             ) : null}
