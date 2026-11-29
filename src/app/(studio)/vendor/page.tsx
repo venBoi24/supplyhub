@@ -220,10 +220,16 @@ async function VendorContent({
       />
 
       <StudioSetupPanel
-        hasProfile={Boolean((vendor.story ?? vendor.description) && vendor.departments.length)}
-        hasLocation={vendor.latitude !== null && vendor.longitude !== null}
-        objectCount={stats.total}
-        submittedCount={stats.total}
+        hasCompany={Boolean(vendor.name && (vendor.businessDescription ?? vendor.story ?? vendor.description))}
+        hasShop={Boolean(
+          vendor.name &&
+            vendor.contactPhone &&
+            vendor.address &&
+            vendor.latitude !== null &&
+            vendor.longitude !== null,
+        )}
+        hasVerification={vendor.verificationStatus !== "PENDING"}
+        hasProducts={stats.total > 0}
       />
 
       <div className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-4">

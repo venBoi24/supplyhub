@@ -40,14 +40,14 @@ const approvedVendor: Actor = {
   ...customer,
   id: "user-vendor",
   role: "VENDOR",
-  vendor: { id: "vendor-1", status: "APPROVED" },
+  vendor: { id: "vendor-1", status: "APPROVED", verificationStatus: "APPROVED" },
 };
 
 const pendingVendor: Actor = {
   ...customer,
   id: "user-pending",
   role: "VENDOR",
-  vendor: { id: "vendor-pending", status: "PENDING" },
+  vendor: { id: "vendor-pending", status: "PENDING", verificationStatus: "PENDING" },
 };
 
 describe("requireActor", () => {

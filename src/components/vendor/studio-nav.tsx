@@ -1,6 +1,6 @@
 "use client";
 
-import { LayoutDashboard, Package, ReceiptText, Truck, UserRound, Wallet } from "lucide-react";
+import { LayoutDashboard, Package, ReceiptText, ShieldCheck, Store, UserRound, Wallet } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
@@ -17,6 +17,24 @@ export const studioTabs = [
     active: (pathname: string) => pathname === "/vendor",
   },
   {
+    href: "/vendor/company",
+    labelKey: "studio.companyDetails",
+    icon: UserRound,
+    active: (pathname: string) => pathname.startsWith("/vendor/company"),
+  },
+  {
+    href: "/vendor/shop",
+    labelKey: "studio.shopDetails",
+    icon: Store,
+    active: (pathname: string) => pathname.startsWith("/vendor/shop"),
+  },
+  {
+    href: "/vendor/verification",
+    labelKey: "studio.verification",
+    icon: ShieldCheck,
+    active: (pathname: string) => pathname.startsWith("/vendor/verification"),
+  },
+  {
     href: "/vendor/products",
     labelKey: "studio.products",
     icon: Package,
@@ -29,22 +47,10 @@ export const studioTabs = [
     active: (pathname: string) => pathname.startsWith("/vendor/orders"),
   },
   {
-    href: "/delivery-live?persona=seller",
-    labelKey: "studio.deliveries",
-    icon: Truck,
-    active: () => false,
-  },
-  {
     href: "/vendor/earnings",
     labelKey: "studio.earnings",
     icon: Wallet,
     active: (pathname: string) => pathname.startsWith("/vendor/earnings"),
-  },
-  {
-    href: "/vendor/profile",
-    labelKey: "studio.profile",
-    icon: UserRound,
-    active: (pathname: string) => pathname.startsWith("/vendor/profile"),
   },
 ] as const;
 

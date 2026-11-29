@@ -25,6 +25,12 @@ export const getSessionActor = cache(async (): Promise<Actor | null> => {
     role: user.role,
     status: user.status,
     vendor:
-      user.vendorId && user.vendorStatus ? { id: user.vendorId, status: user.vendorStatus } : null,
+      user.vendorId && user.vendorStatus
+        ? {
+            id: user.vendorId,
+            status: user.vendorStatus,
+            verificationStatus: user.vendorVerificationStatus ?? "PENDING",
+          }
+        : null,
   };
 });

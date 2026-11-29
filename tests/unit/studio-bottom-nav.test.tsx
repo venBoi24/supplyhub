@@ -40,9 +40,10 @@ describe("StudioBottomNav", () => {
     for (const [name, href] of [
       ["Products", "/vendor/products"],
       ["Orders", "/vendor/orders"],
-      ["Deliveries", "/delivery-live?persona=seller"],
       ["Earnings", "/vendor/earnings"],
-      ["Studio profile", "/vendor/profile"],
+      ["Company details", "/vendor/company"],
+      ["Shop details", "/vendor/shop"],
+      ["Verification", "/vendor/verification"],
     ] as const) {
       expect(within(nav).getByRole("link", { name })).toHaveAttribute("href", href);
     }

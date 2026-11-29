@@ -1,8 +1,14 @@
-import type { UserRole, UserStatus, VendorStatus } from "@/generated/prisma/enums";
+import type {
+  UserRole,
+  UserStatus,
+  VendorStatus,
+  VendorVerificationStatus,
+} from "@/generated/prisma/enums";
 
 export interface ActorVendor {
   id: string;
   status: VendorStatus;
+  verificationStatus: VendorVerificationStatus;
 }
 
 export interface Actor {

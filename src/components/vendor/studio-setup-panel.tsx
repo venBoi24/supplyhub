@@ -1,4 +1,4 @@
-import { Check, MapPin, Package, Send, UserRound } from "lucide-react";
+import { Check, MapPin, Package, ShieldCheck, UserRound } from "lucide-react";
 import Link from "next/link";
 
 import type { LucideIcon } from "lucide-react";
@@ -6,10 +6,10 @@ import type { LucideIcon } from "lucide-react";
 import { getServerI18n } from "@/i18n/server";
 
 export interface StudioSetupPanelProps {
-  hasProfile: boolean;
-  hasLocation: boolean;
-  objectCount: number;
-  submittedCount: number;
+  hasCompany: boolean;
+  hasShop: boolean;
+  hasVerification: boolean;
+  hasProducts: boolean;
 }
 
 interface SetupStep {
@@ -24,51 +24,51 @@ interface SetupStep {
 }
 
 export async function StudioSetupPanel({
-  hasProfile,
-  hasLocation,
-  objectCount,
-  submittedCount,
+  hasCompany,
+  hasShop,
+  hasVerification,
+  hasProducts,
 }: StudioSetupPanelProps) {
   const { t } = await getServerI18n();
   const steps: SetupStep[] = [
     {
-      key: "profile",
-      title: t("studio.setupProfileTitle"),
-      description: t("studio.setupProfileBody"),
-      done: hasProfile,
-      href: "/vendor/profile",
-      action: hasProfile ? t("studio.setupReviewProfile") : t("studio.setupCompleteProfile"),
+      key: "company",
+      title: t("studio.setupCompanyTitle"),
+      description: t("studio.setupCompanyBody"),
+      done: hasCompany,
+      href: "/vendor/company",
+      action: hasCompany ? t("studio.setupReviewCompany") : t("studio.setupCompleteCompany"),
       icon: UserRound,
       tone: "bg-mint/25 text-emerald-700 dark:text-emerald-300",
     },
     {
-      key: "location",
-      title: t("studio.setupLocationTitle"),
-      description: t("studio.setupLocationBody"),
-      done: hasLocation,
-      href: "/vendor/profile",
-      action: hasLocation ? t("studio.setupReviewLocation") : t("studio.setupSetLocation"),
+      key: "shop",
+      title: t("studio.setupShopTitle"),
+      description: t("studio.setupShopBody"),
+      done: hasShop,
+      href: "/vendor/shop",
+      action: hasShop ? t("studio.setupReviewShop") : t("studio.setupCompleteShop"),
       icon: MapPin,
       tone: "bg-sky-100 text-sky-700 dark:bg-sky-500/15 dark:text-sky-300",
     },
     {
-      key: "object",
-      title: t("studio.setupObjectTitle"),
-      description: t("studio.setupObjectBody"),
-      done: objectCount > 0,
-      href: "/vendor/products/new",
-      action: objectCount > 0 ? t("studio.setupAddAnother") : t("studio.addObject"),
-      icon: Package,
+      key: "verification",
+      title: t("studio.setupVerificationTitle"),
+      description: t("studio.setupVerificationBody"),
+      done: hasVerification,
+      href: "/vendor/verification",
+      action: hasVerification ? t("studio.setupReviewVerification") : t("studio.setupStartVerification"),
+      icon: ShieldCheck,
       tone: "bg-accent-soft text-accent",
     },
     {
-      key: "submit",
-      title: t("studio.setupSubmitTitle"),
-      description: t("studio.setupSubmitBody"),
-      done: submittedCount > 0,
-      href: "/vendor/products",
-      action: t("studio.setupViewObjects"),
-      icon: Send,
+      key: "products",
+      title: t("studio.setupProductsTitle"),
+      description: t("studio.setupProductsBody"),
+      done: hasProducts,
+      href: "/vendor/products/new",
+      action: hasProducts ? t("studio.setupAddAnother") : t("studio.addObject"),
+      icon: Package,
       tone: "bg-clay-soft text-clay",
     },
   ];

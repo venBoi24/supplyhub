@@ -83,7 +83,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           role: true,
           status: true,
           sessionVersion: true,
-          vendor: { select: { id: true, status: true } },
+          vendor: { select: { id: true, status: true, verificationStatus: true } },
         },
       });
 
@@ -100,6 +100,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       token.status = account.status;
       token.vendorId = account.vendor?.id ?? null;
       token.vendorStatus = account.vendor?.status ?? null;
+      token.vendorVerificationStatus = account.vendor?.verificationStatus ?? null;
 
       return token;
     },
@@ -109,6 +110,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       session.user.status = token.status ?? "SUSPENDED";
       session.user.vendorId = token.vendorId ?? null;
       session.user.vendorStatus = token.vendorStatus ?? null;
+      session.user.vendorVerificationStatus = token.vendorVerificationStatus ?? null;
 
       return session;
     },

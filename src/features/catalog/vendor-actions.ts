@@ -655,6 +655,119 @@ export async function updateStudioProfileAction(
   redirect("/vendor/profile?saved=1");
 }
 
+export async function updateCompanyDetailsAction(
+  _previousState: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  const { t } = await getServerI18n();
+  const { actor, vendorId } = await requireStudio();
+
+  const intendedCategories = formData
+    .getAll("intendedCategories")
+    .filter((value): value is string => typeof value === "string");
+
+  const parsed = z
+    .object({
+      companyName: z.string().trim().min(2).max(100),
+      businessType: z.string().trim().min(1).max(80),
+      businessTypeOther: z.string().trim().max(80).default(""),
+      businessDescription: z.string().trim().min(2).max(2000),
+      additionalDetails: z.string().trim().max(2000).default(""),
+    })
+    .safeParse({
+      companyName: formValue(formData, "companyName"),
+      businessType: formValue(formData, "businessType"),
+      businessTypeOther: formValue(formData, "businessTypeOther"),
+      businessDescription: formValue(formData, "businessDescription"),
+      additionalDetails: formValue(formData, "additionalDetails"),
+    });
+
+  if (!parsed.success) {
+    return { status: "error", fieldErrors: firstFieldErrors(parsed.error) };
+  }
+
+  const businessType =
+    parsed.data.businessType === "Other" && parsed.data.businessTypeOther
+      ? parsed.data.businessTypeOther
+      : parsed.data.businessType;
+
+  const database = getDatabase();
+  const activeCategories = await database.category.count({
+    where: { id: { in: intendedCategories }, status: "ACTIVE" },
+  });
+  if (intendedCategories.length > 0 && activeCategories !== new Set(intendedCategories).size) {
+    return {
+      status: "error",
+      fieldErrors: { intendedCategories: t("studio.errors.departmentsInactive") },
+    };
+  }
+
+  await database.vendor.update({
+    where: { id: vendorId },
+    data: {
+      name: parsed.data.companyName,
+      businessType,
+      businessDescription: parsed.data.businessDescription,
+      additionalInfo: parsed.data.additionalDetails,
+      intendedCategories,
+    },
+  });
+
+  logger.info("vendor.company_updated", { actorId: actor.id, vendorId });
+  revalidateCatalog();
+  redirect("/vendor/company?saved=1");
+}
+
+export async function updateShopDetailsAction(
+  _previousState: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  const { t } = await getServerI18n();
+  const { actor, vendorId } = await requireStudio();
+
+  const parsed = z
+    .object({
+      shopName: z.string().trim().min(2).max(100),
+      shopPhone: z.string().trim().max(40).default(""),
+      shopDescription: z.string().trim().max(600).default(""),
+      latitude: z.string().trim().default(""),
+      longitude: z.string().trim().default(""),
+      address: z.string().trim().max(500).default(""),
+    })
+    .safeParse({
+      shopName: formValue(formData, "shopName"),
+      shopPhone: formValue(formData, "shopPhone"),
+      shopDescription: formValue(formData, "shopDescription"),
+      latitude: formValue(formData, "latitude"),
+      longitude: formValue(formData, "longitude"),
+      address: formValue(formData, "address"),
+    });
+
+  if (!parsed.success) {
+    return { status: "error", fieldErrors: firstFieldErrors(parsed.error) };
+  }
+
+  const database = getDatabase();
+  const lat = parsed.data.latitude ? Number(parsed.data.latitude) : null;
+  const lng = parsed.data.longitude ? Number(parsed.data.longitude) : null;
+
+  await database.vendor.update({
+    where: { id: vendorId },
+    data: {
+      name: parsed.data.shopName,
+      contactPhone: parsed.data.shopPhone || null,
+      description: parsed.data.shopDescription,
+      address: parsed.data.address || null,
+      latitude: lat !== null && !Number.isNaN(lat) ? lat.toFixed(7) : null,
+      longitude: lng !== null && !Number.isNaN(lng) ? lng.toFixed(7) : null,
+    },
+  });
+
+  logger.info("vendor.shop_updated", { actorId: actor.id, vendorId });
+  revalidateCatalog();
+  redirect("/vendor/shop?saved=1");
+}
+
 class StockChangeError extends Error {
   constructor(
     message: string,

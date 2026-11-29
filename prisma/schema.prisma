@@ -25,6 +25,13 @@ enum VendorStatus {
   SUSPENDED
 }
 
+enum VendorVerificationStatus {
+  PENDING
+  SUBMITTED
+  APPROVED
+  REJECTED
+}
+
 enum AccountTokenPurpose {
   EMAIL_VERIFICATION
   PASSWORD_RESET
@@ -201,9 +208,18 @@ model Vendor {
   appealedAt        DateTime?          @map("appealed_at") @db.Timestamptz(6)
   appealReviewedAt  DateTime?          @map("appeal_reviewed_at") @db.Timestamptz(6)
   appealReviewNote  String?            @map("appeal_review_note")
+  businessType      String?            @map("business_type")
+  businessDescription String?          @map("business_description") @db.Text
+  additionalInfo    String?            @map("additional_info") @db.Text
+  intendedCategories String[]          @default([]) @map("intended_categories")
   reviewedAt        DateTime?          @map("reviewed_at") @db.Timestamptz(6)
   reviewedById      String?            @map("reviewed_by_id") @db.Uuid
   reviewedBy        User?              @relation("VendorReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+  businessLicenceKey String?           @map("business_licence_key")
+  nidaKey           String?            @map("nida_key")
+  registrationCertKey String?          @map("registration_cert_key")
+  verificationStatus VendorVerificationStatus @default(PENDING) @map("verification_status")
+  verifiedAt        DateTime?          @map("verified_at") @db.Timestamptz(6)
   departments       VendorDepartment[]
   products          Product[]
   vendorOrders      VendorOrder[]

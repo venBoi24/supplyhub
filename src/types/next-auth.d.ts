@@ -1,6 +1,11 @@
 import type { DefaultSession } from "next-auth";
 
-import type { UserRole, UserStatus, VendorStatus } from "@/generated/prisma/enums";
+import type {
+  UserRole,
+  UserStatus,
+  VendorStatus,
+  VendorVerificationStatus,
+} from "@/generated/prisma/enums";
 
 declare module "next-auth" {
   interface Session {
@@ -10,6 +15,7 @@ declare module "next-auth" {
       status: UserStatus;
       vendorId: string | null;
       vendorStatus: VendorStatus | null;
+      vendorVerificationStatus: VendorVerificationStatus | null;
     } & DefaultSession["user"];
   }
 }
@@ -21,6 +27,7 @@ declare module "@auth/core/jwt" {
     status?: UserStatus;
     vendorId?: string | null;
     vendorStatus?: VendorStatus | null;
+    vendorVerificationStatus?: VendorVerificationStatus | null;
   }
 }
 
@@ -31,5 +38,6 @@ declare module "next-auth/jwt" {
     status?: UserStatus;
     vendorId?: string | null;
     vendorStatus?: VendorStatus | null;
+    vendorVerificationStatus?: VendorVerificationStatus | null;
   }
 }

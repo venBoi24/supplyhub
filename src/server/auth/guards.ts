@@ -51,5 +51,15 @@ export async function requireApprovedVendor(
     redirect("/vendor");
   }
 
+  const verificationGatedPaths = ["/vendor/products"];
+  const needsVerification = verificationGatedPaths.some((path) => nextPath.startsWith(path));
+
+  if (
+    needsVerification &&
+    actor.vendor.verificationStatus !== "APPROVED"
+  ) {
+    redirect("/vendor/verification");
+  }
+
   return { actor, vendorId: actor.vendor.id };
 }

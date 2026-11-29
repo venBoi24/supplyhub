@@ -31,27 +31,27 @@ const approvedVendor: Actor = {
   ...baseActor,
   id: "user-vendor-1",
   role: "VENDOR",
-  vendor: { id: "vendor-1", status: "APPROVED" },
+  vendor: { id: "vendor-1", status: "APPROVED", verificationStatus: "APPROVED" },
 };
 
 const otherApprovedVendor: Actor = {
   ...baseActor,
   id: "user-vendor-2",
   role: "VENDOR",
-  vendor: { id: "vendor-2", status: "APPROVED" },
+  vendor: { id: "vendor-2", status: "APPROVED", verificationStatus: "APPROVED" },
 };
 
 const pendingOwner: Actor = {
   ...baseActor,
   id: "user-pending",
-  vendor: { id: "vendor-pending", status: "PENDING" },
+  vendor: { id: "vendor-pending", status: "PENDING", verificationStatus: "PENDING" },
 };
 
 const rejectedOwner: Actor = {
   ...baseActor,
   id: "user-rejected",
   role: "VENDOR",
-  vendor: { id: "vendor-rejected", status: "REJECTED" },
+  vendor: { id: "vendor-rejected", status: "REJECTED", verificationStatus: "PENDING" },
 };
 
 const suspendedVendor: Actor = {
