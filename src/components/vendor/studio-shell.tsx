@@ -40,10 +40,10 @@ export async function StudioShell({ studio, children }: StudioShellProps) {
 
           <span aria-hidden="true" className="hidden h-6 w-px shrink-0 bg-border sm:block" />
 
-          <div className="hidden min-w-0 items-center gap-2.5 sm:flex">
+          <div className="flex min-w-0 items-center gap-2">
             <span
               aria-hidden="true"
-              className="grid size-8 shrink-0 place-items-center rounded-full bg-primary font-display text-[0.6875rem] font-semibold text-primary-foreground"
+              className="hidden size-8 shrink-0 place-items-center rounded-full bg-primary font-display text-[0.6875rem] font-semibold text-primary-foreground sm:grid"
             >
               {studio.monogram}
             </span>
@@ -51,7 +51,7 @@ export async function StudioShell({ studio, children }: StudioShellProps) {
               <p className="truncate text-[0.8125rem] leading-tight font-semibold tracking-[-0.01em]">
                 {studio.name}
               </p>
-              <p className="text-[0.625rem] leading-tight text-muted-foreground">
+              <p className="truncate text-[0.625rem] leading-tight text-muted-foreground">
                 {t("studio.ownerAccount")}
               </p>
             </div>
