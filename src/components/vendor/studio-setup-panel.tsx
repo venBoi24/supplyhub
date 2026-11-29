@@ -66,7 +66,7 @@ export async function StudioSetupPanel({
       title: t("studio.setupSubmitTitle"),
       description: t("studio.setupSubmitBody"),
       done: submittedCount > 0,
-      href: "/vendor",
+      href: "/vendor/products",
       action: t("studio.setupViewObjects"),
       icon: Send,
       tone: "bg-clay-soft text-clay",
