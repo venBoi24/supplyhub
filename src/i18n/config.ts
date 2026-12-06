@@ -52,3 +52,23 @@ export function matchLocale(tag: string | null | undefined): Locale | null {
   const partial = LOCALES.find((l) => l === base);
   return partial ?? null;
 }
+
+/**
+ * Walk an `Accept-Language` header in the sender's own order of preference and return the
+ * first language we actually ship. Used by the server when no locale cookie exists yet, so
+ * a first-time visitor gets `<html lang>` and translated text in the same language on the
+ * very first byte — the client used to detect this after paint, which is what produced the
+ * server/client text mismatch.
+ */
+export function matchAcceptLanguage(header: string | null | undefined): Locale | null {
+  if (!header) return null;
+
+  for (const entry of header.split(",")) {
+    const tag = entry.split(";")[0]?.trim();
+    if (!tag || tag === "*") continue;
+    const matched = matchLocale(tag);
+    if (matched) return matched;
+  }
+
+  return null;
+}

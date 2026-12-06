@@ -3,8 +3,10 @@ import { Bricolage_Grotesque, Geist, Geist_Mono } from "next/font/google";
 
 import "./globals.css";
 import { PwaRegistration } from "@/components/storefront/pwa-registration";
-import { localeBootstrapScript } from "@/i18n/bootstrap";
+import { DEFAULT_LOCALE, localeDir } from "@/i18n/config";
+import { loadDictionary } from "@/i18n/dictionary";
 import { I18nProvider } from "@/i18n/client";
+import { getServerLocale } from "@/i18n/server";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -65,19 +67,28 @@ export const viewport: Viewport = {
   ],
 };
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+/**
+ * `<html lang>` and `dir` are decided per request from the same locale the Server
+ * Components below render with (`getServerLocale`), so the document never has to be
+ * corrected in the browser. That makes the root layout dynamic, which in turn means no
+ * route beneath it can promise an instant prerendered shell.
+ */
+export const instant = false;
+
+export default async function RootLayout({ children }: LayoutProps<"/">) {
+  const locale = await getServerLocale();
+  // English is already in the client bundle as the fallback dictionary; sending the whole
+  // object would only double the payload for the majority of visitors.
+  const messages = locale === DEFAULT_LOCALE ? undefined : await loadDictionary(locale);
+
   return (
     <html
-      lang="en"
+      lang={locale}
+      dir={localeDir(locale)}
       className={`${geistSans.variable} ${geistMono.variable} ${displayFace.variable}`}
-      suppressHydrationWarning
     >
-      <head>
-        {/* Stamps the real <html lang>/dir before first paint; see src/i18n/bootstrap.ts. */}
-        <script dangerouslySetInnerHTML={{ __html: localeBootstrapScript }} />
-      </head>
       <body>
-        <I18nProvider>
+        <I18nProvider initialLocale={locale} initialMessages={messages}>
           {children}
           {/* Inside the provider: it renders a translated install prompt via useT(). */}
           <PwaRegistration />

@@ -1,8 +1,15 @@
 import "server-only";
 
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 
-import { DEFAULT_LOCALE, isLocale, LOCALE_COOKIE, localeDir, type Locale } from "./config";
+import {
+  DEFAULT_LOCALE,
+  isLocale,
+  LOCALE_COOKIE,
+  localeDir,
+  matchAcceptLanguage,
+  type Locale,
+} from "./config";
 import { loadDictionary, translatorFor, type Translator } from "./dictionary";
 import {
   formatCurrency as fmtCurrency,
@@ -12,14 +19,19 @@ import {
 } from "./formatters";
 
 /**
- * Read the persisted locale from the first-party cookie. This is a request-time
- * API: call it from Server Components rendered inside a <Suspense> boundary (the
- * shared chrome already is) so Cache Components can still prerender the shell.
+ * The one locale every render — root layout, Server Components and the client provider —
+ * agrees on, so translated text never differs between HTML and hydration.
+ *
+ * Resolution order: the first-party cookie, then `Accept-Language` for a visitor who has
+ * not chosen yet, then the default. This is a request-time API, which is why the root
+ * layout declares `instant = false`: an accurate `<html lang>`/`dir` cannot come from a
+ * prerendered shell.
  */
 export async function getServerLocale(): Promise<Locale> {
-  const store = await cookies();
-  const value = store.get(LOCALE_COOKIE)?.value;
-  return isLocale(value) ? value : DEFAULT_LOCALE;
+  const value = (await cookies()).get(LOCALE_COOKIE)?.value;
+  if (isLocale(value)) return value;
+
+  return matchAcceptLanguage((await headers()).get("accept-language")) ?? DEFAULT_LOCALE;
 }
 
 export interface ServerI18n {

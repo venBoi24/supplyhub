@@ -1,6 +1,8 @@
 "use client";
 
-import { createContext, useContext, useMemo, useSyncExternalStore, type ReactNode } from "react";
+import { useContext, useMemo, useSyncExternalStore, type ReactNode } from "react";
+
+import { createRealmContext } from "@/lib/react/realm-context";
 
 import {
   fetchRoadRoute,
@@ -30,7 +32,9 @@ interface DeliveryContextValue {
   resetDemo: () => void;
 }
 
-const DeliveryContext = createContext<DeliveryContextValue | null>(null);
+// Realm-stable identity, so a dev re-evaluation of this module cannot split provider and
+// consumers onto two contexts: see src/lib/react/realm-context.ts.
+const DeliveryContext = createRealmContext<DeliveryContextValue>("supplyhub.delivery.context");
 
 interface Snapshot {
   state: DeliveryState;

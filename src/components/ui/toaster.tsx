@@ -2,7 +2,9 @@
 
 import * as ToastPrimitive from "@radix-ui/react-toast";
 import { X } from "lucide-react";
-import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useContext, useMemo, useState, type ReactNode } from "react";
+
+import { createRealmContext } from "@/lib/react/realm-context";
 
 interface ToastMessage {
   id: number;
@@ -19,7 +21,9 @@ interface ToastContextValue {
   toast: (input: ToastInput) => void;
 }
 
-const ToastContext = createContext<ToastContextValue | null>(null);
+// A realm-stable identity: see src/lib/react/realm-context.ts for why a plain createContext here
+// can hand the provider and its consumers two different contexts during a dev re-evaluation.
+const ToastContext = createRealmContext<ToastContextValue>("supplyhub.toast.context");
 
 export function useToast(): ToastContextValue {
   const context = useContext(ToastContext);

@@ -1,6 +1,8 @@
 "use client";
 
-import { createContext, useContext, useSyncExternalStore, type ReactNode } from "react";
+import { useContext, useSyncExternalStore, type ReactNode } from "react";
+
+import { createRealmContext } from "@/lib/react/realm-context";
 
 /**
  * A saved listing carries the fields the board needs to render without another fetch, so a
@@ -72,7 +74,9 @@ interface WishlistContextValue {
   toggle: (item: SavedItem) => void;
 }
 
-const WishlistContext = createContext<WishlistContextValue | null>(null);
+// Realm-stable identity, so a dev re-evaluation of this module cannot split provider and
+// consumers onto two contexts: see src/lib/react/realm-context.ts.
+const WishlistContext = createRealmContext<WishlistContextValue>("supplyhub.wishlist.context");
 
 let state: WishlistState = EMPTY_STATE;
 let started = false;

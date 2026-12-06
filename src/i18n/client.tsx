@@ -1,15 +1,9 @@
 "use client";
 
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-  useState,
-  type ReactNode,
-} from "react";
+import { useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
+
+import { createRealmContext } from "@/lib/react/realm-context";
 
 import {
   DEFAULT_LOCALE,
@@ -17,7 +11,6 @@ import {
   LOCALE_COOKIE,
   LOCALE_META,
   localeDir,
-  matchLocale,
   type Locale,
   type LocaleMeta,
 } from "./config";
@@ -49,7 +42,17 @@ export interface I18nContextValue {
   formatCurrency: (cents: number, currency?: string) => string;
 }
 
-const I18nContext = createContext<I18nContextValue | null>(null);
+/**
+ * A realm-stable context, not a bare `createContext()` call. Turbopack dev ships this module inside
+ * per-route chunks and re-evaluates it on every edit, and a single server process was measured
+ * holding four live copies of it in one realm. Each copy minting its own context means the provider
+ * renders through one and `MobileNav` reads through another, `useContext` answers `null`, and the
+ * server render fails with "useI18n must be used within <I18nProvider>" — recoverable, but the
+ * header then loses its SSR. One registry entry per name keeps every copy in agreement.
+ *
+ * Exported so a test can assert the identity survives a duplicated module instance.
+ */
+export const I18nContext = createRealmContext<I18nContextValue>("supplyhub.i18n.context");
 
 function readCookieLocale(): Locale | null {
   if (typeof document === "undefined") return null;
@@ -81,16 +84,40 @@ function persistLocale(locale: Locale) {
 
 function applyDocumentLocale(locale: Locale) {
   if (typeof document === "undefined") return;
-  document.documentElement.lang = locale;
-  document.documentElement.dir = localeDir(locale);
+  // Attribute writes, never a <head> script: the root layout already renders the same
+  // lang/dir from the same cookie, so this only has to follow an explicit switch.
+  document.documentElement.setAttribute("lang", locale);
+  document.documentElement.setAttribute("dir", localeDir(locale));
 }
 
-export function I18nProvider({ children }: { children: ReactNode }) {
+export function I18nProvider({
+  initialLocale = DEFAULT_LOCALE,
+  initialMessages,
+  children,
+}: {
+  initialLocale?: Locale;
+  /**
+   * The dictionary the server just rendered with. Omitted for the default locale, whose
+   * messages are already in the client bundle as the fallback.
+   */
+  initialMessages?: Messages;
+  children: ReactNode;
+}) {
   const router = useRouter();
-  // Start at the default so server HTML and the first client render match; the
-  // persisted preference is applied right after mount (no hydration mismatch).
-  const [locale, setLocaleState] = useState<Locale>(DEFAULT_LOCALE);
-  const [dict, setDict] = useState<Messages>(fallbackDictionary);
+  // Seeded from the server render, so the first client render produces exactly the text
+  // that is already in the HTML. A locale the server chose must never be re-learned here.
+  const [locale, setLocaleState] = useState<Locale>(initialLocale);
+  const [dict, setDict] = useState<Messages>(initialMessages ?? fallbackDictionary);
+  const [syncedLocale, setSyncedLocale] = useState<Locale>(initialLocale);
+
+  if (syncedLocale !== initialLocale) {
+    // A `router.refresh()` after a language switch re-renders this server parent with the
+    // new locale. Adopt it during the same render instead of an effect, so nothing paints
+    // in the old language first.
+    setSyncedLocale(initialLocale);
+    setLocaleState(initialLocale);
+    setDict(initialMessages ?? fallbackDictionary);
+  }
 
   const loadAndSet = useCallback((next: Locale) => {
     setLocaleState(next);
@@ -110,33 +137,29 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     [loadAndSet, router],
   );
 
+  // Two client-only sources the server can never see, handled in one subscription:
+  // another tab changing the preference, and a cookie that is gone (blocked or cleared)
+  // while localStorage still remembers the choice. Both arrive after paint, so the
+  // update happens in the callback rather than in the effect body.
   useEffect(() => {
-    const timer = window.setTimeout(() => {
-      const stored = readCookieLocale() ?? readStoredLocale();
-      if (stored) {
-        loadAndSet(stored);
-        return;
-      }
-      // First visit: honour the browser language when we support it.
-      const detected = matchLocale(typeof navigator !== "undefined" ? navigator.language : null);
-      if (detected && detected !== DEFAULT_LOCALE) {
-        persistLocale(detected);
-        loadAndSet(detected);
-        router.refresh();
-      }
-    }, 0);
-    return () => window.clearTimeout(timer);
-  }, [loadAndSet, router]);
+    const reconcileStored = () => {
+      if (readCookieLocale()) return;
+      const stored = readStoredLocale();
+      if (stored && stored !== initialLocale) loadAndSet(stored);
+    };
 
-  // Keep multiple open tabs in sync with the persisted preference.
-  useEffect(() => {
     const onStorage = (event: StorageEvent) => {
       if (event.key !== STORAGE_KEY) return;
       if (isLocale(event.newValue)) loadAndSet(event.newValue);
     };
+
+    const timer = window.setTimeout(reconcileStored, 0);
     window.addEventListener("storage", onStorage);
-    return () => window.removeEventListener("storage", onStorage);
-  }, [loadAndSet]);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("storage", onStorage);
+    };
+  }, [initialLocale, loadAndSet]);
 
   useEffect(() => {
     applyDocumentLocale(locale);
