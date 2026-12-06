@@ -63,7 +63,14 @@ async function VendorOrdersContent() {
             <li key={order.id} className="rounded-xl border border-border bg-surface p-4 sm:p-5">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
-                  <h2 className="font-mono text-sm font-medium">{order.order.orderNumber}</h2>
+                  <h2 className="font-mono text-sm font-medium">
+                    <Link
+                      href={`/vendor/orders/${order.id}`}
+                      className="underline-offset-4 hover:underline"
+                    >
+                      {order.order.orderNumber}
+                    </Link>
+                  </h2>
                   <p className="mt-1 text-xs text-muted-foreground">
                     {t("studio.orderFor", {
                       name: order.order.recipientName,
@@ -89,8 +96,14 @@ async function VendorOrdersContent() {
                   </li>
                 ))}
               </ul>
-              <div className="mt-4 border-t border-border pt-4">
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
                 <OrderStatusForm orderId={order.id} status={order.status} />
+                <Link
+                  href={`/vendor/orders/${order.id}`}
+                  className="text-xs font-medium text-accent underline-offset-4 hover:underline"
+                >
+                  {t("studio.viewOrder")}
+                </Link>
               </div>
             </li>
           ))}
