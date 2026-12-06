@@ -49,7 +49,7 @@ export function RefundForm({ orderNumber, paymentId, remainingCents, currency }:
         </Field>
 
         <Field
-          label={t("experience.protection.reason")}
+          label={t("common.reason")}
           htmlFor={reasonId}
           hint={t("payments.refund.sharedWithCustomer")}
           error={state.fieldErrors?.reason}

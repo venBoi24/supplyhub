@@ -108,11 +108,7 @@ export function InventoryPanel({
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field
-              label={t("experience.protection.reason")}
-              htmlFor="inventory-reason"
-              error={errors?.reason}
-            >
+            <Field label={t("common.reason")} htmlFor="inventory-reason" error={errors?.reason}>
               <Select id="inventory-reason" name="reason" defaultValue="RESTOCK">
                 <option value="RESTOCK">{t("studio.reasonRestock")}</option>
                 <option value="CORRECTION">{t("studio.reasonCorrection")}</option>

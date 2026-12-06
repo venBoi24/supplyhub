@@ -49,8 +49,13 @@ export function ProductLifecycleActions({
             <input type="hidden" name="adminVendorId" value={adminVendorId} />
           ) : null}
           <FormMessage state={publishState} />
-          <SubmitButton pendingLabel={t("studio.publishingPending")} disabled={imageCount === 0}>
-            {t("studio.publishObject")}
+          <SubmitButton
+            pendingLabel={
+              adminVendorId ? t("studio.publishingPending") : t("studio.submittingPending")
+            }
+            disabled={imageCount === 0}
+          >
+            {adminVendorId ? t("studio.publishObject") : t("studio.submitForReview")}
           </SubmitButton>
           {imageCount === 0 ? (
             <p className="text-xs text-muted-foreground">{t("studio.addImageBeforePublish")}</p>

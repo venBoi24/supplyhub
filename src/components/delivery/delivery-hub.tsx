@@ -87,7 +87,7 @@ function HubInner({ initialPersona }: { initialPersona: Persona }) {
               <span className="size-2 rounded-full bg-[#fb923c]" /> {t("delivery.personaBuyer")}
             </span>
             <span className="flex items-center gap-1">
-              <span className="size-2 rounded-full bg-[#f97316]" /> {t("delivery.courier")}
+              <span className="size-2 rounded-full bg-[#f97316]" /> {t("delivery.personaCourier")}
             </span>
           </div>
         </section>
