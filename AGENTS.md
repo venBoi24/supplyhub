@@ -16,15 +16,40 @@ phase requirements live in `docs/`. Read `docs/07-development-phases.md` and
 
 ## Current platform behavior
 
-- Studio products publish instantly: saving a product writes `PUBLISHED` with `publishedAt`, with no
-  administrator approval gate. Legacy `DRAFT`/`REJECTED` objects can be self-published or deleted;
-  any live object can be archived. Administrators moderate only legacy `PENDING_REVIEW` items.
+- Seller onboarding is a four-step sequence — create account, company details, shop details,
+  verification (`src/features/vendors/onboarding.ts`). Step completion is derived only from the
+  `companyCompletedAt` / `shopCompletedAt` / `verificationSubmittedAt` columns on `vendors`, and
+  `requireOnboardingAccess()` in `src/server/auth/guards.ts` refuses a skipped step server-side.
+  Company and shop details no longer live as nested panels inside `vendor/settings`.
+- The seller dashboard opens only when `vendor.verificationStatus === "APPROVED"`. A submitted
+  pack shows `/vendor/onboarding/review`; a rejected pack shows the reason on `/vendor`.
+  `requireApprovedVendor()` is the gate for every studio page.
+- A seller-created product lands in `PENDING_REVIEW` (no `publishedAt`) and is invisible on the
+  storefront until an administrator approves it in `/admin/products`. Administrators writing on
+  behalf of a vendor still publish instantly. Legacy `DRAFT`/`REJECTED` objects can be
+  self-published or deleted; any live object can be archived.
+- Private seller documents mirror the courier mechanism: same content-type, size and magic-byte
+  rules (`src/features/delivery/document-rules.ts`), a `vendor-documents/<vendorId>/<uuid>.<ext>`
+  key, rows in `vendor_documents`, and serving only through the authenticated private media route.
+  Never a public URL, never a service-worker cache.
+- The studio mobile bar is Overview / Products / Orders / Settings plus a More sheet
+  (`src/components/vendor/studio-nav.tsx`); `studioBottomTabs` and `studioMobileTabs` are the
+  approved split. It renders below `lg`, not `md`.
 - The storefront home shows new arrivals filtered by today / this week / this month
   (`src/features/catalog/new-arrivals.ts`, calendar windows on `publishedAt`).
 - The studio shell has a Sign out button and renders only studio navigation — no buyer bottom nav.
 - The UI ships in five locales (en, sw, ar, zh, fr). Server components use `getServerI18n()`; client
   components use `useI18n()` / `useT()`. The locale persists in a cookie + localStorage with no URL
-  routing.
+  routing. `getServerLocale()` resolves cookie → `Accept-Language` → default, and the root layout
+  renders `<html lang>`/`dir` from it and seeds `I18nProvider` with the same locale and dictionary —
+  there is deliberately no inline `<head>` bootstrap script, and the root layout is `instant = false`
+  because of it. Never reintroduce a client-side locale flip.
+- React contexts are created with `createRealmContext()` (`src/lib/react/realm-context.ts`), never a
+  bare `createContext()` at module scope. Turbopack dev re-evaluates shared client modules into
+  several instances inside one realm, so a per-instance context leaves the provider and its consumers
+  holding different objects — `useI18n`/`useToast`/`useWishlist`/`useDelivery` then throw during SSR and
+  Next logs "Switched to client rendering because the server rendering errored". Keep the guard hooks
+  throwing on a missing provider; the realm registry is what makes that failure impossible.
 
 ## Commands
 
