@@ -31,7 +31,7 @@ export function MobileNav({ categories, vendors }: MobileNavProps) {
   return (
     <Sheet>
       <SheetTrigger asChild>
-        <Button variant="ghost" size="icon" className="lg:hidden" aria-label={t("nav.openMenu")}>
+        <Button variant="ghost" size="icon" className="xl:hidden" aria-label={t("nav.openMenu")}>
           <Menu className="size-5" aria-hidden="true" />
         </Button>
       </SheetTrigger>

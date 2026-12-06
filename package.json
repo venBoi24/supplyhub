@@ -22,6 +22,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "playwright test",
+    "test:responsive": "playwright test --config=playwright.responsive.config.ts",
     "admin:promote": "node --env-file=.env scripts/promote-admin.mjs",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",

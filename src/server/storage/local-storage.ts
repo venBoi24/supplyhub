@@ -3,13 +3,13 @@ import "server-only";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
-import { contentTypeForKey, isStorageKey } from "./keys";
+import { contentTypeForKey, isAllowedStorageKey } from "./keys";
 import type { StorageAdapter } from "./types";
 
 const LOCAL_ROOT = path.join(process.cwd(), ".local", "uploads");
 
 export function resolveLocalObjectPath(key: string): string {
-  if (!isStorageKey(key)) {
+  if (!isAllowedStorageKey(key)) {
     throw new Error("Unsupported storage key.");
   }
 

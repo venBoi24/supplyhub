@@ -11,7 +11,8 @@ import { logger } from "@/lib/logging/logger";
 
 type AccountEmail =
   | { purpose: "verification"; to: string; token: string }
-  | { purpose: "password-reset"; to: string; token: string };
+  | { purpose: "password-reset"; to: string; token: string }
+  | { purpose: "delivery-otp"; to: string; otp: string; shipmentNumber: string };
 
 function isLocalOrigin(value: string): boolean {
   try {
@@ -57,6 +58,19 @@ function buildEmail(input: AccountEmail, env: ServerEnv): { subject: string; bod
         url.toString(),
         "",
         "This link expires in 24 hours. If you did not create an account, ignore this message.",
+      ].join("\n"),
+    };
+  }
+
+  if (input.purpose === "delivery-otp") {
+    return {
+      subject: `Your SupplyHub delivery code for ${input.shipmentNumber}`,
+      body: [
+        `Share this one-time code with your courier to confirm delivery of shipment ${input.shipmentNumber}.`,
+        "",
+        input.otp,
+        "",
+        "The code expires in 10 minutes. If you did not expect this delivery, contact SupplyHub support.",
       ].join("\n"),
     };
   }

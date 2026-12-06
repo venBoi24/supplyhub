@@ -60,7 +60,7 @@ async function OrdersContent() {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Button asChild size="sm">
-            <Link href="/delivery-live?persona=buyer">{t("orders.trackDelivery")}</Link>
+            <Link href="/account/deliveries">{t("orders.trackDelivery")}</Link>
           </Button>
           <Button asChild variant="secondary" size="sm">
             <Link href="/products">{t("orders.continueBrowsing")}</Link>

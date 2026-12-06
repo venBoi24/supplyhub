@@ -22,7 +22,11 @@ export default function VendorShopPage({ searchParams }: PageProps<"/vendor/shop
   );
 }
 
-async function ShopContent({ searchParams }: { searchParams: PageProps<"/vendor/shop">["searchParams"] }) {
+async function ShopContent({
+  searchParams,
+}: {
+  searchParams: PageProps<"/vendor/shop">["searchParams"];
+}) {
   const [{ t }, { actor, vendorId }, query] = await Promise.all([
     getServerI18n(),
     requireApprovedVendor("/vendor/shop"),
@@ -34,8 +38,15 @@ async function ShopContent({ searchParams }: { searchParams: PageProps<"/vendor/
 
   return (
     <>
-      <StudioPageHead title={t("studio.shopDetails")} description={t("studio.profileIntro", { slug: vendor.slug })} />
-      {saved ? <Notice tone="success" className="mb-4">{t("studio.profileSaved")}</Notice> : null}
+      <StudioPageHead
+        title={t("studio.shopDetails")}
+        description={t("studio.profileIntro", { slug: vendor.slug })}
+      />
+      {saved ? (
+        <Notice tone="success" className="mb-4">
+          {t("studio.profileSaved")}
+        </Notice>
+      ) : null}
       <div className="max-w-3xl rounded-xl border border-border bg-surface p-6 sm:p-8">
         <ShopDetailsForm
           defaults={{

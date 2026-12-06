@@ -6,7 +6,10 @@ import { SubmitButton } from "@/components/forms/submit-button";
 import { Field, Textarea } from "@/components/ui/field";
 import { FormMessage } from "@/components/ui/form-message";
 import { Input } from "@/components/ui/input";
-import { LocationPickerMap, type LocationPickerValue } from "@/components/vendor/location-picker-map";
+import {
+  LocationPickerMap,
+  type LocationPickerValue,
+} from "@/components/vendor/location-picker-map";
 import { updateShopDetailsAction } from "@/features/catalog/vendor-actions";
 import { initialFormState } from "@/features/identity/form-state";
 import { useActionState } from "react";
@@ -39,13 +42,25 @@ export function ShopDetailsForm({
       <input type="hidden" name="longitude" value={location.longitude ?? ""} />
       <input type="hidden" name="address" value={location.address} />
       <Field label={t("studio.shopName")} htmlFor="shopName">
-        <Input id="shopName" name="shopName" defaultValue={defaults.shopName} required maxLength={100} />
+        <Input
+          id="shopName"
+          name="shopName"
+          defaultValue={defaults.shopName}
+          required
+          maxLength={100}
+        />
       </Field>
       <Field label={t("studio.shopPhone")} htmlFor="shopPhone">
         <Input id="shopPhone" name="shopPhone" defaultValue={defaults.phone} maxLength={40} />
       </Field>
       <Field label={t("studio.shopDescription")} htmlFor="shopDescription">
-        <Textarea id="shopDescription" name="shopDescription" defaultValue={defaults.description} maxLength={600} className="min-h-24" />
+        <Textarea
+          id="shopDescription"
+          name="shopDescription"
+          defaultValue={defaults.description}
+          maxLength={600}
+          className="min-h-24"
+        />
       </Field>
       <Field label={t("studio.shopLocation")} htmlFor="shopLocation">
         <LocationPickerMap value={location} onChange={setLocation} />

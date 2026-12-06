@@ -24,11 +24,21 @@ export function VerificationCaptureForm() {
       <input ref={nidaRef} type="file" name="nida" className="hidden" />
       <input ref={regRef} type="file" name="registrationCert" className="hidden" />
 
-      <DocumentCapture label={t("studio.businessLicence")} fieldName="businessLicence" inputRef={businessRef} />
+      <DocumentCapture
+        label={t("studio.businessLicence")}
+        fieldName="businessLicence"
+        inputRef={businessRef}
+      />
       <DocumentCapture label={t("studio.nida")} fieldName="nida" inputRef={nidaRef} />
-      <DocumentCapture label={t("studio.registrationCert")} fieldName="registrationCert" inputRef={regRef} />
+      <DocumentCapture
+        label={t("studio.registrationCert")}
+        fieldName="registrationCert"
+        inputRef={regRef}
+      />
 
-      <SubmitButton pendingLabel={t("common.saving")}>{t("studio.submitVerification")}</SubmitButton>
+      <SubmitButton pendingLabel={t("common.saving")}>
+        {t("studio.submitVerification")}
+      </SubmitButton>
     </form>
   );
 }

@@ -11,6 +11,8 @@ enum UserRole {
   CUSTOMER
   VENDOR
   ADMIN
+  COURIER
+  DELIVERY_COMPANY
 }
 
 enum UserStatus {
@@ -78,6 +80,9 @@ enum OrderStatus {
 enum DeliveryMethod {
   PICKUP
   DELIVERY
+  STANDARD
+  SELLER_DELIVERY
+  STORE_PICKUP
 }
 
 enum PaymentProvider {
@@ -156,6 +161,46 @@ enum AuditAction {
   ORDER_STATUS_UPDATED
   VENDOR_APPEAL_SUBMITTED
   VENDOR_APPEAL_REVIEWED
+  COURIER_APPLICATION_SUBMITTED
+  COURIER_APPLICATION_REVIEW_STARTED
+  COURIER_APPROVED
+  COURIER_REJECTED
+  COURIER_RESUBMISSION_REQUESTED
+  COURIER_SUSPENDED
+  COURIER_DEACTIVATED
+  COURIER_DOCUMENT_UPLOADED
+  COURIER_DOCUMENT_REVIEWED
+  DELIVERY_COMPANY_SUBMITTED
+  DELIVERY_COMPANY_APPROVED
+  DELIVERY_COMPANY_REJECTED
+  DELIVERY_COMPANY_SUSPENDED
+  DELIVERY_COMPANY_DRIVER_LINKED
+  DELIVERY_COMPANY_DRIVER_REMOVED
+  SHIPMENT_CREATED
+  SHIPMENT_READY_FOR_PICKUP
+  SHIPMENT_ASSIGNED
+  SHIPMENT_REASSIGNED
+  SHIPMENT_ASSIGNMENT_ACCEPTED
+  SHIPMENT_ASSIGNMENT_DECLINED
+  SHIPMENT_STATUS_UPDATED
+  SHIPMENT_ATTEMPT_FAILED
+  SHIPMENT_RETRY_SCHEDULED
+  SHIPMENT_DELIVERED
+  SHIPMENT_FAILED
+  SHIPMENT_RETURNED
+  SHIPMENT_CANCELLED
+  DELIVERY_PROOF_RECORDED
+  DELIVERY_PRICING_UPDATED
+  DELIVERY_ZONE_UPDATED
+  COURIER_EARNING_CREATED
+  COURIER_EARNING_REVERSED
+  COURIER_PAYOUT_REQUESTED
+  COURIER_PAYOUT_APPROVED
+  COURIER_PAYOUT_PAID
+  COURIER_PAYOUT_FAILED
+  COURIER_PAYOUT_RECONCILED
+  DELIVERY_DISPUTE_OPENED
+  DELIVERY_DISPUTE_RESOLVED
 }
 
 model User {
@@ -178,6 +223,20 @@ model User {
   orders             Order[]             @relation("CustomerOrders")
   requestedRefunds   Refund[]            @relation("RefundRequester")
   createdPayouts     Payout[]            @relation("PayoutCreator")
+
+  // ---- Delivery Management (M1) ----
+  courierProfile              CourierProfile?          @relation("CourierProfile")
+  deliveryCompany             DeliveryCompany?         @relation("DeliveryCompanyOwner")
+  buyerAddresses              BuyerAddress[]           @relation("BuyerAddresses")
+  reviewedCourierApplications CourierApplication[]     @relation("CourierApplicationReviewer")
+  reviewedCourierDocuments    CourierDocument[]        @relation("CourierDocumentReviewer")
+  reviewedDeliveryCompanies   DeliveryCompany[]        @relation("DeliveryCompanyReviewer")
+  invitedCompanyDrivers       DeliveryCompanyDriver[]  @relation("CompanyDriverInviter")
+  shipmentAssignments         ShipmentAssignment[]     @relation("ShipmentAssigner")
+  shipmentStatusEvents        ShipmentStatusHistory[]  @relation("ShipmentStatusActor")
+  deliveryProofs              DeliveryProof[]          @relation("DeliveryProofCapturer")
+  notifications               Notification[]           @relation("UserNotifications")
+
   createdAt          DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt          DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
 
@@ -225,6 +284,9 @@ model Vendor {
   vendorOrders      VendorOrder[]
   commissionEntries CommissionLedger[]
   payouts           Payout[]
+  shipments         Shipment[]
+  managedCouriers   CourierProfile[] @relation("ManagedCouriers")
+
   createdAt         DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt         DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
 
@@ -405,6 +467,7 @@ model Order {
   payments             Payment[]
   refunds              Refund[]
   commissionEntries    CommissionLedger[]
+  shipments            Shipment[]
   createdAt            DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt            DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
 
@@ -424,6 +487,7 @@ model VendorOrder {
   subtotal          Decimal            @db.Decimal(12, 2)
   items             OrderItem[]
   commissionEntries CommissionLedger[]
+  shipment          Shipment?
   createdAt         DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt         DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
 
@@ -449,6 +513,8 @@ model OrderItem {
   lineTotal     Decimal     @map("line_total") @db.Decimal(12, 2)
   currency      String      @db.VarChar(3)
   createdAt     DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  shipmentItems ShipmentItem[]
 
   @@index([orderId])
   @@index([vendorOrderId])
@@ -626,3 +692,586 @@ model AuditLog {
   @@index([createdAt])
   @@map("audit_logs")
 }
+
+// ============================================================================
+// Delivery Management — M1 enums and models (additive only)
+// ============================================================================
+
+enum CourierAccountStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  SUSPENDED
+  DEACTIVATED
+}
+
+enum CourierApplicationStatus {
+  DRAFT
+  PENDING_REVIEW
+  UNDER_REVIEW
+  APPROVED
+  REJECTED
+  RESUBMISSION_REQUIRED
+  SUSPENDED
+  DEACTIVATED
+}
+
+enum CourierAvailability {
+  OFFLINE
+  ONLINE
+  ON_DELIVERY
+}
+
+enum CompanyDriverStatus {
+  INVITED
+  ACTIVE
+  SUSPENDED
+  REMOVED
+}
+
+enum VehicleType {
+  BICYCLE
+  MOTORCYCLE
+  CAR
+  VAN
+  TRUCK
+  OTHER
+}
+
+enum DeliveryProviderType {
+  SUPPLYHUB_COURIER
+  SELLER
+  EXTERNAL_COMPANY
+}
+
+enum DeliveryDocumentType {
+  PROFILE_PHOTO
+  NATIONAL_ID
+  NATIONAL_ID_FRONT
+  NATIONAL_ID_BACK
+  SELFIE
+  NIDA_CARD
+  DRIVING_LICENCE
+  PASSPORT
+  VEHICLE_PHOTO
+  VEHICLE_REGISTRATION
+  BUSINESS_REGISTRATION_CERT
+  BUSINESS_LICENCE
+  TAX_CERTIFICATE
+  REPRESENTATIVE_ID
+  OTHER
+}
+
+enum DeliveryDocumentStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  RESUBMISSION_REQUIRED
+  EXPIRED
+}
+
+enum ShipmentStatus {
+  PENDING
+  READY_FOR_PICKUP
+  ASSIGNED
+  ACCEPTED
+  ARRIVED_AT_PICKUP
+  PICKED_UP
+  IN_TRANSIT
+  OUT_FOR_DELIVERY
+  DELIVERED
+  FAILED
+  RETURNED
+  CANCELLED
+}
+
+enum ShipmentAssignmentStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+  EXPIRED
+  CANCELLED
+  COMPLETED
+}
+
+enum DeliveryProofType {
+  OTP
+  PHOTO
+  RECIPIENT_CONFIRMATION
+  SIGNATURE
+}
+
+enum DeliveryFailureReason {
+  BUYER_UNAVAILABLE
+  INCORRECT_ADDRESS
+  BUYER_REFUSED
+  UNREACHABLE_DESTINATION
+  PACKAGE_DAMAGED
+  PACKAGE_LOST
+  SELLER_NOT_READY
+  COURIER_CANCELLED
+  EXTERNAL_PROVIDER_FAILURE
+  OTHER
+}
+
+enum DeliveryPricingType {
+  FLAT
+  ZONE
+  DISTANCE
+  WEIGHT
+  SELLER_SPECIFIC
+  FREE
+}
+
+enum CourierEarningStatus {
+  PENDING
+  AVAILABLE
+  PAID
+  REVERSED
+}
+
+enum CourierPayoutStatus {
+  PENDING
+  APPROVED
+  PROCESSING
+  PAID
+  FAILED
+  REJECTED
+  CANCELLED
+  RECONCILED
+}
+
+enum DeliveryDisputeStatus {
+  OPEN
+  UNDER_REVIEW
+  AWAITING_EVIDENCE
+  RESOLVED
+  REJECTED
+  CLOSED
+}
+
+enum DeliveryDisputeParty {
+  BUYER
+  SELLER
+  COURIER
+  DELIVERY_COMPANY
+  PLATFORM
+}
+
+model BuyerAddress {
+  id            String    @id @default(uuid()) @db.Uuid
+  userId        String    @map("user_id") @db.Uuid
+  user          User      @relation("BuyerAddresses", fields: [userId], references: [id], onDelete: Cascade)
+  label         String    @default("Home") @db.VarChar(40)
+  recipientName String    @map("recipient_name") @db.VarChar(120)
+  contactPhone  String    @map("contact_phone") @db.VarChar(20)
+  addressLine1  String    @map("address_line1") @db.VarChar(200)
+  addressLine2  String?   @map("address_line2") @db.VarChar(200)
+  city          String    @db.VarChar(80)
+  region        String    @db.VarChar(80)
+  district      String?   @db.VarChar(80)
+  ward          String?   @db.VarChar(80)
+  postalCode    String?   @map("postal_code") @db.VarChar(20)
+  countryCode   String    @map("country_code") @db.VarChar(2)
+  latitude      Decimal?  @db.Decimal(10, 7)
+  longitude     Decimal?  @db.Decimal(10, 7)
+  isDefault     Boolean   @default(false) @map("is_default")
+  deletedAt     DateTime? @map("deleted_at") @db.Timestamptz(6)
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([userId, deletedAt])
+  @@index([userId, isDefault])
+  @@map("buyer_addresses")
+}
+
+model CourierProfile {
+  id                String              @id @default(uuid()) @db.Uuid
+  userId            String              @unique @map("user_id") @db.Uuid
+  user              User                @relation("CourierProfile", fields: [userId], references: [id], onDelete: Restrict)
+  // Optional owning seller. Null = independent courier (can serve multiple sellers).
+  // Set = seller-managed courier (exclusive to that seller). Smallest additive change
+  // supporting both ownership models without a separate entity.
+  vendorId          String?             @map("vendor_id") @db.Uuid
+  vendor            Vendor?             @relation("ManagedCouriers", fields: [vendorId], references: [id], onDelete: Restrict)
+  legalName         String              @map("legal_name") @db.VarChar(160)
+  phone             String              @db.VarChar(20)
+  dateOfBirth       DateTime?           @map("date_of_birth") @db.Date
+  residentialAddress String?            @map("residential_address") @db.Text
+  region            String              @db.VarChar(80)
+  district          String              @db.VarChar(80)
+  experienceNote    String?             @map("experience_note") @db.Text
+  emergencyContactName   String?  @map("emergency_contact_name") @db.VarChar(160)
+  emergencyContactPhone  String?  @map("emergency_contact_phone") @db.VarChar(20)
+  nationalIdNumber       String?  @map("national_id_number") @db.VarChar(40)
+  licenceNumber          String?  @map("licence_number") @db.VarChar(40)
+  licenceClass           String?  @map("licence_class") @db.VarChar(24)
+  availabilityPreference String?  @map("availability_preference") @db.VarChar(120)
+  status            CourierAccountStatus @default(PENDING)
+  availability      CourierAvailability @default(OFFLINE)
+  locationConsentAt DateTime?           @map("location_consent_at") @db.Timestamptz(6)
+  lastLatitude      Decimal?            @map("last_latitude") @db.Decimal(10, 7)
+  lastLongitude     Decimal?            @map("last_longitude") @db.Decimal(10, 7)
+  lastLocationAt    DateTime?           @map("last_location_at") @db.Timestamptz(6)
+  approvedAt        DateTime?           @map("approved_at") @db.Timestamptz(6)
+  suspendedAt       DateTime?           @map("suspended_at") @db.Timestamptz(6)
+  suspensionReason  String?             @map("suspension_reason") @db.Text
+  deactivatedAt     DateTime?           @map("deactivated_at") @db.Timestamptz(6)
+  createdAt         DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  applications     CourierApplication[]
+  vehicles         DeliveryVehicle[]
+  serviceAreas     CourierServiceArea[]
+  companyLinks     DeliveryCompanyDriver[] @relation("CompanyDriverCourier")
+  assignments      ShipmentAssignment[]
+
+  @@index([status, availability])
+  @@index([region, district])
+  @@index([vendorId, status])
+  @@map("courier_profiles")
+}
+
+// Structured courier coverage. One row per region+district pair the courier
+// accepts work in; region-only rows (district null) cover the whole region.
+model CourierServiceArea {
+  id        String         @id @default(uuid()) @db.Uuid
+  courierId String         @map("courier_id") @db.Uuid
+  courier   CourierProfile @relation(fields: [courierId], references: [id], onDelete: Cascade)
+  region    String         @db.VarChar(80)
+  district  String?        @db.VarChar(80)
+  createdAt DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([courierId, region, district])
+  @@index([region, district])
+  @@map("courier_service_areas")
+}
+
+model CourierApplication {
+  id                  String                  @id @default(uuid()) @db.Uuid
+  courierId           String                  @map("courier_id") @db.Uuid
+  courier             CourierProfile          @relation(fields: [courierId], references: [id], onDelete: Restrict)
+  status              CourierApplicationStatus @default(DRAFT)
+  submittedAt         DateTime?               @map("submitted_at") @db.Timestamptz(6)
+  reviewedAt          DateTime?               @map("reviewed_at") @db.Timestamptz(6)
+  reviewedById        String?                 @map("reviewed_by_id") @db.Uuid
+  reviewedBy          User?                   @relation("CourierApplicationReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+  reviewNote          String?                 @map("review_note") @db.Text
+  rejectionReason     String?                 @map("rejection_reason") @db.Text
+  resubmissionCount   Int                     @default(0) @map("resubmission_count")
+  createdAt           DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime                @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  documents           CourierDocument[]
+
+  @@index([status, createdAt])
+  @@index([courierId, createdAt])
+  @@index([reviewedById])
+  @@map("courier_applications")
+}
+
+model CourierDocument {
+  id                  String                @id @default(uuid()) @db.Uuid
+  courierApplicationId String?              @map("courier_application_id") @db.Uuid
+  courierApplication  CourierApplication?   @relation(fields: [courierApplicationId], references: [id], onDelete: Restrict)
+  companyId           String?               @map("company_id") @db.Uuid
+  company             DeliveryCompany?      @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  type                DeliveryDocumentType
+  storageKey          String                @unique @map("storage_key") @db.VarChar(200)
+  contentType         String                @map("content_type") @db.VarChar(64)
+  byteSize            Int                   @map("byte_size")
+  contentHash         String                @map("content_hash") @db.VarChar(64)
+  status              DeliveryDocumentStatus @default(PENDING)
+  reviewNote          String?               @map("review_note") @db.Text
+  reviewedAt          DateTime?             @map("reviewed_at") @db.Timestamptz(6)
+  reviewedById        String?               @map("reviewed_by_id") @db.Uuid
+  reviewedBy          User?                 @relation("CourierDocumentReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+  expiresAt           DateTime?             @map("expires_at") @db.Timestamptz(6)
+  deletedAt           DateTime?             @map("deleted_at") @db.Timestamptz(6)
+  createdAt           DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime              @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([courierApplicationId, type])
+  @@index([companyId, type])
+  @@index([status, createdAt])
+  @@map("courier_documents")
+}
+
+model DeliveryCompany {
+  id                String             @id @default(uuid()) @db.Uuid
+  userId            String             @unique @map("user_id") @db.Uuid
+  user              User               @relation("DeliveryCompanyOwner", fields: [userId], references: [id], onDelete: Restrict)
+  name              String             @db.VarChar(160)
+  slug              String             @unique @db.VarChar(180)
+  registrationNumber String            @unique @map("registration_number") @db.VarChar(80)
+  description       String?            @db.Text
+  phone             String             @db.VarChar(20)
+  email             String             @db.VarChar(160)
+  addressLine1      String             @map("address_line1") @db.VarChar(200)
+  addressLine2      String?            @map("address_line2") @db.VarChar(200)
+  city              String             @db.VarChar(80)
+  region            String             @db.VarChar(80)
+  district          String?            @db.VarChar(80)
+  countryCode       String             @map("country_code") @db.VarChar(2)
+  status            CourierAccountStatus @default(PENDING)
+  submittedAt       DateTime?          @map("submitted_at") @db.Timestamptz(6)
+  reviewedAt        DateTime?          @map("reviewed_at") @db.Timestamptz(6)
+  reviewedById      String?            @map("reviewed_by_id") @db.Uuid
+  reviewedBy        User?              @relation("DeliveryCompanyReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+  reviewNote        String?            @map("review_note") @db.Text
+  rejectionReason   String?            @map("rejection_reason") @db.Text
+  resubmissionCount Int                @default(0) @map("resubmission_count")
+  approvedAt        DateTime?          @map("approved_at") @db.Timestamptz(6)
+  suspendedAt       DateTime?          @map("suspended_at") @db.Timestamptz(6)
+  suspensionReason  String?            @map("suspension_reason") @db.Text
+  createdAt         DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  drivers           DeliveryCompanyDriver[]
+  vehicles          DeliveryVehicle[]
+  documents         CourierDocument[]
+  assignments       ShipmentAssignment[]
+
+  @@index([status, createdAt])
+  @@index([region, status])
+  @@map("delivery_companies")
+}
+
+model DeliveryCompanyDriver {
+  id          String              @id @default(uuid()) @db.Uuid
+  companyId   String              @map("company_id") @db.Uuid
+  company     DeliveryCompany     @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  courierId   String              @map("courier_id") @db.Uuid
+  courier     CourierProfile      @relation("CompanyDriverCourier", fields: [courierId], references: [id], onDelete: Restrict)
+  status      CompanyDriverStatus @default(INVITED)
+  invitedById String?             @map("invited_by_id") @db.Uuid
+  invitedBy   User?               @relation("CompanyDriverInviter", fields: [invitedById], references: [id], onDelete: SetNull)
+  invitedAt   DateTime            @default(now()) @map("invited_at") @db.Timestamptz(6)
+  acceptedAt  DateTime?           @map("accepted_at") @db.Timestamptz(6)
+  suspendedAt DateTime?           @map("suspended_at") @db.Timestamptz(6)
+  removedAt   DateTime?           @map("removed_at") @db.Timestamptz(6)
+  createdAt   DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@unique([companyId, courierId])
+  @@index([courierId, status])
+  @@index([companyId, status])
+  @@map("delivery_company_drivers")
+}
+
+model DeliveryVehicle {
+  id                  String             @id @default(uuid()) @db.Uuid
+  courierId           String?            @map("courier_id") @db.Uuid
+  courier             CourierProfile?    @relation(fields: [courierId], references: [id], onDelete: Restrict)
+  companyId           String?            @map("company_id") @db.Uuid
+  company             DeliveryCompany?   @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  type                VehicleType
+  make                String?            @db.VarChar(80)
+  model               String?            @db.VarChar(80)
+  plateNumber         String?            @map("plate_number") @db.VarChar(24)
+  capacityKg          Decimal?           @map("capacity_kg") @db.Decimal(10, 2)
+  countryCode         String             @map("country_code") @db.VarChar(2)
+  photoKey            String?            @map("photo_key") @db.VarChar(200)
+  registrationKey     String?            @map("registration_key") @db.VarChar(200)
+  insuranceExpiresAt  DateTime?          @map("insurance_expires_at") @db.Timestamptz(6)
+  active              Boolean            @default(true)
+  createdAt           DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  shipments           Shipment[]
+
+  @@unique([countryCode, plateNumber])
+  @@index([courierId, active])
+  @@index([companyId, active])
+  @@map("delivery_vehicles")
+}
+
+model Shipment {
+  id                String                @id @default(uuid()) @db.Uuid
+  shipmentNumber    String                @unique @map("shipment_number") @db.VarChar(32)
+  trackingNumber    String?               @unique @map("tracking_number") @db.VarChar(40)
+
+  orderId           String                @map("order_id") @db.Uuid
+  order             Order                 @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  vendorOrderId     String                @unique @map("vendor_order_id") @db.Uuid
+  vendorOrder       VendorOrder           @relation(fields: [vendorOrderId], references: [id], onDelete: Restrict)
+  vendorId          String                @map("vendor_id") @db.Uuid
+  vendor            Vendor                @relation(fields: [vendorId], references: [id], onDelete: Restrict)
+
+  status            ShipmentStatus        @default(PENDING)
+  providerType      DeliveryProviderType  @default(SUPPLYHUB_COURIER)
+  deliveryMethod    DeliveryMethod
+  currency          String                @db.VarChar(3)
+  deliveryFee       Decimal               @default(0) @map("delivery_fee") @db.Decimal(12, 2)
+  pricingRuleKey    String?               @map("pricing_rule_key") @db.VarChar(120)
+
+  pickupName        String                @map("pickup_name") @db.VarChar(160)
+  pickupContactName String?               @map("pickup_contact_name") @db.VarChar(120)
+  pickupContactPhone String?              @map("pickup_contact_phone") @db.VarChar(20)
+  pickupAddressLine1 String               @map("pickup_address_line1") @db.VarChar(200)
+  pickupAddressLine2 String?              @map("pickup_address_line2") @db.VarChar(200)
+  pickupCity        String?               @map("pickup_city") @db.VarChar(80)
+  pickupRegion      String?               @map("pickup_region") @db.VarChar(80)
+  pickupCountryCode String                @map("pickup_country_code") @db.VarChar(2)
+  pickupLatitude    Decimal?              @map("pickup_latitude") @db.Decimal(10, 7)
+  pickupLongitude   Decimal?              @map("pickup_longitude") @db.Decimal(10, 7)
+
+  recipientName     String                @map("recipient_name") @db.VarChar(120)
+  recipientPhone    String?               @map("recipient_phone") @db.VarChar(20)
+  recipientEmail    String?               @map("recipient_email") @db.VarChar(160)
+  dropoffAddressLine1 String              @map("dropoff_address_line1") @db.VarChar(200)
+  dropoffAddressLine2 String?             @map("dropoff_address_line2") @db.VarChar(200)
+  dropoffCity       String                @map("dropoff_city") @db.VarChar(80)
+  dropoffRegion     String                @map("dropoff_region") @db.VarChar(80)
+  dropoffPostalCode String?               @map("dropoff_postal_code") @db.VarChar(20)
+  dropoffCountryCode String               @map("dropoff_country_code") @db.VarChar(2)
+  dropoffLatitude   Decimal?              @map("dropoff_latitude") @db.Decimal(10, 7)
+  dropoffLongitude  Decimal?              @map("dropoff_longitude") @db.Decimal(10, 7)
+  deliveryInstructions String?            @map("delivery_instructions") @db.Text
+
+  packageCount      Int                   @default(1) @map("package_count")
+  weightGrams       Int?                  @map("weight_grams")
+  vehicleId         String?               @map("vehicle_id") @db.Uuid
+  vehicle           DeliveryVehicle?      @relation(fields: [vehicleId], references: [id], onDelete: SetNull)
+
+  failureReason     DeliveryFailureReason? @map("failure_reason")
+  failureNote       String?               @map("failure_note") @db.Text
+  failureCount      Int                   @default(0) @map("failure_count")
+
+  estimatedDeliveryAt DateTime?           @map("estimated_delivery_at") @db.Timestamptz(6)
+  readyForPickupAt  DateTime?             @map("ready_for_pickup_at") @db.Timestamptz(6)
+  pickedUpAt        DateTime?             @map("picked_up_at") @db.Timestamptz(6)
+  deliveredAt       DateTime?             @map("delivered_at") @db.Timestamptz(6)
+  failedAt          DateTime?             @map("failed_at") @db.Timestamptz(6)
+  returnedAt        DateTime?             @map("returned_at") @db.Timestamptz(6)
+  cancelledAt       DateTime?             @map("cancelled_at") @db.Timestamptz(6)
+
+  createdAt         DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime              @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  items         ShipmentItem[]
+  assignments   ShipmentAssignment[]
+  statusHistory ShipmentStatusHistory[]
+  proofs        DeliveryProof[]
+
+  @@index([orderId])
+  @@index([vendorId, status])
+  @@index([status, createdAt])
+  @@index([providerType, status])
+  @@map("shipments")
+}
+
+model ShipmentItem {
+  id          String    @id @default(uuid()) @db.Uuid
+  shipmentId  String    @map("shipment_id") @db.Uuid
+  shipment    Shipment  @relation(fields: [shipmentId], references: [id], onDelete: Cascade)
+  orderItemId String    @map("order_item_id") @db.Uuid
+  orderItem   OrderItem @relation(fields: [orderItemId], references: [id], onDelete: Restrict)
+  quantity    Int
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([shipmentId, orderItemId])
+  @@index([orderItemId])
+  @@map("shipment_items")
+}
+
+model ShipmentAssignment {
+  id            String                   @id @default(uuid()) @db.Uuid
+  shipmentId    String                   @map("shipment_id") @db.Uuid
+  shipment      Shipment                 @relation(fields: [shipmentId], references: [id], onDelete: Restrict)
+  courierId     String?                  @map("courier_id") @db.Uuid
+  courier       CourierProfile?          @relation(fields: [courierId], references: [id], onDelete: Restrict)
+  companyId     String?                  @map("company_id") @db.Uuid
+  company       DeliveryCompany?         @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  status        ShipmentAssignmentStatus @default(PENDING)
+  isActive      Boolean                  @default(true) @map("is_active")
+  assignedById  String?                  @map("assigned_by_id") @db.Uuid
+  assignedBy    User?                    @relation("ShipmentAssigner", fields: [assignedById], references: [id], onDelete: SetNull)
+  note          String?                  @db.Text
+  expiresAt     DateTime?                @map("expires_at") @db.Timestamptz(6)
+  acceptedAt    DateTime?                @map("accepted_at") @db.Timestamptz(6)
+  declinedAt    DateTime?                @map("declined_at") @db.Timestamptz(6)
+  declineReason String?                  @map("decline_reason") @db.Text
+  completedAt   DateTime?                @map("completed_at") @db.Timestamptz(6)
+  createdAt     DateTime                 @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime                 @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([shipmentId, isActive])
+  @@index([courierId, status])
+  @@index([courierId, createdAt])
+  @@index([companyId, status])
+  @@map("shipment_assignments")
+}
+
+model ShipmentStatusHistory {
+  id            String                 @id @default(uuid()) @db.Uuid
+  shipmentId    String                 @map("shipment_id") @db.Uuid
+  shipment      Shipment               @relation(fields: [shipmentId], references: [id], onDelete: Restrict)
+  fromStatus    ShipmentStatus?        @map("from_status")
+  toStatus      ShipmentStatus         @map("to_status")
+  attemptNumber Int?                   @map("attempt_number")
+  failureReason DeliveryFailureReason? @map("failure_reason")
+  actorId       String?                @map("actor_id") @db.Uuid
+  actor         User?                  @relation("ShipmentStatusActor", fields: [actorId], references: [id], onDelete: SetNull)
+  actorRole     UserRole?              @map("actor_role")
+  note          String?                @db.Text
+  latitude      Decimal?               @db.Decimal(10, 7)
+  longitude     Decimal?               @db.Decimal(10, 7)
+  createdAt     DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([shipmentId, createdAt])
+  @@index([toStatus, createdAt])
+  @@map("shipment_status_history")
+}
+
+model DeliveryProof {
+  id             String            @id @default(uuid()) @db.Uuid
+  shipmentId     String            @map("shipment_id") @db.Uuid
+  shipment       Shipment          @relation(fields: [shipmentId], references: [id], onDelete: Restrict)
+  type           DeliveryProofType
+  attempt        Int               @default(1)
+  otpHash        String?           @map("otp_hash") @db.VarChar(128)
+  otpExpiresAt   DateTime?         @map("otp_expires_at") @db.Timestamptz(6)
+  otpVerifiedAt  DateTime?         @map("otp_verified_at") @db.Timestamptz(6)
+  otpAttempts    Int               @default(0) @map("otp_attempts")
+  recipientName  String?           @map("recipient_name") @db.VarChar(120)
+  photoKey       String?           @map("photo_key") @db.VarChar(200)
+  signatureKey   String?           @map("signature_key") @db.VarChar(200)
+  latitude       Decimal?          @db.Decimal(10, 7)
+  longitude      Decimal?          @db.Decimal(10, 7)
+  notes          String?           @db.Text
+  capturedById   String?           @map("captured_by_id") @db.Uuid
+  capturedBy     User?             @relation("DeliveryProofCapturer", fields: [capturedById], references: [id], onDelete: SetNull)
+  capturedAt     DateTime          @default(now()) @map("captured_at") @db.Timestamptz(6)
+  createdAt      DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([shipmentId, type, attempt])
+  @@index([shipmentId, capturedAt])
+  @@map("delivery_proofs")
+}
+
+model Notification {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  user      User      @relation("UserNotifications", fields: [userId], references: [id], onDelete: Cascade)
+  type      String    @db.VarChar(64)
+  titleKey  String    @map("title_key") @db.VarChar(120)
+  bodyKey   String    @map("body_key") @db.VarChar(160)
+  data      Json?
+  // Idempotency key so retried workflows never create duplicate notifications.
+  dedupeKey String?   @unique @map("dedupe_key") @db.VarChar(160)
+  readAt    DateTime? @map("read_at") @db.Timestamptz(6)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([userId, readAt, createdAt])
+  @@index([userId, type])
+  @@map("notifications")
+}
+
+// M1 raw-SQL constraints (documented; applied in M2 migration):
+// - CHECK (courier_id IS NOT NULL OR company_id IS NOT NULL) on shipment_assignments
+// - partial unique index shipment_assignments_one_active ON shipment_assignments(shipment_id) WHERE is_active
+// - partial unique index delivery_company_drivers_one_active_company ON delivery_company_drivers(courier_id) WHERE status = 'ACTIVE'
+// - partial unique index buyer_addresses_one_default_per_user ON buyer_addresses(user_id) WHERE is_default
+// - XOR CHECK on courier_documents and delivery_vehicles
+// - self-approval guard trigger on courier_applications and delivery_companies

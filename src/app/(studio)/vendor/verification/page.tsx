@@ -28,12 +28,17 @@ async function VerificationContent() {
   if (!vendor) {
     return <PageShell className="pt-10 sm:pt-14">{t("studio.applicationUnderReview")}</PageShell>;
   }
-  const isSubmitted = vendor.verificationStatus === "SUBMITTED" || vendor.verificationStatus === "APPROVED";
+  const isSubmitted =
+    vendor.verificationStatus === "SUBMITTED" || vendor.verificationStatus === "APPROVED";
 
   return (
     <PageShell className="pt-10 sm:pt-14">
-      <h1 className="font-display text-3xl font-medium tracking-[-0.03em]">{t("studio.verificationTitle")}</h1>
-      <p className="mt-3 max-w-xl text-sm leading-6 text-muted-foreground">{t("studio.verificationBody")}</p>
+      <h1 className="font-display text-3xl font-medium tracking-[-0.03em]">
+        {t("studio.verificationTitle")}
+      </h1>
+      <p className="mt-3 max-w-xl text-sm leading-6 text-muted-foreground">
+        {t("studio.verificationBody")}
+      </p>
 
       {isSubmitted ? (
         <Notice tone="success" className="mt-6">

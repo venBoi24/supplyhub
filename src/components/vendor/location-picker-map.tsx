@@ -3,6 +3,7 @@
 import "leaflet/dist/leaflet.css";
 
 import { useEffect, useRef, useState } from "react";
+import type { LeafletMouseEvent, Map as LeafletMap, Marker as LeafletMarker } from "leaflet";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -21,10 +22,22 @@ export function LocationPickerMap({
   onChange: (value: LocationPickerValue) => void;
 }) {
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const mapRef = useRef<any>(null);
-  const markerRef = useRef<any>(null);
+  const mapRef = useRef<LeafletMap | null>(null);
+  const markerRef = useRef<LeafletMarker | null>(null);
   const [query, setQuery] = useState("");
   const [searching, setSearching] = useState(false);
+
+  async function reverseGeocode(lat: number, lng: number, cb: (addr: string) => void) {
+    try {
+      const res = await fetch(
+        "https://nominatim.openstreetmap.org/reverse?format=json&lat=" + lat + "&lon=" + lng,
+      );
+      const data = await res.json();
+      cb(data?.display_name ?? lat.toFixed(5) + ", " + lng.toFixed(5));
+    } catch {
+      cb(lat.toFixed(5) + ", " + lng.toFixed(5));
+    }
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -60,8 +73,8 @@ export function LocationPickerMap({
         });
       });
 
-      map.on("click", (e: any) => {
-        const { lat, lng } = e.latlng;
+      map.on("click", (event) => {
+        const { lat, lng } = (event as LeafletMouseEvent).latlng;
         marker.setLatLng([lat, lng]);
         onChange({ latitude: lat, longitude: lng, address: value.address });
         reverseGeocode(lat, lng, (addr) => {
@@ -77,19 +90,9 @@ export function LocationPickerMap({
         mapRef.current = null;
       }
     };
+    // Mount once: the map and marker are created here and owned by Leaflet afterwards.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  async function reverseGeocode(lat: number, lng: number, cb: (addr: string) => void) {
-    try {
-      const res = await fetch(
-        "https://nominatim.openstreetmap.org/reverse?format=json&lat=" + lat + "&lon=" + lng,
-      );
-      const data = await res.json();
-      cb(data?.display_name ?? lat.toFixed(5) + ", " + lng.toFixed(5));
-    } catch {
-      cb(lat.toFixed(5) + ", " + lng.toFixed(5));
-    }
-  }
 
   async function searchLocation() {
     if (!query.trim()) return;

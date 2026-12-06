@@ -6,6 +6,7 @@ import Link from "next/link";
 
 import { AdminBottomNav } from "@/components/admin/admin-bottom-nav";
 import { AdminSidebar } from "@/components/admin/admin-sidebar";
+import { AdminTopNav } from "@/components/admin/admin-top-nav";
 import { Button } from "@/components/ui/button";
 import { LanguageSwitcher } from "@/i18n/language-switcher";
 import { getServerI18n } from "@/i18n/server";
@@ -26,9 +27,10 @@ export default async function AdminLayout({ children }: { children: ReactNode })
     <div className="min-h-dvh bg-background">
       <header className="border-b border-border bg-surface/80 backdrop-blur">
         <div className="flex w-full flex-wrap items-center gap-3 px-4 py-3 sm:px-6 lg:px-8">
+          <AdminTopNav />
           <Link
             href="/admin"
-            className="inline-flex shrink-0 items-center gap-2 rounded-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none"
+            className="inline-flex min-w-0 shrink-0 items-center gap-2 rounded-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none"
           >
             <span className="grid size-9 shrink-0 place-items-center rounded-[4px] border border-current font-display text-[1.05rem] font-semibold">
               S
@@ -36,7 +38,7 @@ export default async function AdminLayout({ children }: { children: ReactNode })
             <span className="font-display text-[1.2rem] font-semibold tracking-[-0.035em]">
               SupplyHub
             </span>
-            <span className="rounded-full bg-accent px-2 py-0.5 text-[0.625rem] font-semibold tracking-[0.14em] text-accent-foreground uppercase">
+            <span className="hidden rounded-full bg-accent px-2 py-0.5 text-[0.625rem] font-semibold tracking-[0.14em] text-accent-foreground uppercase sm:inline">
               Admin
             </span>
           </Link>
@@ -60,7 +62,7 @@ export default async function AdminLayout({ children }: { children: ReactNode })
             </div>
           </form>
 
-          <div className="ml-auto flex items-center gap-2">
+          <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
             <Link
               href="/admin/audit"
               aria-label={t("admin.audit")}

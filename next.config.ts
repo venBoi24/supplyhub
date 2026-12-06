@@ -22,14 +22,11 @@ const contentSecurityPolicy = [
   .filter(Boolean)
   .join("; ");
 
-const securityHeaders = [
+const securityHeaders = (permissionPolicy: string) => [
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "X-Frame-Options", value: "DENY" },
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
-  {
-    key: "Permissions-Policy",
-    value: "camera=(), geolocation=(self), microphone=(), payment=(), usb=()",
-  },
+  { key: "Permissions-Policy", value: permissionPolicy },
   { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
   { key: "Content-Security-Policy-Report-Only", value: contentSecurityPolicy },
   ...(isProduction
@@ -42,10 +39,17 @@ const securityHeaders = [
     : []),
 ];
 
+const PERMISSIONS_BASE = "geolocation=(self), microphone=(), payment=(), usb=()";
+const DENY_CAMERA = `camera=(), ${PERMISSIONS_BASE}`;
+const ALLOW_SELF_CAMERA = `camera=(self), ${PERMISSIONS_BASE}`;
+
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   cacheComponents: true,
   partialPrefetching: true,
+  // Development only: the courier session runs on 127.0.0.1 so it keeps its own cookie
+  // jar, and Next serves the client runtime only for origins listed here.
+  ...(isProduction ? {} : { allowedDevOrigins: ["127.0.0.1"] }),
   serverExternalPackages: ["nodemailer"],
   experimental: {
     // Product images are validated and capped at 5 MB; leave headroom for multipart overhead.
@@ -62,8 +66,21 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       {
-        source: "/(.*)",
-        headers: securityHeaders,
+        // Path-scoped so the live selfie is the only route the camera is ever offered on.
+        source: "/((?!courier/identity$).*)",
+        headers: securityHeaders(DENY_CAMERA),
+      },
+      {
+        source: "/courier/identity",
+        headers: securityHeaders(ALLOW_SELF_CAMERA),
+      },
+      {
+        // Always revalidate the worker so a deploy cannot keep serving old chunks.
+        source: "/service-worker.js",
+        headers: [
+          { key: "Cache-Control", value: "no-cache, no-store, must-revalidate" },
+          { key: "Content-Type", value: "application/javascript; charset=utf-8" },
+        ],
       },
     ];
   },

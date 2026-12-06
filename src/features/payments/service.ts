@@ -14,6 +14,7 @@ import {
 import { getServerEnv } from "@/lib/config/env";
 import { logger } from "@/lib/logging/logger";
 import { recordAuditEvent } from "@/server/audit/audit-log";
+import { createShipmentsForOrder } from "@/server/delivery/shipment-creation";
 import { LynxPayRequestError } from "@/server/payments/lynxpay/client";
 import type { GatewayPayment, PaymentGateway } from "@/server/payments/types";
 
@@ -812,6 +813,10 @@ export async function applyProviderPayment(
         where: { orderId: payment.orderId },
         data: { status: "PAID" },
       });
+
+      // Generate one shipment per vendor order now that the order is paid. This is
+      // idempotent, so replaying a success webhook never duplicates shipments.
+      await createShipmentsForOrder(transaction, payment.orderId);
 
       await recordAuditEvent(transaction, {
         actorId: null,

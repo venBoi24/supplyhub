@@ -100,7 +100,7 @@ export function resolveMigrationDatabaseUrl(env: Environment): string | undefine
   const explicit = read(env, "DATABASE_URL");
 
   if (!isDeployed(env) && explicit) {
-    return normalizeDatabaseUrl(explicit);
+    return normalizeDatabaseUrl(explicit, "session");
   }
 
   // Session mode keeps advisory locks on one server connection, which migrations rely on.

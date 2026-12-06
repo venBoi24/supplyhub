@@ -2,7 +2,7 @@ import "server-only";
 
 import { getServerEnv } from "@/lib/config/env";
 
-import { isStorageKey } from "./keys";
+import { isAllowedStorageKey } from "./keys";
 import { localStorage } from "./local-storage";
 import { createS3Storage } from "./s3-storage";
 import type { StorageAdapter } from "./types";
@@ -32,7 +32,7 @@ export function getStorage(): StorageAdapter {
 }
 
 export function assertStorageKey(key: string): void {
-  if (!isStorageKey(key)) {
+  if (!isAllowedStorageKey(key)) {
     throw new Error("Unsupported storage key.");
   }
 }

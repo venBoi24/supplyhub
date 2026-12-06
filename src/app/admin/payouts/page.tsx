@@ -109,7 +109,7 @@ async function AdminPayoutsContent() {
             />
           ) : (
             <>
-              <ul className="mt-4 space-y-3 sm:hidden">
+              <ul className="mt-4 space-y-3 xl:hidden">
                 {overview.vendors.map((vendor) => (
                   <li key={vendor.id} className="rounded-xl border border-border bg-surface p-4">
                     <div className="flex items-start justify-between gap-3">
@@ -155,8 +155,8 @@ async function AdminPayoutsContent() {
                   </li>
                 ))}
               </ul>
-              <div className="mt-4 hidden rounded-xl border border-border bg-surface sm:block">
-                <table className="w-full table-fixed text-left text-sm">
+              <div className="mt-4 hidden overflow-x-auto rounded-xl border border-border bg-surface xl:block">
+                <table className="w-full min-w-[40rem] table-fixed text-left text-sm">
                   <thead>
                     <tr className="border-b border-border text-xs text-muted-foreground">
                       <th scope="col" className="px-5 py-3 font-medium">

@@ -7,6 +7,7 @@ import { Suspense } from "react";
 
 import { OrderStatusPill } from "@/components/vendor/order-status-pill";
 import { PaymentPanel } from "@/components/payments/payment-panel";
+import { ShipmentStatusBadge } from "@/components/delivery/shipment-status-badge";
 import { PageShell } from "@/components/storefront/page-shell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -28,6 +29,7 @@ import {
 } from "@/features/payments/status";
 import { getServerI18n, type ServerI18n } from "@/i18n/server";
 import { requireActor } from "@/server/auth/guards";
+import { listBuyerOrderShipments } from "@/server/delivery/queries";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getServerI18n();
@@ -71,6 +73,13 @@ async function OrderContent({
   if (!order) {
     notFound();
   }
+
+  // Scoped to the authenticated buyer inside the query, then matched to each studio
+  // order so multi-vendor orders show their independent shipments.
+  const shipments = await listBuyerOrderShipments(actor.id, order.id);
+  const shipmentByVendorOrder = new Map(
+    shipments.map((shipment) => [shipment.vendorOrderId, shipment]),
+  );
 
   const placed = searchParamValue(query.placed) === "1";
   const paymentReturned = searchParamValue(query.payment) === "return";
@@ -165,77 +174,98 @@ async function OrderContent({
 
       <div className="mt-8 grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_22rem] lg:gap-12">
         <div className="space-y-6">
-          {order.vendorOrders.map((vendorOrder) => (
-            <section
-              key={vendorOrder.id}
-              aria-labelledby={`vendor-${vendorOrder.id}`}
-              className="rounded-xl border border-border bg-surface"
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-5 py-4 sm:px-6">
-                <div>
-                  <p className="eyebrow text-muted-foreground">{t("orders.studioOrderEyebrow")}</p>
-                  <h2
-                    id={`vendor-${vendorOrder.id}`}
-                    className="mt-1 font-display text-lg font-medium tracking-[-0.02em]"
-                  >
-                    <Link
-                      href={`/vendors/${vendorOrder.vendorSlug}`}
-                      className="underline-offset-4 hover:underline"
-                    >
-                      {vendorOrder.vendorName}
-                    </Link>
-                  </h2>
-                </div>
-                <div className="flex items-center gap-3">
-                  <OrderStatusPill status={vendorOrder.status} />
-                  <p className="text-sm font-medium tabular-nums">
-                    {formatMoney(vendorOrder.subtotalCents, order.currency)}
-                  </p>
-                </div>
-              </div>
-              <ul className="divide-y divide-border">
-                {vendorOrder.items.map((item) => (
-                  <li key={item.id} className="flex items-center gap-4 px-5 py-4 sm:px-6">
-                    <div className="relative size-16 shrink-0 overflow-hidden rounded-md border border-border bg-surface-muted">
-                      {item.imageSrc ? (
-                        <Image
-                          src={item.imageSrc}
-                          alt={item.productName}
-                          width={1024}
-                          height={1024}
-                          sizes="64px"
-                          className="size-full object-cover"
-                        />
-                      ) : (
-                        <Box
-                          className="absolute inset-0 m-auto size-5 text-muted-foreground"
-                          aria-hidden="true"
-                        />
-                      )}
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <Link
-                        href={`/products/${item.productSlug}`}
-                        className="font-medium underline-offset-4 hover:underline"
-                      >
-                        {item.productName}
-                      </Link>
-                      <p className="mt-0.5 font-mono text-[0.6875rem] tracking-[0.1em] text-muted-foreground">
-                        {item.sku} · {item.quantity} ×{" "}
-                        {formatMoney(item.unitPriceCents, item.currency)}
-                      </p>
-                    </div>
-                    <p className="shrink-0 text-sm font-medium tabular-nums">
-                      {formatMoney(item.lineTotalCents, item.currency)}
+          {order.vendorOrders.map((vendorOrder) => {
+            const shipment = shipmentByVendorOrder.get(vendorOrder.id);
+            return (
+              <section
+                key={vendorOrder.id}
+                aria-labelledby={`vendor-${vendorOrder.id}`}
+                className="rounded-xl border border-border bg-surface"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-5 py-4 sm:px-6">
+                  <div>
+                    <p className="eyebrow text-muted-foreground">
+                      {t("orders.studioOrderEyebrow")}
                     </p>
-                  </li>
-                ))}
-              </ul>
-              <p className="border-t border-border px-5 py-3 text-xs text-muted-foreground sm:px-6">
-                {t("orders.deliveredByNote", { studio: vendorOrder.vendorName })}
-              </p>
-            </section>
-          ))}
+                    <h2
+                      id={`vendor-${vendorOrder.id}`}
+                      className="mt-1 font-display text-lg font-medium tracking-[-0.02em]"
+                    >
+                      <Link
+                        href={`/vendors/${vendorOrder.vendorSlug}`}
+                        className="underline-offset-4 hover:underline"
+                      >
+                        {vendorOrder.vendorName}
+                      </Link>
+                    </h2>
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <OrderStatusPill status={vendorOrder.status} />
+                    <p className="text-sm font-medium tabular-nums">
+                      {formatMoney(vendorOrder.subtotalCents, order.currency)}
+                    </p>
+                  </div>
+                </div>
+                <ul className="divide-y divide-border">
+                  {vendorOrder.items.map((item) => (
+                    <li key={item.id} className="flex items-center gap-4 px-5 py-4 sm:px-6">
+                      <div className="relative size-16 shrink-0 overflow-hidden rounded-md border border-border bg-surface-muted">
+                        {item.imageSrc ? (
+                          <Image
+                            src={item.imageSrc}
+                            alt={item.productName}
+                            width={1024}
+                            height={1024}
+                            sizes="64px"
+                            className="size-full object-cover"
+                          />
+                        ) : (
+                          <Box
+                            className="absolute inset-0 m-auto size-5 text-muted-foreground"
+                            aria-hidden="true"
+                          />
+                        )}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <Link
+                          href={`/products/${item.productSlug}`}
+                          className="font-medium underline-offset-4 hover:underline"
+                        >
+                          {item.productName}
+                        </Link>
+                        <p className="mt-0.5 font-mono text-[0.6875rem] tracking-[0.1em] text-muted-foreground">
+                          {item.sku} · {item.quantity} ×{" "}
+                          {formatMoney(item.unitPriceCents, item.currency)}
+                        </p>
+                      </div>
+                      <p className="shrink-0 text-sm font-medium tabular-nums">
+                        {formatMoney(item.lineTotalCents, item.currency)}
+                      </p>
+                    </li>
+                  ))}
+                </ul>
+                {shipment ? (
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-5 py-3 sm:px-6">
+                    <div className="flex min-w-0 flex-wrap items-center gap-2">
+                      <ShipmentStatusBadge status={shipment.status} t={t} />
+                      <span className="font-mono text-xs text-muted-foreground tabular-nums">
+                        {shipment.shipmentNumber}
+                      </span>
+                    </div>
+                    <Button asChild variant="secondary" size="sm">
+                      <Link href={`/account/deliveries/${shipment.id}`}>
+                        {t("orders.trackShipment")}
+                      </Link>
+                    </Button>
+                  </div>
+                ) : (
+                  <p className="border-t border-border px-5 py-3 text-xs text-muted-foreground sm:px-6">
+                    {t("orders.shipmentPending")}
+                  </p>
+                )}
+              </section>
+            );
+          })}
         </div>
 
         <aside className="space-y-6">
@@ -268,9 +298,9 @@ async function OrderContent({
               ) : null}
             </address>
             <Button asChild variant="secondary" className="mt-5 w-full">
-              <Link href="/delivery-live?persona=buyer">
+              <Link href="/account/deliveries">
                 <Navigation className="size-4" aria-hidden="true" />
-                {t("orders.trackLiveDelivery")}
+                {t("orders.trackDeliveries")}
               </Link>
             </Button>
           </section>

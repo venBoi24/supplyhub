@@ -31,7 +31,12 @@ export function StudioAccountMenu({
   return (
     <DropdownMenu open={open} onOpenChange={setOpen}>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="sm" aria-label={t("account.menu")} className="gap-1.5 text-muted-foreground hover:text-foreground">
+        <Button
+          variant="ghost"
+          size="sm"
+          aria-label={t("account.menu")}
+          className="gap-1.5 text-muted-foreground hover:text-foreground"
+        >
           <UserRound className="size-4" aria-hidden="true" />
           <span className="hidden sm:inline">{t("account.menu")}</span>
         </Button>
@@ -58,7 +63,7 @@ export function StudioAccountMenu({
         <DropdownMenuSeparator />
         <form action={signOutAction}>
           <DropdownMenuItem asChild>
-            <button type="submit" className="flex w-full items-center gap-2 text-destructive">
+            <button type="submit" className="text-destructive flex w-full items-center gap-2">
               <LogOut className="size-4" aria-hidden="true" />
               {t("account.signOut")}
             </button>

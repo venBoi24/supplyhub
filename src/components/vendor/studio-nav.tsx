@@ -1,6 +1,15 @@
 "use client";
 
-import { LayoutDashboard, Package, ReceiptText, ShieldCheck, Store, UserRound, Wallet } from "lucide-react";
+import {
+  LayoutDashboard,
+  Package,
+  ReceiptText,
+  ShieldCheck,
+  Store,
+  Truck,
+  UserRound,
+  Wallet,
+} from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
@@ -45,6 +54,13 @@ export const studioTabs = [
     labelKey: "studio.orders",
     icon: ReceiptText,
     active: (pathname: string) => pathname.startsWith("/vendor/orders"),
+  },
+  {
+    href: "/vendor/deliveries",
+    labelKey: "studio.deliveries",
+    icon: Truck,
+    active: (pathname: string) =>
+      pathname.startsWith("/vendor/deliveries") || pathname.startsWith("/vendor/couriers"),
   },
   {
     href: "/vendor/earnings",

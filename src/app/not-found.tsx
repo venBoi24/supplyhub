@@ -8,6 +8,7 @@ import { SiteHeader } from "@/components/storefront/site-header";
 import { SiteFooterSkeleton, SiteHeaderSkeleton } from "@/components/storefront/skeletons";
 import { SkipLink } from "@/components/storefront/skip-link";
 import { Button } from "@/components/ui/button";
+import { ExperienceProvider } from "@/features/experience/store";
 import { getServerI18n } from "@/i18n/server";
 
 export const instant = false;
@@ -20,7 +21,7 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function NotFound() {
   const { t } = await getServerI18n();
   return (
-    <>
+    <ExperienceProvider>
       <SkipLink />
       <div className="flex min-h-dvh flex-col">
         <Suspense fallback={<SiteHeaderSkeleton />}>
@@ -51,6 +52,6 @@ export default async function NotFound() {
           <SiteFooter />
         </Suspense>
       </div>
-    </>
+    </ExperienceProvider>
   );
 }

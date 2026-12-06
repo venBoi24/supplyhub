@@ -9,15 +9,55 @@ interface InstallPromptEvent extends Event {
   userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
 }
 
+const isProduction = process.env.NODE_ENV === "production";
+const DEV_SERVICE_WORKER_RESET_KEY = "supplyhub-dev-service-worker-reset";
+
+async function removeDevelopmentServiceWorker(): Promise<void> {
+  const registrations = await navigator.serviceWorker.getRegistrations();
+  await Promise.all(registrations.map((registration) => registration.unregister()));
+
+  if ("caches" in window) {
+    const cacheNames = await caches.keys();
+    await Promise.all(
+      cacheNames
+        .filter((cacheName) => cacheName.startsWith("supplyhub-"))
+        .map((cacheName) => caches.delete(cacheName)),
+    );
+  }
+}
+
 export function PwaRegistration() {
   const t = useT();
   const [installEvent, setInstallEvent] = useState<InstallPromptEvent | null>(null);
 
   useEffect(() => {
     if ("serviceWorker" in navigator) {
-      void navigator.serviceWorker.register("/service-worker.js", { scope: "/" }).catch(() => {
-        // The site remains usable when service workers are unavailable or blocked.
-      });
+      if (isProduction) {
+        void navigator.serviceWorker
+          .register("/service-worker.js", { scope: "/", updateViaCache: "none" })
+          .catch(() => {
+            // The site remains usable when service workers are unavailable or blocked.
+          });
+      } else {
+        const hadController = Boolean(navigator.serviceWorker.controller);
+        const alreadyReloaded = window.sessionStorage.getItem(DEV_SERVICE_WORKER_RESET_KEY) === "1";
+
+        if (hadController && !alreadyReloaded) {
+          window.sessionStorage.setItem(DEV_SERVICE_WORKER_RESET_KEY, "1");
+        }
+
+        void removeDevelopmentServiceWorker()
+          .then(() => {
+            // A stale development worker can keep serving old JS chunks and cause
+            // hydration mismatches. Reload once after removing it.
+            if (hadController && !alreadyReloaded) {
+              window.location.reload();
+            }
+          })
+          .catch(() => {
+            // Development HMR still works when service-worker cleanup is blocked.
+          });
+      }
     }
 
     const handleInstallPrompt = (event: Event) => {

@@ -43,7 +43,7 @@ export async function SiteFooter() {
                   <li key={category.slug}>
                     <Link
                       href={`/categories/${category.slug}`}
-                      className="inline-flex w-fit items-center gap-2 text-sm text-primary-foreground/70 transition-colors hover:text-primary-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-foreground focus-visible:ring-offset-2 focus-visible:ring-offset-primary"
+                      className="inline-flex w-fit items-center gap-2 text-sm text-primary-foreground/70 transition-colors hover:text-primary-foreground focus-visible:ring-2 focus-visible:ring-primary-foreground focus-visible:ring-offset-2 focus-visible:ring-offset-primary focus-visible:outline-none"
                     >
                       {image ? (
                         <Image
@@ -99,8 +99,8 @@ export async function SiteFooter() {
                 </Link>
               </li>
               <li>
-                <Link href="/delivery-live?persona=buyer" className={footerLinkClassName}>
-                  {t("footer.liveTracking")}
+                <Link href="/account/deliveries" className={footerLinkClassName}>
+                  {t("footer.deliveryTracking")}
                 </Link>
               </li>
               <li>

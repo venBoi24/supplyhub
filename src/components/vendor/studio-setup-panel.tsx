@@ -57,7 +57,9 @@ export async function StudioSetupPanel({
       description: t("studio.setupVerificationBody"),
       done: hasVerification,
       href: "/vendor/verification",
-      action: hasVerification ? t("studio.setupReviewVerification") : t("studio.setupStartVerification"),
+      action: hasVerification
+        ? t("studio.setupReviewVerification")
+        : t("studio.setupStartVerification"),
       icon: ShieldCheck,
       tone: "bg-accent-soft text-accent",
     },

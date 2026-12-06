@@ -11,6 +11,8 @@ export const AUTH_RATE_LIMITS = {
   verificationByAddress: { limit: 40, windowMs: 60 * 60 * 1000 },
   resendByUser: { limit: 3, windowMs: 60 * 60 * 1000 },
   vendorApplyByUser: { limit: 5, windowMs: 60 * 60 * 1000 },
+  documentUploadByUser: { limit: 20, windowMs: 60 * 60 * 1000 },
+  identitySubmitByUser: { limit: 6, windowMs: 60 * 60 * 1000 },
   checkoutByUser: { limit: 10, windowMs: 10 * 60 * 1000 },
   paymentByUser: { limit: 12, windowMs: 10 * 60 * 1000 },
   paymentStatusByUser: { limit: 120, windowMs: 10 * 60 * 1000 },

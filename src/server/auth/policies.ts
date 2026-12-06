@@ -8,6 +8,16 @@ export function isApprovedVendor(actor: Actor): boolean {
   return actor.role === "VENDOR" && actor.vendor?.status === "APPROVED";
 }
 
+export function isApprovedCourier(actor: Actor | null): boolean {
+  if (!isActiveActor(actor)) return false;
+  return actor.role === "COURIER";
+}
+
+export function isApprovedDeliveryCompany(actor: Actor | null): boolean {
+  if (!isActiveActor(actor)) return false;
+  return actor.role === "DELIVERY_COMPANY";
+}
+
 export function canManageVendor(actor: Actor | null, vendorId: string): boolean {
   if (!isActiveActor(actor)) return false;
   if (actor.role === "ADMIN") return true;

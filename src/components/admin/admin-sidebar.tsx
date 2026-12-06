@@ -10,6 +10,7 @@ import {
   Settings,
   ShoppingCart,
   Store,
+  Truck,
   Users,
 } from "lucide-react";
 import Link from "next/link";
@@ -56,6 +57,12 @@ const links = [
     active: (p: string) => p.startsWith("/admin/orders"),
   },
   {
+    href: "/admin/delivery",
+    labelKey: "admin.delivery",
+    icon: Truck,
+    active: (p: string) => p.startsWith("/admin/delivery"),
+  },
+  {
     href: "/admin/payments",
     labelKey: "admin.payments",
     icon: CreditCard,
@@ -88,11 +95,19 @@ const links = [
 ] as const;
 
 export function AdminSidebar() {
+  return (
+    <aside className="hidden w-64 shrink-0 border-r border-border bg-surface/40 p-4 lg:block">
+      <AdminNavLinks />
+    </aside>
+  );
+}
+
+export function AdminNavLinks({ onNavigate }: { onNavigate?: () => void }) {
   const pathname = usePathname();
   const { t } = useI18n();
 
   return (
-    <aside className="hidden w-64 shrink-0 border-r border-border bg-surface/40 p-4 lg:block">
+    <>
       <nav aria-label={t("admin.nav")} className="grid gap-1">
         {links.map((link) => {
           const active = link.active(pathname);
@@ -101,6 +116,7 @@ export function AdminSidebar() {
             <Link
               key={link.href}
               href={link.href}
+              onClick={onNavigate}
               aria-current={active ? "page" : undefined}
               className={cn(
                 "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors",
@@ -120,12 +136,13 @@ export function AdminSidebar() {
           href="/"
           target="_blank"
           rel="noreferrer"
+          onClick={onNavigate}
           className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-surface-muted hover:text-foreground"
         >
           <Store className="size-4 shrink-0" aria-hidden="true" />
           {t("admin.viewMarketplace")}
         </Link>
       </div>
-    </aside>
+    </>
   );
 }

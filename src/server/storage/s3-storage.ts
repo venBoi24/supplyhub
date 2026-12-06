@@ -7,7 +7,7 @@ import {
   S3Client,
 } from "@aws-sdk/client-s3";
 
-import { contentTypeForKey } from "./keys";
+import { contentTypeForKey, isStorageKey } from "./keys";
 import type { StorageAdapter } from "./types";
 
 interface S3StorageOptions {
@@ -47,7 +47,10 @@ export function createS3Storage(options: S3StorageOptions): StorageAdapter {
           Key: key,
           Body: bytes,
           ContentType: contentType,
-          CacheControl: "public, max-age=31536000, immutable",
+          // Product media is public; identity documents must never be cached publicly.
+          CacheControl: isStorageKey(key)
+            ? "public, max-age=31536000, immutable"
+            : "private, no-store",
         }),
       );
     },

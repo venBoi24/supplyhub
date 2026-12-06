@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Suspense } from "react";
 
 import { AuthIntro } from "@/components/auth/auth-intro";
+import { AuthFormSkeleton } from "@/components/auth/auth-skeleton";
 import { SignUpForm } from "@/components/auth/sign-up-form";
 import { getServerI18n } from "@/i18n/server";
 
@@ -15,8 +17,28 @@ export async function generateMetadata(): Promise<Metadata> {
   };
 }
 
-export default async function SignUpPage() {
+const ACCOUNT_TYPES = ["BUYER", "SELLER", "COURIER"] as const;
+
+export default function SignUpPage({ searchParams }: PageProps<"/sign-up">) {
+  return (
+    <Suspense fallback={<AuthFormSkeleton />}>
+      <SignUpContent searchParams={searchParams} />
+    </Suspense>
+  );
+}
+
+async function SignUpContent({
+  searchParams,
+}: {
+  searchParams: PageProps<"/sign-up">["searchParams"];
+}) {
+  const params = await searchParams;
   const { t } = await getServerI18n();
+
+  const requested = (Array.isArray(params.accountType) ? params.accountType[0] : params.accountType)
+    ?.toUpperCase()
+    .trim();
+  const initialAccountType = ACCOUNT_TYPES.find((type) => type === requested);
 
   return (
     <>
@@ -26,7 +48,7 @@ export default async function SignUpPage() {
         description={t("auth.signUpIntroBody")}
       />
 
-      <SignUpForm />
+      <SignUpForm initialAccountType={initialAccountType} />
 
       <p className="mt-8 border-t border-border pt-6 text-sm text-muted-foreground">
         {t("auth.haveAccount")}{" "}

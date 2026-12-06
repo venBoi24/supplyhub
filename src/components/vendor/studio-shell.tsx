@@ -2,7 +2,6 @@ import { Plus } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
-
 import { Button } from "@/components/ui/button";
 import { StudioAccountMenu } from "@/components/vendor/studio-account-menu";
 import { StudioNav } from "@/components/vendor/studio-nav";
@@ -79,7 +78,11 @@ export async function StudioShell({ studio, children }: StudioShellProps) {
                 </Link>
               </Button>
             ) : null}
-            <StudioAccountMenu name={studio.name} slug={studio.slug} signOutAction={signOutAction} />
+            <StudioAccountMenu
+              name={studio.name}
+              slug={studio.slug}
+              signOutAction={signOutAction}
+            />
           </div>
         </div>
       </header>

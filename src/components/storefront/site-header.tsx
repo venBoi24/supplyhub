@@ -34,7 +34,7 @@ export async function SiteHeader() {
           <Wordmark className="hidden sm:inline-flex" />
         </Link>
 
-        <nav aria-label={t("nav.primary")} className="ml-4 hidden items-center gap-1 lg:flex">
+        <nav aria-label={t("nav.primary")} className="ml-4 hidden items-center gap-1 xl:flex">
           <Button asChild variant="ghost" size="sm" className="px-3 font-normal">
             <Link href="/products">{t("nav.shopAll")}</Link>
           </Button>
@@ -51,7 +51,7 @@ export async function SiteHeader() {
         </nav>
 
         <div className="ml-auto flex min-w-0 items-center gap-1 sm:gap-2">
-          <div className="hidden flex-1 justify-center md:flex">
+          <div className="hidden min-w-0 flex-1 justify-center md:flex">
             <SearchAutocomplete inputId="header-catalog-search" className="w-full max-w-xl" />
           </div>
           <Link

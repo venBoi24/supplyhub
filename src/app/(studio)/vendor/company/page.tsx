@@ -23,7 +23,11 @@ export default function VendorCompanyPage({ searchParams }: PageProps<"/vendor/c
   );
 }
 
-async function CompanyContent({ searchParams }: { searchParams: PageProps<"/vendor/company">["searchParams"] }) {
+async function CompanyContent({
+  searchParams,
+}: {
+  searchParams: PageProps<"/vendor/company">["searchParams"];
+}) {
   const [{ t }, { actor, vendorId }, query, categories] = await Promise.all([
     getServerI18n(),
     requireApprovedVendor("/vendor/company"),
@@ -43,7 +47,9 @@ async function CompanyContent({ searchParams }: { searchParams: PageProps<"/vend
         description={t("studio.profileIntro", { slug: vendor.slug })}
       />
       {saved ? (
-        <Notice tone="success" className="mb-4">{t("studio.profileSaved")}</Notice>
+        <Notice tone="success" className="mb-4">
+          {t("studio.profileSaved")}
+        </Notice>
       ) : null}
       <div className="max-w-3xl rounded-xl border border-border bg-surface p-6 sm:p-8">
         <CompanyDetailsForm

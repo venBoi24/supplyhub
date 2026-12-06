@@ -32,9 +32,10 @@ export function DocumentCapture({
       const videoDevices = devices.filter((d) => d.kind === "videoinput");
       setCameras(videoDevices);
       const constraints: MediaStreamConstraints = {
-        video: videoDevices.length > 0
-          ? { deviceId: { exact: videoDevices[cameraIndex]?.deviceId } }
-          : { facingMode: "environment" },
+        video:
+          videoDevices.length > 0
+            ? { deviceId: { exact: videoDevices[cameraIndex]?.deviceId } }
+            : { facingMode: "environment" },
       };
       const stream = await navigator.mediaDevices.getUserMedia(constraints);
       streamRef.current = stream;
@@ -63,17 +64,21 @@ export function DocumentCapture({
     ctx.translate(canvas.width / 2, canvas.height / 2);
     ctx.rotate((rotation * Math.PI) / 180);
     ctx.drawImage(video, -canvas.width / 2, -canvas.height / 2);
-    canvas.toBlob((blob) => {
-      if (!blob) return;
-      const file = new File([blob], `${fieldName}.jpg`, { type: "image/jpeg" });
-      const dt = new DataTransfer();
-      dt.items.add(file);
-      if (inputRef.current) inputRef.current.files = dt.files;
-      const url = URL.createObjectURL(blob);
-      setPreview(url);
-      stopCamera();
-      setMode("preview");
-    }, "image/jpeg", 0.92);
+    canvas.toBlob(
+      (blob) => {
+        if (!blob) return;
+        const file = new File([blob], `${fieldName}.jpg`, { type: "image/jpeg" });
+        const dt = new DataTransfer();
+        dt.items.add(file);
+        if (inputRef.current) inputRef.current.files = dt.files;
+        const url = URL.createObjectURL(blob);
+        setPreview(url);
+        stopCamera();
+        setMode("preview");
+      },
+      "image/jpeg",
+      0.92,
+    );
   }
 
   function retake() {
@@ -108,7 +113,7 @@ export function DocumentCapture({
     <div className="space-y-3 rounded-xl border border-border bg-surface p-4">
       <p className="text-sm font-medium">{label}</p>
 
-      {error ? <p className="text-xs text-destructive">{error}</p> : null}
+      {error ? <p className="text-destructive text-xs">{error}</p> : null}
 
       {mode === "idle" ? (
         <div className="flex flex-wrap gap-2">
@@ -126,24 +131,51 @@ export function DocumentCapture({
         <div className="space-y-3">
           <video ref={videoRef} autoPlay playsInline className="w-full rounded-lg bg-black" />
           <div className="flex flex-wrap gap-2">
-            <Button type="button" size="sm" onClick={capture}>Capture</Button>
-            <Button type="button" size="sm" variant="secondary" onClick={stopCamera}>Cancel</Button>
+            <Button type="button" size="sm" onClick={capture}>
+              Capture
+            </Button>
+            <Button type="button" size="sm" variant="secondary" onClick={stopCamera}>
+              Cancel
+            </Button>
             {cameras.length > 1 ? (
-              <Button type="button" size="sm" variant="ghost" onClick={switchCamera}>Switch camera</Button>
+              <Button type="button" size="sm" variant="ghost" onClick={switchCamera}>
+                Switch camera
+              </Button>
             ) : null}
           </div>
           <div className="grid gap-2 sm:grid-cols-3">
             <label className="text-xs">
               Rotation
-              <input type="range" min={-180} max={180} value={rotation} onChange={(e) => setRotation(Number(e.target.value))} className="w-full" />
+              <input
+                type="range"
+                min={-180}
+                max={180}
+                value={rotation}
+                onChange={(e) => setRotation(Number(e.target.value))}
+                className="w-full"
+              />
             </label>
             <label className="text-xs">
               Brightness
-              <input type="range" min={50} max={150} value={brightness} onChange={(e) => setBrightness(Number(e.target.value))} className="w-full" />
+              <input
+                type="range"
+                min={50}
+                max={150}
+                value={brightness}
+                onChange={(e) => setBrightness(Number(e.target.value))}
+                className="w-full"
+              />
             </label>
             <label className="text-xs">
               Contrast
-              <input type="range" min={50} max={150} value={contrast} onChange={(e) => setContrast(Number(e.target.value))} className="w-full" />
+              <input
+                type="range"
+                min={50}
+                max={150}
+                value={contrast}
+                onChange={(e) => setContrast(Number(e.target.value))}
+                className="w-full"
+              />
             </label>
           </div>
         </div>
@@ -151,12 +183,24 @@ export function DocumentCapture({
 
       {mode === "preview" && preview ? (
         <div className="space-y-3">
-          <img src={preview} alt="Captured document" className="w-full rounded-lg border border-border" />
+          <img
+            src={preview}
+            alt="Captured document"
+            className="w-full rounded-lg border border-border"
+          />
           <div className="flex flex-wrap gap-2">
             <Button type="button" size="sm" variant="secondary" onClick={retake}>
               <RotateCw className="size-4" /> Retake
             </Button>
-            <Button type="button" size="sm" variant="ghost" onClick={() => { setPreview(null); setMode("idle"); }}>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              onClick={() => {
+                setPreview(null);
+                setMode("idle");
+              }}
+            >
               <X className="size-4" /> Remove
             </Button>
           </div>

@@ -34,6 +34,8 @@ const roleLabelKeys: Record<UserRole, string> = {
   CUSTOMER: "admin.role.customer",
   VENDOR: "admin.role.vendor",
   ADMIN: "admin.role.admin",
+  COURIER: "admin.role.courier",
+  DELIVERY_COMPANY: "admin.role.deliveryCompany",
 };
 const statusLabelKeys: Record<UserStatus, string> = {
   ACTIVE: "admin.status.active",

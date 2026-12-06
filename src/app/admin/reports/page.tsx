@@ -78,7 +78,7 @@ export default async function AdminReportsPage() {
         <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
           {(Object.entries(counts) as [string, number][]).map(([status, count]) => (
             <div key={status} className="rounded-xl border border-border bg-surface p-4">
-              <p className="eyebrow text-muted-foreground">{status}</p>
+              <p className="eyebrow [overflow-wrap:anywhere] text-muted-foreground">{status}</p>
               <p className="mt-2 font-display text-2xl font-medium">{formatNumber(count)}</p>
             </div>
           ))}

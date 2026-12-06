@@ -56,7 +56,7 @@ export function AuthFrame({ children, registry, bottomNav }: AuthFrameProps) {
             <Wordmark compact iconOnly />
           </Link>
           <span className="hidden lg:block" aria-hidden="true" />
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center justify-end gap-3">
             <LanguageSwitcher compact />
             <Link
               href="/"

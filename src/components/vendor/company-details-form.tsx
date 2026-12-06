@@ -56,9 +56,17 @@ export function CompanyDetailsForm({
       <FormMessage state={state} />
 
       <section className="space-y-4">
-        <h2 className="font-display text-lg font-medium tracking-[-0.01em]">{t("studio.companyInfo")}</h2>
+        <h2 className="font-display text-lg font-medium tracking-[-0.01em]">
+          {t("studio.companyInfo")}
+        </h2>
         <Field label={t("studio.companyName")} htmlFor="companyName">
-          <Input id="companyName" name="companyName" defaultValue={defaultName} required maxLength={100} />
+          <Input
+            id="companyName"
+            name="companyName"
+            defaultValue={defaultName}
+            required
+            maxLength={100}
+          />
         </Field>
         <Field label={t("studio.businessType")} htmlFor="businessType">
           <Select
@@ -94,7 +102,9 @@ export function CompanyDetailsForm({
       </section>
 
       <section className="space-y-4">
-        <h2 className="font-display text-lg font-medium tracking-[-0.01em]">{t("studio.intendedProducts")}</h2>
+        <h2 className="font-display text-lg font-medium tracking-[-0.01em]">
+          {t("studio.intendedProducts")}
+        </h2>
         <p className="text-sm text-muted-foreground">{t("studio.intendedProductsBody")}</p>
         <div className="grid gap-2 sm:grid-cols-2">
           {categories.map((category) => (
@@ -117,8 +127,14 @@ export function CompanyDetailsForm({
       </section>
 
       <section className="space-y-4">
-        <h2 className="font-display text-lg font-medium tracking-[-0.01em]">{t("studio.additionalBusinessInfo")}</h2>
-        <Field label={t("studio.additionalDetails")} htmlFor="additionalDetails" hint={t("common.optional")}>
+        <h2 className="font-display text-lg font-medium tracking-[-0.01em]">
+          {t("studio.additionalBusinessInfo")}
+        </h2>
+        <Field
+          label={t("studio.additionalDetails")}
+          htmlFor="additionalDetails"
+          hint={t("common.optional")}
+        >
           <Textarea
             id="additionalDetails"
             name="additionalDetails"

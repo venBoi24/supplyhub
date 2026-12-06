@@ -220,13 +220,15 @@ async function VendorContent({
       />
 
       <StudioSetupPanel
-        hasCompany={Boolean(vendor.name && (vendor.businessDescription ?? vendor.story ?? vendor.description))}
+        hasCompany={Boolean(
+          vendor.name && (vendor.businessDescription ?? vendor.story ?? vendor.description),
+        )}
         hasShop={Boolean(
           vendor.name &&
-            vendor.contactPhone &&
-            vendor.address &&
-            vendor.latitude !== null &&
-            vendor.longitude !== null,
+          vendor.contactPhone &&
+          vendor.address &&
+          vendor.latitude !== null &&
+          vendor.longitude !== null,
         )}
         hasVerification={vendor.verificationStatus !== "PENDING"}
         hasProducts={stats.total > 0}

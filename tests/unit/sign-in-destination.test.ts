@@ -18,6 +18,13 @@ describe("getPostSignInDestination", () => {
     expect(getPostSignInDestination(undefined, "VENDOR", "APPROVED")).toBe("/vendor");
   });
 
+  it("sends couriers to the courier dashboard instead of a missing route", () => {
+    expect(getPostSignInDestination(undefined, "COURIER", null)).toBe("/courier");
+    expect(getPostSignInDestination("/courier/documents", "COURIER", null)).toBe(
+      "/courier/documents",
+    );
+  });
+
   it("sends administrators to the admin dashboard", () => {
     expect(getPostSignInDestination(undefined, "ADMIN", null)).toBe("/admin");
   });

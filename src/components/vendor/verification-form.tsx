@@ -26,7 +26,9 @@ export function VerificationForm() {
       <Field label={t("studio.registrationCert")} htmlFor="registrationCert">
         <Input id="registrationCert" name="registrationCert" type="file" accept=".pdf,image/*" />
       </Field>
-      <SubmitButton pendingLabel={t("common.saving")}>{t("studio.submitVerification")}</SubmitButton>
+      <SubmitButton pendingLabel={t("common.saving")}>
+        {t("studio.submitVerification")}
+      </SubmitButton>
     </form>
   );
 }

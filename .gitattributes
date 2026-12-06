@@ -1,0 +1,4 @@
+# Prisma validates a migration by the SHA-256 of its bytes. Git must store and
+# restore those bytes exactly, or a Linux CI checkout would rewrite them and no
+# longer match the checksum recorded in _prisma_migrations.
+prisma/migrations/**/migration.sql -text

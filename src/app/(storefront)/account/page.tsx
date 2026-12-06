@@ -27,6 +27,8 @@ const ROLE_LABEL_KEYS: Record<UserRole, string> = {
   CUSTOMER: "account.role.customer",
   VENDOR: "account.role.vendor",
   ADMIN: "account.role.admin",
+  COURIER: "account.role.courier",
+  DELIVERY_COMPANY: "account.role.deliveryCompany",
 };
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -209,6 +211,9 @@ async function AccountContent({
             <div className="mt-5 flex flex-wrap gap-2">
               <Button asChild variant="secondary" size="sm">
                 <Link href="/account/orders">{t("account.viewYourOrders")}</Link>
+              </Button>
+              <Button asChild variant="ghost" size="sm">
+                <Link href="/account/deliveries">{t("delivery.buyer.eyebrow")}</Link>
               </Button>
               <Button asChild variant="ghost" size="sm">
                 <Link href="/cart">{t("account.openYourCart")}</Link>
