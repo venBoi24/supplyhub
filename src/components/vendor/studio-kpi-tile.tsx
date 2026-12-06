@@ -105,8 +105,11 @@ export function StudioKpiTile({
 }: StudioKpiTileProps) {
   const body = (
     <>
-      <div className="flex items-start justify-between gap-2">
-        <p className="eyebrow min-w-0 text-muted-foreground">{label}</p>
+      {/* A translated label is longer than the English one the tile was sized around, and the
+          delta chip would squeeze it past its own box: at 390px "Mauzo" needed 43px in 35px. The
+          chip drops to a second line only when the row genuinely cannot hold both. */}
+      <div className="flex flex-wrap items-start justify-between gap-x-2 gap-y-1">
+        <p className="eyebrow min-w-0 break-words text-muted-foreground">{label}</p>
         {delta ? <DeltaChip delta={delta} /> : null}
       </div>
       <p className="mt-2.5 font-display text-[1.6rem] leading-none font-semibold tracking-[-0.035em] tabular-nums sm:text-[1.75rem]">
