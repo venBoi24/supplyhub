@@ -1,24 +1,41 @@
 import type { Metadata } from "next";
-import { AlertCircle, BadgeCheck, Package, ShieldCheck } from "lucide-react";
-import Image from "next/image";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 
-import { Badge } from "@/components/ui/badge";
 import { Notice } from "@/components/ui/notice";
 import { Skeleton } from "@/components/ui/skeleton";
 import { OrderStatusPill } from "@/components/vendor/order-status-pill";
-import { ProductStatusBadge } from "@/components/vendor/product-status-badge";
+import { StudioActionQueue } from "@/components/vendor/studio-action-queue";
+import { StudioKpiTile, type StudioKpiDelta } from "@/components/vendor/studio-kpi-tile";
 import { StudioPageHead } from "@/components/vendor/studio-page-head";
+import { StudioPanel } from "@/components/vendor/studio-panel";
+import { StudioQuickLinks } from "@/components/vendor/studio-quick-links";
+import { StudioRecentListings } from "@/components/vendor/studio-recent-listings";
 import { StudioSetupPanel } from "@/components/vendor/studio-setup-panel";
+import { StudioShopCard } from "@/components/vendor/studio-shop-card";
+import { StudioTrendPanel, type StudioTrendBar } from "@/components/vendor/studio-trend-panel";
 import { VendorAppealForm } from "@/components/vendors/vendor-appeal-form";
 import { VendorStatusBadge } from "@/components/vendors/vendor-status-badge";
-import { decimalToCents, formatMoney } from "@/features/catalog/money";
+import { decimalToCents } from "@/features/catalog/money";
 import { getStudioProductStats, listVendorProducts } from "@/features/catalog/vendor-queries";
 import { listVendorOrders } from "@/features/checkout/vendor-operations";
+import {
+  axisLabelIndexes,
+  parseTrendWindow,
+  percentChange,
+  peakBucket,
+  previousTrendBuckets,
+  previousWindowRange,
+  summarizeTrend,
+  totalOf,
+  trendBuckets,
+  TREND_WINDOWS,
+} from "@/features/vendors/overview";
+import { getVendorOverviewSeries } from "@/features/vendors/overview-queries";
 import { getVendorForOwner } from "@/features/vendors/queries";
 import { getServerI18n } from "@/i18n/server";
+import { initialsFor } from "@/lib/utils/initials";
 import { requireActor } from "@/server/auth/guards";
 import { canApplyForVendor } from "@/server/auth/policies";
 
@@ -36,6 +53,9 @@ function searchParamValue(value: string | string[] | undefined): string | undefi
   return Array.isArray(value) ? value[0] : value;
 }
 
+/** The owner's shop row, with the gate above already having proved it exists. */
+type VendorRecord = NonNullable<Awaited<ReturnType<typeof getVendorForOwner>>>;
+
 export default function VendorWorkspacePage({ searchParams }: PageProps<"/vendor">) {
   return (
     <Suspense fallback={<VendorSkeleton />}>
@@ -49,7 +69,7 @@ async function VendorContent({
 }: {
   searchParams: PageProps<"/vendor">["searchParams"];
 }) {
-  const { t, formatDate } = await getServerI18n();
+  const { t, formatDate, formatNumber, formatCurrency } = await getServerI18n();
   const actor = await requireActor("/vendor");
   const [params, vendor] = await Promise.all([searchParams, getVendorForOwner(actor.id)]);
 
@@ -58,19 +78,34 @@ async function VendorContent({
       redirect("/admin/vendors");
     }
 
-    redirect(canApplyForVendor(actor) ? "/vendor/apply" : "/account?denied=vendor");
+    redirect(canApplyForVendor(actor) ? "/vendor/onboarding" : "/account?denied=vendor");
+  }
+
+  // A seller still walking the four steps has no dashboard yet; the onboarding router
+  // decides which step to show.
+  if (vendor.status === "ONBOARDING") {
+    redirect("/vendor/onboarding");
+  }
+
+  // One in-review page for the whole product, reached from the onboarding router and from here.
+  if (vendor.status === "PENDING") {
+    redirect("/vendor/onboarding/review");
   }
 
   const submitted = searchParamValue(params.submitted) === "1";
   const appealRequested = searchParamValue(params.appeal) === "1";
 
-  if (vendor.status !== "APPROVED") {
+  // Approval of the shop and approval of the identity documents are one gate here: an admin
+  // can approve one and not the other, and neither alone is enough to open the dashboard.
+  if (vendor.status !== "APPROVED" || vendor.verificationStatus !== "APPROVED") {
+    const awaitingVerification = vendor.status === "APPROVED";
+
     return (
       <>
         <StudioPageHead
           title={
-            vendor.status === "PENDING"
-              ? t("studio.applicationUnderReview")
+            awaitingVerification
+              ? t("studio.verificationRequiredTitle")
               : vendor.status === "REJECTED"
                 ? t("studio.applicationNotApproved")
                 : t("studio.studioSuspended")
@@ -91,38 +126,28 @@ async function VendorContent({
           </Notice>
         ) : null}
 
-        {vendor.status === "PENDING" ? (
+        {awaitingVerification ? (
           <section className="rounded-xl border border-border bg-surface p-6 sm:p-8">
             <h2 className="font-display text-xl font-medium tracking-[-0.02em]">
-              {t("studio.underReviewTitle")}
+              {t("studio.verificationRequiredBody")}
             </h2>
             <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
-              {t("studio.underReviewBody")}
+              {t("studio.verificationRequiredIntro")}
             </p>
-
-            <dl className="mt-7 grid gap-4 border-t border-border pt-6 text-sm sm:grid-cols-3">
-              <div>
-                <dt className="eyebrow text-muted-foreground">{t("studio.handle")}</dt>
-                <dd className="mt-1.5 font-mono text-xs tracking-[0.08em]">/{vendor.slug}</dd>
-              </div>
-              <div>
-                <dt className="eyebrow text-muted-foreground">{t("studio.submitted")}</dt>
-                <dd className="mt-1.5 font-medium">{formatDate(vendor.createdAt)}</dd>
-              </div>
-              <div>
-                <dt className="eyebrow text-muted-foreground">{t("common.status")}</dt>
-                <dd className="mt-1.5 font-medium">{t("studio.waitingForReview")}</dd>
-              </div>
-            </dl>
-
-            {vendor.description ? (
+            {vendor.reviewNote ? (
               <div className="mt-6 border-t border-border pt-6">
-                <p className="eyebrow text-muted-foreground">{t("studio.yourApplication")}</p>
+                <p className="eyebrow text-muted-foreground">{t("studio.reviewerNote")}</p>
                 <p className="mt-2 max-w-2xl text-sm leading-6 whitespace-pre-line">
-                  {vendor.description}
+                  {vendor.reviewNote}
                 </p>
               </div>
             ) : null}
+            <Link
+              href="/vendor/onboarding/verification"
+              className="text-accent-ink hover:bg-accent-strong mt-6 inline-flex h-10 items-center justify-center rounded-md bg-accent px-4 text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none"
+            >
+              {t("studio.verificationRequiredCta")}
+            </Link>
           </section>
         ) : null}
 
@@ -192,17 +217,111 @@ async function VendorContent({
     );
   }
 
-  const [products, stats, orders] = await Promise.all([
+  return (
+    <VendorDashboard
+      vendor={vendor}
+      window={parseTrendWindow(searchParamValue(params.window))}
+      t={t}
+      formatDate={formatDate}
+      formatNumber={formatNumber}
+      formatCurrency={formatCurrency}
+    />
+  );
+}
+
+/**
+ * The approved seller's dashboard.
+ *
+ * Split out of `VendorContent` because the two halves of this route have nothing in common: the
+ * gate above decides what a seller who cannot trade yet is told, and everything here is the trading
+ * view. Both still run on the server so no figure reaches the browser before it is authorised.
+ */
+async function VendorDashboard({
+  vendor,
+  window: trendWindow,
+  t,
+  formatDate,
+  formatNumber,
+  formatCurrency,
+}: {
+  vendor: VendorRecord;
+  window: ReturnType<typeof parseTrendWindow>;
+  t: Awaited<ReturnType<typeof getServerI18n>>["t"];
+  formatDate: Awaited<ReturnType<typeof getServerI18n>>["formatDate"];
+  formatNumber: Awaited<ReturnType<typeof getServerI18n>>["formatNumber"];
+  formatCurrency: Awaited<ReturnType<typeof getServerI18n>>["formatCurrency"];
+}) {
+  const [products, stats, orders, series] = await Promise.all([
     listVendorProducts(vendor.id),
     getStudioProductStats(vendor.id),
     listVendorOrders(vendor.id),
+    // One read covers both windows: the query starts where the comparison period starts, and the
+    // rows are split by date afterwards.
+    getVendorOverviewSeries(vendor.id, previousWindowRange(trendWindow).from),
   ]);
-  const recentOrders = orders.slice(0, 4);
+
+  const now = new Date();
+  const buckets = trendBuckets(trendWindow, now);
+  const windowStart = buckets[0]!.start;
+  const currentRows = series.rows.filter((row) => row.at >= windowStart);
+  const previousRows = series.rows.filter((row) => row.at < windowStart);
+  const totals = summarizeTrend(currentRows, buckets);
+  const previousTotals = summarizeTrend(previousRows, previousTrendBuckets(trendWindow, now));
+  const current = totalOf(totals);
+  const previous = totalOf(previousTotals);
+  const peak = peakBucket(totals);
+  const currency = series.currency;
+  const money = (cents: number) => formatCurrency(cents, currency);
+  const windowLabel = t(`studio.trend.window.${trendWindow}`);
+  const recentOrders = orders.slice(0, 5);
   const departmentCount = new Set(products.map((product) => product.categoryName)).size;
+  const location =
+    vendor.location?.trim() ||
+    [vendor.address, vendor.street, vendor.city].filter(Boolean).join(", ") ||
+    null;
   const profileReady =
     Boolean((vendor.story ?? vendor.description) && vendor.departments.length) &&
     vendor.latitude !== null &&
     vendor.longitude !== null;
+
+  const delta = (
+    next: number,
+    before: number,
+    upLabel: string,
+    downLabel: string,
+  ): StudioKpiDelta => {
+    const percent = percentChange(next, before);
+
+    return {
+      percent,
+      valueLabel: `${Math.abs(percent ?? 0)}%`,
+      upLabel,
+      downLabel,
+      flatLabel: t("studio.kpi.flat"),
+      newLabel: t("studio.kpi.new"),
+      compareLabel: t("studio.kpi.compare", { window: windowLabel }),
+    };
+  };
+
+  const labelledIndexes = new Set(axisLabelIndexes(totals.length));
+  const bars: StudioTrendBar[] = totals.map((total, index) => {
+    const day = formatDate(total.start, { day: "numeric", month: "short" });
+
+    return {
+      key: total.start.toISOString(),
+      salesCents: total.salesCents,
+      orders: total.orders,
+      isPeak: peak ? peak.start.getTime() === total.start.getTime() : false,
+      axisLabel: labelledIndexes.has(index) ? day : null,
+      ariaLabel: t("studio.trend.barAria", {
+        date: day,
+        sales: money(total.salesCents),
+        orders: formatNumber(total.orders),
+      }),
+    };
+  });
+
+  const bucketUnit = trendWindow === "90d" ? t("studio.trend.unitWeek") : t("studio.trend.unitDay");
 
   return (
     <>
@@ -210,272 +329,283 @@ async function VendorContent({
         title={t("studio.overview")}
         description={t("studio.overviewDescription")}
         action={
-          <Badge
-            tone="neutral"
-            className="rounded-full border-0 bg-sky font-sans text-[0.6563rem] font-medium tracking-normal text-sky-ink normal-case"
-          >
-            {t("studio.lastUpdated")}
-          </Badge>
+          <>
+            <Link
+              href="/vendor/settings"
+              className="inline-flex h-10 items-center gap-1.5 rounded-md border border-border bg-surface px-3.5 text-sm font-medium transition-colors hover:border-border-strong hover:bg-surface-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none"
+            >
+              {t("studio.overviewShopLink")}
+            </Link>
+            <Link
+              href="/vendor/products/new"
+              className="inline-flex h-10 items-center gap-1.5 rounded-md bg-accent px-4 text-sm font-medium transition-colors hover:bg-accent/90 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none"
+            >
+              {t("studio.addObject")}
+            </Link>
+          </>
         }
       />
 
       <StudioSetupPanel
-        hasCompany={Boolean(
-          vendor.name && (vendor.businessDescription ?? vendor.story ?? vendor.description),
-        )}
-        hasShop={Boolean(
-          vendor.name &&
-          vendor.contactPhone &&
-          vendor.address &&
-          vendor.latitude !== null &&
-          vendor.longitude !== null,
-        )}
-        hasVerification={vendor.verificationStatus !== "PENDING"}
+        hasCompany={Boolean(vendor.companyName)}
+        hasShop={Boolean(vendor.slug)}
+        hasVerification={vendor.verificationStatus === "APPROVED"}
         hasProducts={stats.total > 0}
       />
 
-      <div className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StudioKpi
-          label={t("studio.totalObjects")}
-          value={stats.total}
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <StudioKpiTile
+          label={t("studio.kpi.sales")}
+          value={money(current.salesCents)}
+          note={t("studio.kpi.salesNote", { window: windowLabel })}
+          delta={delta(
+            current.salesCents,
+            previous.salesCents,
+            t("studio.kpi.up"),
+            t("studio.kpi.down"),
+          )}
+          spark={totals.slice(-14).map((total) => total.salesCents)}
+          sparkAriaLabel={t("studio.kpi.salesSpark", { window: windowLabel })}
+          meta={
+            current.orders > 0
+              ? [
+                  {
+                    label: t("studio.kpi.metaAvgOrder"),
+                    value: money(Math.round(current.salesCents / current.orders)),
+                  },
+                ]
+              : undefined
+          }
+          href="/vendor/earnings"
+        />
+        <StudioKpiTile
+          label={t("studio.kpi.orders")}
+          value={formatNumber(current.orders)}
+          note={t("studio.kpi.ordersNote")}
+          delta={delta(current.orders, previous.orders, t("studio.kpi.up"), t("studio.kpi.down"))}
+          spark={totals.slice(-14).map((total) => total.orders)}
+          sparkAriaLabel={t("studio.kpi.ordersSpark", { window: windowLabel })}
+          meta={[{ label: t("studio.kpi.metaOpen"), value: formatNumber(series.openOrders) }]}
+          href="/vendor/orders"
+        />
+        <StudioKpiTile
+          label={t("studio.kpi.listings")}
+          value={formatNumber(stats.total)}
           note={
             departmentCount > 0
-              ? t("studio.acrossDepartments", {
-                  count: departmentCount,
-                  departments:
-                    departmentCount === 1 ? t("common.departmentOne") : t("common.departmentMany"),
-                })
-              : t("studio.noDepartments")
+              ? t("studio.kpi.listingsDepartments", { count: formatNumber(departmentCount) })
+              : t("studio.kpi.listingsEmpty")
           }
+          meta={
+            stats.total > 0
+              ? [
+                  { label: t("studio.kpi.metaLive"), value: formatNumber(stats.published) },
+                  { label: t("studio.kpi.metaDrafts"), value: formatNumber(stats.drafts) },
+                ]
+              : undefined
+          }
+          href="/vendor/products"
         />
-        <StudioKpi
-          label={t("studio.published")}
-          value={stats.published}
-          note={t("studio.visibleInCatalog")}
-        />
-        <StudioKpi label={t("studio.drafts")} value={stats.drafts} note={t("studio.draftsNote")} />
-        <StudioKpi
-          label={t("common.lowStock")}
-          value={stats.lowStock}
-          note={t("studio.lowStockNote")}
+        <StudioKpiTile
+          label={t("studio.kpi.awaitingReview")}
+          value={formatNumber(stats.pendingReview)}
+          note={
+            stats.pendingReview > 0
+              ? t("studio.kpi.awaitingReviewNote")
+              : t("studio.kpi.awaitingReviewClear")
+          }
+          meta={[{ label: t("studio.kpi.metaLowStock"), value: formatNumber(stats.lowStock) }]}
+          href="/vendor/products"
         />
       </div>
 
-      <div className="mt-3 grid items-start gap-3 lg:grid-cols-[1.5fr_1fr]">
-        <section
-          aria-labelledby="recent-orders-heading"
-          className="overflow-hidden rounded-xl border border-border bg-surface"
-        >
-          <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-3.5">
-            <h2 id="recent-orders-heading" className="text-[0.8125rem] font-semibold">
-              {t("studio.recentOrders")}
-            </h2>
-            <Link
-              href="/vendor/orders"
-              className="rounded-sm text-xs text-muted-foreground underline-offset-4 transition-colors hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none"
-            >
-              {t("common.viewAll")}
-            </Link>
-          </div>
+      <div className="mt-3 grid items-start gap-3 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
+        <div className="flex min-w-0 flex-col gap-3">
+          <StudioTrendPanel
+            eyebrow={t("studio.trend.eyebrow")}
+            title={t("studio.trend.title", { window: windowLabel })}
+            bars={bars}
+            legendSalesLabel={t("studio.trend.legendSales")}
+            legendOrdersLabel={t("studio.trend.legendOrders")}
+            periodAriaLabel={t("studio.trend.periodAria")}
+            periods={TREND_WINDOWS.map((option) => ({
+              href: option === trendWindow ? "/vendor" : `/vendor?window=${option}`,
+              label: t(`studio.trend.window.${option}`),
+              current: option === trendWindow,
+            }))}
+            summary={[
+              { label: t("studio.trend.summarySales"), value: money(current.salesCents) },
+              {
+                label: t("studio.trend.summaryOrders"),
+                value: formatNumber(current.orders),
+              },
+              {
+                label: t("studio.trend.summaryBest"),
+                value: peak
+                  ? `${formatDate(peak.start, { day: "numeric", month: "short" })} · ${money(peak.salesCents)}`
+                  : "—",
+              },
+              {
+                label: t("studio.trend.summaryAverage", { unit: bucketUnit }),
+                value: money(Math.round(current.salesCents / buckets.length)),
+              },
+            ]}
+            empty={
+              current.orders === 0
+                ? {
+                    title: t("studio.trend.emptyTitle", { window: windowLabel }),
+                    body: t("studio.trend.emptyBody"),
+                    action: (
+                      <Link
+                        href="/vendor/products"
+                        className="inline-flex h-9 items-center rounded-md border border-border bg-surface px-3.5 text-[0.8125rem] font-medium transition-colors hover:border-border-strong hover:bg-surface-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-surface focus-visible:outline-none"
+                      >
+                        {t("studio.trend.emptyAction")}
+                      </Link>
+                    ),
+                  }
+                : null
+            }
+            footnote={
+              <>
+                <span>{t("studio.trend.seriesNote")}</span>
+                {series.otherCurrencyLines > 0 ? (
+                  <span className="mt-1 block">
+                    {t("studio.trend.otherCurrency", {
+                      count: formatNumber(series.otherCurrencyLines),
+                    })}
+                  </span>
+                ) : null}
+              </>
+            }
+          />
 
-          {recentOrders.length === 0 ? (
-            <p className="px-4 py-10 text-center text-xs text-muted-foreground">
-              {t("studio.noOrders")}
-            </p>
-          ) : (
-            <>
-              {/* Phones: stacked rows that wrap in place — no horizontal scrolling. */}
-              <ul className="divide-y divide-border sm:hidden">
-                {recentOrders.map((order) => (
-                  <li key={order.id} className="px-4 py-3">
-                    <div className="flex items-start justify-between gap-3">
-                      <span className="min-w-0 font-mono text-xs break-all tabular-nums">
-                        {order.order.orderNumber}
-                      </span>
-                      <OrderStatusPill status={order.status} />
-                    </div>
-                    <div className="mt-1.5 flex items-start justify-between gap-3 text-xs">
-                      <span className="min-w-0 break-words text-muted-foreground">
-                        {order.order.recipientName}
-                      </span>
-                      <span className="shrink-0 font-mono tabular-nums">
-                        {formatMoney(decimalToCents(order.subtotal), order.currency)}
-                      </span>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-              <div className="scroll-x hidden sm:block">
-                <table className="w-full border-collapse text-left">
-                  <thead>
-                    <tr className="border-b border-border bg-surface-muted/60">
-                      <th className="px-4 py-2 font-mono text-[0.5625rem] font-medium tracking-[0.1em] text-muted-foreground uppercase">
-                        {t("studio.order")}
-                      </th>
-                      <th className="px-4 py-2 font-mono text-[0.5625rem] font-medium tracking-[0.1em] text-muted-foreground uppercase">
-                        {t("studio.buyer")}
-                      </th>
-                      <th className="px-4 py-2 font-mono text-[0.5625rem] font-medium tracking-[0.1em] text-muted-foreground uppercase">
-                        {t("common.total")}
-                      </th>
-                      <th className="px-4 py-2 font-mono text-[0.5625rem] font-medium tracking-[0.1em] text-muted-foreground uppercase">
-                        {t("common.status")}
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {recentOrders.map((order) => (
-                      <tr key={order.id} className="border-b border-border last:border-b-0">
-                        <td className="px-4 py-2.5 font-mono text-xs tabular-nums">
-                          {order.order.orderNumber}
-                        </td>
-                        <td className="px-4 py-2.5 text-xs">{order.order.recipientName}</td>
-                        <td className="px-4 py-2.5 font-mono text-xs tabular-nums">
-                          {formatMoney(decimalToCents(order.subtotal), order.currency)}
-                        </td>
-                        <td className="px-4 py-2.5">
-                          <OrderStatusPill status={order.status} />
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </>
-          )}
-        </section>
-
-        <div className="space-y-3">
-          <section
-            aria-labelledby="attention-heading"
-            className="overflow-hidden rounded-xl border border-border bg-surface"
-          >
-            <div className="border-b border-border px-4 py-3.5">
-              <h2 id="attention-heading" className="text-[0.8125rem] font-semibold">
-                {t("studio.needsAttention")}
-              </h2>
-            </div>
-            <ul className="px-4 py-1">
-              {stats.drafts > 0 ? (
-                <AttentionRow
-                  icon={AlertCircle}
-                  tone="bg-warning/10 text-warning"
-                  title={t("studio.draftsPending", {
-                    count: stats.drafts,
-                    objects: stats.drafts === 1 ? t("nav.object") : t("nav.objects"),
-                  })}
-                  copy={t("studio.publishWhenReady")}
-                  href="/vendor/products"
-                />
-              ) : (
-                <AttentionRow
-                  icon={BadgeCheck}
-                  tone="bg-sage-soft text-sage"
-                  title={t("studio.allObjectsLive")}
-                  copy={t("studio.allObjectsLiveNote")}
-                />
-              )}
-
-              {stats.lowStock > 0 ? (
-                <AttentionRow
-                  icon={Package}
-                  tone="bg-accent-soft text-accent"
-                  title={t("studio.lowStockCount", {
-                    count: stats.lowStock,
-                    objects: stats.lowStock === 1 ? t("nav.object") : t("nav.objects"),
-                  })}
-                  copy={t("studio.adjustInventory")}
-                />
-              ) : (
-                <AttentionRow
-                  icon={BadgeCheck}
-                  tone="bg-sage-soft text-sage"
-                  title={t("studio.stockHealthy")}
-                  copy={t("studio.stockHealthyNote")}
-                />
-              )}
-
-              {profileReady ? (
-                <AttentionRow
-                  icon={ShieldCheck}
-                  tone="bg-sage-soft text-sage"
-                  title={t("studio.profileComplete")}
-                  copy={t("studio.profileCompleteNote")}
-                />
-              ) : (
-                <AttentionRow
-                  icon={AlertCircle}
-                  tone="bg-warning/10 text-warning"
-                  title={t("studio.finishProfile")}
-                  copy={t("studio.finishProfileNote")}
-                  href="/vendor/profile"
-                />
-              )}
-            </ul>
-          </section>
-
-          <section
-            aria-labelledby="top-objects-heading"
-            className="overflow-hidden rounded-xl border border-border bg-surface"
-          >
-            <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-3.5">
-              <h2 id="top-objects-heading" className="text-[0.8125rem] font-semibold">
-                {t("studio.topObjects")}
-              </h2>
+          <StudioPanel
+            id="studio-recent-orders-heading"
+            eyebrow={t("studio.recentOrdersEyebrow")}
+            title={t("studio.recentOrders")}
+            bodyClassName="p-0"
+            action={
               <Link
-                href="/vendor/products"
-                className="rounded-sm text-xs text-muted-foreground underline-offset-4 transition-colors hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none"
+                href="/vendor/orders"
+                className="rounded-sm text-xs text-muted-foreground underline-offset-4 transition-colors hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-surface focus-visible:outline-none"
               >
-                {t("studio.manage")}
+                {t("common.viewAll")}
               </Link>
-            </div>
-
-            {products.length === 0 ? (
-              <p className="px-4 py-8 text-center text-xs text-muted-foreground">
-                {t("studio.noObjects")}{" "}
-                <Link
-                  href="/vendor/products/new"
-                  className="rounded-sm font-medium text-accent underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none"
-                >
-                  {t("studio.addFirstObject")}
-                </Link>
-                .
+            }
+          >
+            {recentOrders.length === 0 ? (
+              <p className="px-4 py-10 text-center text-xs text-muted-foreground">
+                {t("studio.noOrders")}
               </p>
             ) : (
-              <ul className="px-4 py-1">
-                {products.slice(0, 3).map((product) => (
-                  <li key={product.id} className="border-b border-border last:border-b-0">
-                    <Link
-                      href={`/vendor/products/${product.id}`}
-                      className="flex items-center gap-3 py-2.5 transition-colors hover:text-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-surface focus-visible:outline-none"
-                    >
-                      <span className="relative grid size-9 shrink-0 place-items-center overflow-hidden rounded-md bg-sand-soft">
-                        {product.image ? (
-                          <Image
-                            src={product.image.src}
-                            alt={product.image.alt}
-                            fill
-                            sizes="36px"
-                            className="object-cover"
-                          />
-                        ) : (
-                          <Package className="size-4 text-sand-ink/60" aria-hidden="true" />
-                        )}
-                      </span>
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-xs font-medium">{product.name}</span>
-                        <span className="mt-0.5 block text-[0.6563rem] text-muted-foreground">
-                          {formatMoney(product.priceCents, product.currency)} ·{" "}
-                          {t("studio.inStock", { count: product.stock })}
-                        </span>
-                      </span>
-                      <ProductStatusBadge status={product.status} />
-                    </Link>
-                  </li>
-                ))}
-              </ul>
+              <>
+                {/* Phones: stacked rows that wrap in place — no horizontal scrolling. */}
+                <ul className="divide-y divide-border sm:hidden">
+                  {recentOrders.map((order) => (
+                    <li key={order.id}>
+                      <Link
+                        href={`/vendor/orders/${order.id}`}
+                        className="block px-4 py-3 transition-colors hover:bg-surface-muted/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset"
+                      >
+                        <div className="flex items-start justify-between gap-3">
+                          <span className="min-w-0 font-mono text-xs break-all tabular-nums">
+                            {order.order.orderNumber}
+                          </span>
+                          <OrderStatusPill status={order.status} />
+                        </div>
+                        <div className="mt-1.5 flex items-start justify-between gap-3 text-xs">
+                          <span className="min-w-0 break-words text-muted-foreground">
+                            {order.order.recipientName}
+                          </span>
+                          <span className="shrink-0 font-mono tabular-nums">
+                            {formatCurrency(decimalToCents(order.subtotal), order.currency)}
+                          </span>
+                        </div>
+                        <p className="mt-1 text-[0.6563rem] text-muted-foreground">
+                          {formatDate(order.createdAt)}
+                        </p>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+                <div className="scroll-x hidden sm:block">
+                  <table className="w-full border-collapse text-left">
+                    <thead>
+                      <tr className="border-b border-border bg-surface-muted/60">
+                        <th className="px-4 py-2 font-mono text-[0.5625rem] font-medium tracking-[0.1em] text-muted-foreground uppercase">
+                          {t("studio.order")}
+                        </th>
+                        <th className="px-4 py-2 font-mono text-[0.5625rem] font-medium tracking-[0.1em] text-muted-foreground uppercase">
+                          {t("studio.buyer")}
+                        </th>
+                        <th className="px-4 py-2 font-mono text-[0.5625rem] font-medium tracking-[0.1em] text-muted-foreground uppercase">
+                          {t("studio.placedLabel")}
+                        </th>
+                        <th className="px-4 py-2 font-mono text-[0.5625rem] font-medium tracking-[0.1em] text-muted-foreground uppercase">
+                          {t("common.total")}
+                        </th>
+                        <th className="px-4 py-2 font-mono text-[0.5625rem] font-medium tracking-[0.1em] text-muted-foreground uppercase">
+                          {t("common.status")}
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {recentOrders.map((order) => (
+                        <tr key={order.id} className="border-b border-border last:border-b-0">
+                          <td className="px-4 py-2.5 font-mono text-xs tabular-nums">
+                            <Link
+                              href={`/vendor/orders/${order.id}`}
+                              className="rounded-sm text-accent underline-offset-4 transition-colors hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-surface focus-visible:outline-none"
+                            >
+                              {order.order.orderNumber}
+                            </Link>
+                          </td>
+                          <td className="max-w-[16rem] truncate px-4 py-2.5 text-xs">
+                            {order.order.recipientName}
+                          </td>
+                          <td className="px-4 py-2.5 text-xs whitespace-nowrap text-muted-foreground tabular-nums">
+                            {formatDate(order.createdAt)}
+                          </td>
+                          <td className="px-4 py-2.5 font-mono text-xs tabular-nums">
+                            {formatCurrency(decimalToCents(order.subtotal), order.currency)}
+                          </td>
+                          <td className="px-4 py-2.5">
+                            <OrderStatusPill status={order.status} />
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
             )}
-          </section>
+          </StudioPanel>
+
+          <StudioRecentListings products={products} />
+        </div>
+
+        <div className="flex min-w-0 flex-col gap-3">
+          <StudioActionQueue
+            openOrders={series.openOrders}
+            pendingReview={stats.pendingReview}
+            lowStock={stats.lowStock}
+            drafts={stats.drafts}
+            profileIncomplete={!profileReady}
+          />
+
+          <StudioShopCard
+            name={vendor.name}
+            monogram={vendor.monogram ?? initialsFor(vendor.name)}
+            slug={vendor.slug}
+            status={vendor.status}
+            verificationStatus={vendor.verificationStatus}
+            location={location}
+            discipline={vendor.discipline?.trim() || null}
+            publishedListings={stats.published}
+          />
+
+          <StudioQuickLinks />
         </div>
       </div>
 
@@ -493,63 +623,6 @@ async function VendorContent({
   );
 }
 
-function StudioKpi({ label, value, note }: { label: string; value: number; note: string }) {
-  return (
-    <div className="rounded-xl border border-border bg-surface p-4">
-      <p className="font-mono text-[0.625rem] font-medium tracking-[0.08em] text-muted-foreground uppercase">
-        {label}
-      </p>
-      <p className="mt-2 font-display text-[1.75rem] leading-none font-semibold tracking-[-0.03em]">
-        {value}
-      </p>
-      <p className="mt-1.5 text-[0.6875rem] leading-4 text-muted-foreground">{note}</p>
-    </div>
-  );
-}
-
-function AttentionRow({
-  icon: Icon,
-  tone,
-  title,
-  copy,
-  href,
-}: {
-  icon: typeof AlertCircle;
-  tone: string;
-  title: string;
-  copy: string;
-  href?: string;
-}) {
-  const body = (
-    <>
-      <span className={`grid size-7 shrink-0 place-items-center rounded-lg ${tone}`}>
-        <Icon className="size-3.5" aria-hidden="true" />
-      </span>
-      <span className="min-w-0">
-        <span className="block text-xs font-medium">{title}</span>
-        <span className="mt-0.5 block text-[0.6875rem] leading-4 text-muted-foreground">
-          {copy}
-        </span>
-      </span>
-    </>
-  );
-
-  return (
-    <li className="border-b border-border py-2.5 last:border-b-0">
-      {href ? (
-        <Link
-          href={href}
-          className="flex items-start gap-2.5 rounded-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-surface focus-visible:outline-none"
-        >
-          {body}
-        </Link>
-      ) : (
-        <div className="flex items-start gap-2.5">{body}</div>
-      )}
-    </li>
-  );
-}
-
 async function VendorSkeleton() {
   const { t } = await getServerI18n();
 
@@ -561,10 +634,19 @@ async function VendorSkeleton() {
       </div>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {Array.from({ length: 4 }, (_, index) => (
-          <Skeleton key={index} className="h-24 w-full rounded-xl" />
+          <Skeleton key={index} className="h-[6.5rem] w-full rounded-xl" />
         ))}
       </div>
-      <Skeleton className="mt-3 h-72 w-full rounded-xl" />
+      <div className="mt-3 grid items-start gap-3 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
+        <div className="flex flex-col gap-3">
+          <Skeleton className="h-80 w-full rounded-xl" />
+          <Skeleton className="h-56 w-full rounded-xl" />
+        </div>
+        <div className="flex flex-col gap-3">
+          <Skeleton className="h-64 w-full rounded-xl" />
+          <Skeleton className="h-48 w-full rounded-xl" />
+        </div>
+      </div>
       <span className="sr-only">{t("common.loading")}</span>
     </div>
   );
