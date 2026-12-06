@@ -23,6 +23,33 @@ export type BusinessType = (typeof BUSINESS_TYPES)[number];
 
 export type OnboardingStep = "company" | "shop" | "verification";
 
+/**
+ * The company step's limits, in one place. The Zod schema at the server boundary and the HTML
+ * attributes on the form both read these numbers, so a browser that blocks a 101-character company
+ * name and a server that rejects one cannot drift apart, and the hint text a seller reads is the
+ * rule that actually runs.
+ */
+export const COMPANY_STEP_LIMITS = {
+  companyName: { min: 2, max: 100 },
+  businessTypeOther: { max: 80 },
+  businessDescription: { min: 2, max: 2000 },
+  additionalDetails: { max: 2000 },
+  departments: { min: 1, max: 20 },
+} as const;
+
+/**
+ * The shop step's limits, same rule as above: one object feeds the Zod schemas and the HTML
+ * attributes. The phone field is the one that used to drift — the form allowed 40 characters
+ * while the server refused more than 24, so a long number typed with spaces failed on submit.
+ */
+export const SHOP_STEP_LIMITS = {
+  shopName: { min: 2, max: 100 },
+  shopSlug: { min: 3, max: 64 },
+  shopPhone: { min: 7, max: 24 },
+  shopDescription: { min: 20, max: 1000 },
+  address: { max: 500 },
+} as const;
+
 /** Ordered, and used for progress: step index + 1 of SELLER_ONBOARDING_STEP_COUNT. */
 export const SELLER_ONBOARDING_STEPS = [
   {

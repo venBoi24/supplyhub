@@ -46,6 +46,13 @@ async function CompanyContent({
   const params = await searchParams;
   const saved = Array.isArray(params.saved) ? params.saved[0] : params.saved;
 
+  // `vendors.companyName` is the only column this step owns for the name, so it is what comes
+  // back on reload — a draft or a finished save alike. `vendors.name` is the studio title, which
+  // the account step seeds with the registrant's own name and step three replaces; the fallback
+  // below is only for rows written before `companyName` existed, and those are always completed.
+  const companyName =
+    vendor?.companyName ?? (vendor?.companyCompletedAt ? vendor.name : undefined) ?? "";
+
   return (
     <>
       <OnboardingStepper
@@ -70,11 +77,11 @@ async function CompanyContent({
 
       <div className="max-w-3xl rounded-xl border border-border bg-surface p-5 sm:p-8">
         <CompanyDetailsForm
-          defaultCompanyName={vendor?.companyName ?? vendor?.name ?? ""}
+          defaultCompanyName={companyName}
           defaultBusinessType={vendor?.businessType ?? null}
           defaultDescription={vendor?.businessDescription ?? null}
           defaultAdditional={vendor?.additionalInfo ?? null}
-          selectedDepartmentIds={
+          defaultDepartmentIds={
             vendor?.departments.map((department) => department.categoryId) ?? []
           }
           departments={departments}

@@ -2,6 +2,8 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { AuthError } from "next-auth";
+
 import { Prisma } from "@/generated/prisma/client";
 
 const state = vi.hoisted(() => ({
@@ -13,6 +15,7 @@ const state = vi.hoisted(() => ({
   getDatabase: vi.fn(),
   userCreate: vi.fn(),
   createCourierAccount: vi.fn(),
+  createSellerAccount: vi.fn(),
   storeDocument: vi.fn(),
   deleteDocument: vi.fn(),
   notifyUser: vi.fn(),
@@ -57,6 +60,11 @@ vi.mock("@/server/db/client", () => ({ getDatabase: state.getDatabase }));
 vi.mock("@/server/delivery/couriers", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/server/delivery/couriers")>();
   return { ...actual, createCourierAccount: state.createCourierAccount };
+});
+
+vi.mock("@/server/vendors/registration", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/server/vendors/registration")>();
+  return { ...actual, createSellerAccount: state.createSellerAccount };
 });
 
 vi.mock("@/server/delivery/notifications", () => ({ notifyUser: state.notifyUser }));
@@ -155,6 +163,11 @@ beforeEach(() => {
     userId: "courier-user-1",
     courierId: "courier-1",
     applicationId: "application-1",
+  });
+  state.createSellerAccount.mockResolvedValue({
+    userId: "seller-user-1",
+    vendorId: "vendor-1",
+    slug: "amina-juma",
   });
   state.storeDocument.mockResolvedValue(undefined);
   state.deleteDocument.mockResolvedValue(undefined);
@@ -299,13 +312,44 @@ describe("courier sign-up action", () => {
     expect(state.createCourierAccount).not.toHaveBeenCalled();
   });
 
-  it("keeps seller registration on the sign-in hand-off", async () => {
+  it("continues seller registration into onboarding with an open session", async () => {
+    await expect(
+      signUpAction({ status: "idle" }, buildForm({ accountType: "SELLER", phone: "" }, {})),
+    ).rejects.toThrow("redirect:/vendor/onboarding");
+
+    expect(state.createSellerAccount).toHaveBeenCalledWith({
+      name: "Amina Juma",
+      email: "amina@example.com",
+      phone: null,
+      passwordHash: "hashed-password",
+    });
+    expect(state.userCreate).not.toHaveBeenCalled();
+    expect(state.signIn).toHaveBeenCalledWith(
+      "credentials",
+      expect.objectContaining({ email: "amina@example.com", redirect: false }),
+    );
+    expect(state.createCourierAccount).not.toHaveBeenCalled();
+  });
+
+  it("keeps the seller account when the automatic session cannot open", async () => {
+    state.signIn.mockRejectedValueOnce(new AuthError("Access denied"));
+
     await expect(
       signUpAction({ status: "idle" }, buildForm({ accountType: "SELLER", phone: "" }, {})),
     ).rejects.toThrow("redirect:/sign-in?created=1");
 
-    expect(state.userCreate).toHaveBeenCalledTimes(1);
+    expect(state.createSellerAccount).toHaveBeenCalledTimes(1);
+  });
+
+  it("reports a duplicate seller email without opening a session", async () => {
+    state.createSellerAccount.mockRejectedValueOnce(duplicateEmailError());
+
+    const result = await signUpAction(
+      { status: "idle" },
+      buildForm({ accountType: "SELLER", phone: "" }, {}),
+    );
+
+    expect(result).toEqual({ status: "error", message: "auth.errors.signUpFailed" });
     expect(state.signIn).not.toHaveBeenCalled();
-    expect(state.createCourierAccount).not.toHaveBeenCalled();
   });
 });

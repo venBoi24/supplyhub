@@ -22,6 +22,10 @@ export const AUTH_RATE_LIMITS = {
   otpVerifyByEmail: { limit: 10, windowMs: 15 * 60 * 1000 },
   otpVerifyByAddress: { limit: 30, windowMs: 15 * 60 * 1000 },
   vendorApplyByUser: { limit: 5, windowMs: 60 * 60 * 1000 },
+  // Auto-save is a different shape of traffic from a submit: one seller typing for ten minutes
+  // produces a bounded trickle of small writes, and the tight submit budget above would fail it.
+  // The limit is still per account and still an order of magnitude below a hammer.
+  onboardingDraftByUser: { limit: 300, windowMs: 60 * 60 * 1000 },
   documentUploadByUser: { limit: 20, windowMs: 60 * 60 * 1000 },
   identitySubmitByUser: { limit: 6, windowMs: 60 * 60 * 1000 },
   checkoutByUser: { limit: 10, windowMs: 10 * 60 * 1000 },

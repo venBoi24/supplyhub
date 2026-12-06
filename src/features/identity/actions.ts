@@ -22,15 +22,12 @@ import { signIn, signOut } from "@/server/auth/config";
 import { completeSocialLink } from "@/server/auth/oauth-accounts";
 import { hashPassword, verifyPassword } from "@/server/auth/password";
 import { isSocialProviderEnabled } from "@/server/auth/providers";
-import {
-  findPendingOtpContext,
-  issueSignInOtp,
-  verifySignInOtp,
-} from "@/server/auth/sign-in-otp";
+import { findPendingOtpContext, issueSignInOtp, verifySignInOtp } from "@/server/auth/sign-in-otp";
 import { writeSignUpIntentCookie } from "@/server/auth/sign-up-intent";
 import { getPendingSignIn, getSessionActor } from "@/server/auth/session";
 import { getDatabase } from "@/server/db/client";
 import { createCourierAccount, parseCourierServiceAreas } from "@/server/delivery/couriers";
+import { createSellerAccount } from "@/server/vendors/registration";
 import {
   deletePreparedCourierDocument,
   prepareCourierDocument,
@@ -248,18 +245,30 @@ export async function signUpAction(
   const passwordHash = await hashPassword(parsed.data.password);
 
   if (parsed.data.accountType !== "COURIER") {
+    const wantsToSell = parsed.data.accountType === "SELLER";
     let user: { id: string; email: string };
 
     try {
-      user = await getDatabase().user.create({
-        data: {
+      if (wantsToSell) {
+        const account = await createSellerAccount({
           name: parsed.data.name,
           email: parsed.data.email,
-          phone: parsed.data.phone,
+          phone: parsed.data.phone ?? null,
           passwordHash,
-        },
-        select: { id: true, email: true },
-      });
+        });
+
+        user = { id: account.userId, email: parsed.data.email };
+      } else {
+        user = await getDatabase().user.create({
+          data: {
+            name: parsed.data.name,
+            email: parsed.data.email,
+            phone: parsed.data.phone,
+            passwordHash,
+          },
+          select: { id: true, email: true },
+        });
+      }
     } catch (error) {
       if (isUniqueConstraintError(error)) {
         return {
@@ -280,9 +289,33 @@ export async function signUpAction(
 
     await mergeGuestCartIntoUserCart(user.id);
 
-    // Sign-up never opens the session. The applicant signs in on purpose from
-    // /sign-in, where getPostSignInDestination routes each role onward.
-    redirect("/sign-in?created=1");
+    if (!wantsToSell) {
+      // A buyer has nothing left to fill in, so the password stays theirs to type: sign-up hands
+      // them to /sign-in, where getPostSignInDestination routes each role onward.
+      redirect("/sign-in?created=1");
+    }
+
+    // A seller has two more steps in front of them, so the session they just earned is kept and
+    // the flow continues at /vendor/onboarding, which reads the application row written above and
+    // stops on the unfinished step. Registration and every later sign-in resolve through the same
+    // persisted state, so neither one can land an applicant on the buyer account page.
+    try {
+      await signIn("credentials", {
+        email: parsed.data.email,
+        password: parsed.data.password,
+        redirect: false,
+        redirectTo: "/vendor/onboarding",
+      });
+    } catch (error) {
+      if (error instanceof AuthError) {
+        logger.error("identity.seller_auto_sign_in_failed", { error });
+        redirect("/sign-in?created=1");
+      }
+
+      throw error;
+    }
+
+    redirect("/vendor/onboarding");
   }
 
   // ---------------- independent courier account ----------------
@@ -818,9 +851,7 @@ export async function updateAccountProfileAction(
   }
 
   if (
-    !consumeRateLimits([
-      { key: `profile:${actor.id}`, rule: AUTH_RATE_LIMITS.profileUpdateByUser },
-    ])
+    !consumeRateLimits([{ key: `profile:${actor.id}`, rule: AUTH_RATE_LIMITS.profileUpdateByUser }])
   ) {
     return { status: "error", message: t("account.settings.profileRateLimited") };
   }

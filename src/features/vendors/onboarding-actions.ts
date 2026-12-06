@@ -3,12 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
-import { Prisma } from "@/generated/prisma/client";
-import type {
-  DeliveryDocumentType,
-  VendorStatus,
-  VendorVerificationStatus,
-} from "@/generated/prisma/enums";
+import type { DeliveryDocumentType } from "@/generated/prisma/enums";
 import { getServerI18n } from "@/i18n/server";
 import { logger } from "@/lib/logging/logger";
 import { recordAuditEvent } from "@/server/audit/audit-log";
@@ -16,6 +11,14 @@ import { canApplyForVendor } from "@/server/auth/policies";
 import { getSessionActor } from "@/server/auth/session";
 import { getDatabase } from "@/server/db/client";
 import { notifyAdmins } from "@/server/delivery/notifications";
+import { reserveProvisionalSlug } from "@/server/vendors/registration";
+import {
+  isUniqueConstraintError,
+  loadOnboardingRow,
+  stateOf,
+  stepGateFailure,
+  type OnboardingRow,
+} from "@/server/vendors/onboarding-row";
 import { AUTH_RATE_LIMITS } from "@/server/security/auth-rate-limits";
 import { consumeRateLimits } from "@/server/security/rate-limit";
 import {
@@ -30,73 +33,8 @@ import {
 
 import { firstFieldErrors, formValue, type FormState } from "@/features/identity/form-state";
 
-import {
-  canOpenStep,
-  currentOnboardingStep,
-  onboardingHref,
-  slugifyCompanyName,
-  type OnboardingState,
-  type OnboardingStep,
-} from "./onboarding";
+import { currentOnboardingStep, onboardingHref, slugifyCompanyName } from "./onboarding";
 import { createCompanyStepSchema, createShopStepSchema } from "./validation";
-
-function isUniqueConstraintError(error: unknown): boolean {
-  return error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002";
-}
-
-const onboardingSelect = {
-  id: true,
-  ownerId: true,
-  status: true,
-  name: true,
-  slug: true,
-  companyName: true,
-  verificationStatus: true,
-  companyCompletedAt: true,
-  shopCompletedAt: true,
-  verificationSubmittedAt: true,
-} as const;
-
-type OnboardingRow = {
-  id: string;
-  ownerId: string;
-  name: string;
-  slug: string;
-  companyName: string | null;
-  status: VendorStatus;
-  verificationStatus: VendorVerificationStatus;
-} & OnboardingState;
-
-async function loadOnboardingRow(ownerId: string): Promise<OnboardingRow | null> {
-  return getDatabase().vendor.findUnique({ where: { ownerId }, select: onboardingSelect });
-}
-
-function stateOf(row: OnboardingRow): OnboardingState {
-  return {
-    companyCompletedAt: row.companyCompletedAt,
-    shopCompletedAt: row.shopCompletedAt,
-    verificationSubmittedAt: row.verificationSubmittedAt,
-  };
-}
-
-/**
- * Steps are re-checked here as well as in the page. A page guard only stops someone typing
- * a URL; this stops a crafted form post, which is the request the server has to trust.
- *
- * An approved shop keeps editing its company and shop details from the same two steps —
- * that is where those fields live now — but verification only reopens when an
- * administrator has asked for the documents again.
- */
-function stepGateFailure(target: OnboardingStep, row: OnboardingRow | null): boolean {
-  if (!row) return target !== "company";
-
-  if (row.status === "ONBOARDING") return !canOpenStep(target, stateOf(row));
-  if (row.status === "APPROVED") {
-    return target === "verification" && row.verificationStatus === "APPROVED";
-  }
-
-  return true;
-}
 
 /**
  * Where a saved company step goes next. An approved shop edited from Settings stays on the
@@ -117,22 +55,11 @@ function afterShopSave(row: OnboardingRow): string {
   return "/vendor/onboarding/verification?saved=1";
 }
 
-/** The handle has to exist before the shop step lets the owner choose one. */
-async function reserveProvisionalSlug(base: string): Promise<string> {
-  const database = getDatabase();
-
-  for (let attempt = 0; attempt < 40; attempt += 1) {
-    const candidate = attempt === 0 ? base : `${base}-${Math.random().toString(36).slice(2, 7)}`;
-    const taken = await database.vendor.findUnique({
-      where: { slug: candidate },
-      select: { id: true },
-    });
-    if (!taken) return candidate;
-  }
-
-  return `${base}-${Date.now().toString(36)}`;
-}
-
+/**
+ * Step two: the company form. The first save opens the application row for an account that
+ * registered as a buyer, while a seller who came through the account step already owns one and
+ * this updates it — which is why the row-creating branch is conditional instead of assumed.
+ */
 export async function saveCompanyStepAction(
   _previousState: FormState,
   formData: FormData,
@@ -246,8 +173,14 @@ export async function saveCompanyStepAction(
         where: { id: row.id },
         data: {
           companyName: parsed.data.companyName,
-          // Only an unfinished shop falls back to the company name; a chosen shop name wins.
-          ...(row.shopCompletedAt ? {} : { name: parsed.data.companyName }),
+          // `vendors.name` is the studio title, and step three owns it once the seller has given
+          // the shop one — by a completed save or by a draft that is still only typing. While the
+          // title is still what the account step seeded (the registrant's own name) or what this
+          // step wrote before, the company name is the best title available. Anything else can
+          // only have come from the shop form, so it stays.
+          ...(row.shopCompletedAt || (row.name !== row.companyName && row.name !== actor.name)
+            ? {}
+            : { name: parsed.data.companyName }),
           businessType,
           businessDescription: parsed.data.businessDescription,
           additionalInfo: parsed.data.additionalDetails || null,

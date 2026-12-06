@@ -38,9 +38,13 @@ export function LanguageSwitcher({
           )}
         >
           <Languages className="size-5" aria-hidden="true" />
-          <span className="hidden text-xs font-semibold tracking-wide uppercase sm:inline">
-            {compact ? current.code : current.name}
-          </span>
+          {/* Compact triggers carry the code alone; rendering it twice read as "EN EN" in the
+              studio, storefront, admin and courier headers. */}
+          {!compact && (
+            <span className="hidden text-xs font-semibold tracking-wide uppercase sm:inline">
+              {current.name}
+            </span>
+          )}
           <span className="hidden text-xs font-semibold uppercase sm:inline">{current.code}</span>
           <ChevronDown className="size-3.5 opacity-60" aria-hidden="true" />
         </button>

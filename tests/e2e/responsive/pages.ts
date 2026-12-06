@@ -78,10 +78,18 @@ export async function openPage(
   await page.goto(url.href, { waitUntil: "load", timeout: 240_000 });
   // Dev builds stream content in after first paint; wait for layout to settle.
   // Interval polling: background test pages do not run animation frames.
-  await page.waitForFunction(() => document.body.innerText.trim().length > 200, undefined, {
-    timeout: 120_000,
-    polling: 500,
-  });
+  // A captured page is complete markup with no stream left to arrive, so a short one — the studio
+  // More list is a handful of links — counts as ready once its skeletons are gone. A live route
+  // still has content streaming in, so only its paragraph count proves it finished.
+  await page.waitForFunction(
+    (complete: boolean) => {
+      const text = document.body.innerText.trim().length;
+      if (text > 200) return true;
+      return complete && text > 20 && !document.querySelector(".animate-pulse");
+    },
+    target.captured,
+    { timeout: 120_000, polling: 500 },
+  );
   await page.evaluate(() => document.fonts.ready);
   // Give hydration a moment to run before measuring, as a visitor would see it.
   await page.waitForTimeout(500);

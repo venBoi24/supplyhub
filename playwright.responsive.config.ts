@@ -7,8 +7,8 @@ import { defineConfig } from "@playwright/test";
 const baseURL = process.env.PLAYWRIGHT_BASE_URL ?? "http://localhost:3000";
 
 const WIDTHS = [
-  320, 344, 360, 375, 390, 414, 430, 480, 540, 600, 768, 820, 1024, 1280, 1366, 1440, 1600, 1920,
-  2560,
+  320, 344, 360, 375, 390, 414, 430, 480, 540, 600, 768, 820, 825, 1024, 1280, 1366, 1440, 1600,
+  1920, 2560,
 ];
 
 /** Typical device height for each phone and tablet width. */
@@ -25,11 +25,14 @@ const HEIGHTS: Record<number, number> = {
   600: 960,
   768: 1024,
   820: 1180,
+  // The Desktop preview pane is roughly this wide, and it is still below the app's `lg`
+  // breakpoint, so a phone layout has to work here rather than only at 390px.
+  825: 1200,
 };
 
 const heightFor = (width: number) => HEIGHTS[width] ?? (width >= 1920 ? 1440 : 900);
 
-const layoutMatch = /(?:delivery|account)-responsive\.spec\.ts/;
+const layoutMatch = /(?:(?:delivery|account|vendor)-responsive)\.spec\.ts/;
 
 const portrait = WIDTHS.map((width) => ({
   name: `w${width}`,

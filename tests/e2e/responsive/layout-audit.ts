@@ -55,6 +55,10 @@ export async function auditLayout(page: Page): Promise<LayoutAudit> {
       while (parent && parent !== document.body) {
         const overflow = getComputedStyle(parent).overflowX;
         if (overflow === "auto" || overflow === "scroll") return { kind: "scroll" as const };
+        // A map pane is a pannable surface: the tiles that hang over its edge are cut off on
+        // purpose, exactly as a scroll area's off-screen content is. Only the pane itself can be
+        // a layout offender, and the loop keeps walking up to find its real container.
+        if (parent.classList.contains("leaflet-container")) return { kind: "scroll" as const };
         if (overflow === "hidden") return { kind: "hidden" as const, box: parent };
         parent = parent.parentElement;
       }
