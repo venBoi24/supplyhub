@@ -5,18 +5,23 @@ import { listCapturedPages, openPage, type LayoutTarget } from "./pages";
 /**
  * Opens the mobile navigation drawers for real: they must appear, fit inside
  * a phone screen, and close with the keyboard. Runs at phone, tablet and
- * small-desktop widths, where the drawers are the only way to reach Delivery.
+ * small-desktop widths, where the admin drawer is the only way to reach the
+ * delivery sections and the storefront drawer carries the catalog links.
  */
 
 const captured = listCapturedPages();
 const adminDelivery = captured.find((entry) => entry.name === "admin-delivery");
 const storefront: LayoutTarget = {
-  name: "storefront-delivery",
-  path: "/delivery",
+  name: "storefront-home",
+  path: "/",
   captured: false,
 };
 
-async function expectDrawerToWork(page: Page, triggerLabel: string) {
+async function expectDrawerToWork(
+  page: Page,
+  triggerLabel: string,
+  expectedLink: RegExp,
+) {
   const viewport = page.viewportSize();
   if (!viewport) throw new Error("no viewport");
 
@@ -26,7 +31,7 @@ async function expectDrawerToWork(page: Page, triggerLabel: string) {
 
   const dialog = page.getByRole("dialog").first();
   await expect(dialog).toBeVisible();
-  await expect(dialog.getByRole("link", { name: /deliver/i }).first()).toBeVisible();
+  await expect(dialog.getByRole("link", { name: expectedLink }).first()).toBeVisible();
 
   // The panel slides in; measure where it comes to rest, not where it starts.
   await dialog.evaluate((element) =>
@@ -68,12 +73,12 @@ test.describe("mobile navigation drawers", () => {
       ).toBeVisible();
       return;
     }
-    await expectDrawerToWork(page, "Open navigation menu");
+    await expectDrawerToWork(page, "Open navigation menu", /deliver/i);
   });
 
   test("storefront drawer opens, fits and closes", async ({ page, baseURL }) => {
     await openPage(page, storefront, baseURL);
-    await expectDrawerToWork(page, "Open navigation menu");
+    await expectDrawerToWork(page, "Open navigation menu", /shop all|studios/i);
   });
 
   test("courier tabs stay inside the screen", async ({ page, baseURL }) => {

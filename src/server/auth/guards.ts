@@ -6,13 +6,19 @@ import { safeNextPath } from "@/lib/security/safe-redirect";
 
 import type { Actor } from "./actor";
 import { canCheckout, canPerformAdminAction, isApprovedVendor } from "./policies";
-import { getSessionActor } from "./session";
+import { getPendingSignIn, getSessionActor } from "./session";
 import { getDatabase } from "@/server/db/client";
 
 export async function requireActor(nextPath = "/account"): Promise<Actor> {
   const actor = await getSessionActor();
 
   if (!actor) {
+    // A social session that has not entered its emailed code is signed out everywhere
+    // except here, where it is sent back to the step that finishes it.
+    if (await getPendingSignIn()) {
+      redirect("/verify-sign-in");
+    }
+
     redirect(`/sign-in?next=${encodeURIComponent(safeNextPath(nextPath, "/account"))}`);
   }
 

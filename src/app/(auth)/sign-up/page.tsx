@@ -3,9 +3,11 @@ import Link from "next/link";
 import { Suspense } from "react";
 
 import { AuthIntro } from "@/components/auth/auth-intro";
+import { AuthModeToggle } from "@/components/auth/auth-mode-toggle";
 import { AuthFormSkeleton } from "@/components/auth/auth-skeleton";
 import { SignUpForm } from "@/components/auth/sign-up-form";
 import { getServerI18n } from "@/i18n/server";
+import { getEnabledSocialProviders } from "@/server/auth/providers";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getServerI18n();
@@ -42,13 +44,18 @@ async function SignUpContent({
 
   return (
     <>
+      <AuthModeToggle active="sign-up" className="mb-6" />
+
       <AuthIntro
         eyebrow={t("auth.newAccount")}
         title={t("auth.signUpIntroTitle")}
         description={t("auth.signUpIntroBody")}
       />
 
-      <SignUpForm initialAccountType={initialAccountType} />
+      <SignUpForm
+        initialAccountType={initialAccountType}
+        socialProviders={getEnabledSocialProviders()}
+      />
 
       <p className="mt-8 border-t border-border pt-6 text-sm text-muted-foreground">
         {t("auth.haveAccount")}{" "}

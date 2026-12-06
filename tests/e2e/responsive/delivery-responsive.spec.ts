@@ -20,7 +20,6 @@ import { listCapturedPages, openPage, type LayoutTarget } from "./pages";
  */
 
 const LIVE: LayoutTarget[] = [
-  { name: "storefront-delivery", path: "/delivery", captured: false },
   { name: "courier-sign-up-wizard", path: "/sign-up?accountType=COURIER", captured: false },
 ];
 

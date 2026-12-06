@@ -10,6 +10,17 @@ export const AUTH_RATE_LIMITS = {
   resetByAddress: { limit: 20, windowMs: 60 * 60 * 1000 },
   verificationByAddress: { limit: 40, windowMs: 60 * 60 * 1000 },
   resendByUser: { limit: 3, windowMs: 60 * 60 * 1000 },
+  // Settings writes are self-service and cheap, but a scripted client could hammer them,
+  // so each gets a modest per-account budget.
+  profileUpdateByUser: { limit: 10, windowMs: 15 * 60 * 1000 },
+  passwordChangeByUser: { limit: 5, windowMs: 60 * 60 * 1000 },
+  // Social sign-in starts a provider redirect and an email, so it gets its own budget
+  // separate from the password path. The email side is additionally capped inside
+  // issueSignInOtp, which counts rows rather than trusting one process's memory.
+  socialStartByAddress: { limit: 10, windowMs: 15 * 60 * 1000 },
+  otpSendByAddress: { limit: 10, windowMs: 60 * 60 * 1000 },
+  otpVerifyByEmail: { limit: 10, windowMs: 15 * 60 * 1000 },
+  otpVerifyByAddress: { limit: 30, windowMs: 15 * 60 * 1000 },
   vendorApplyByUser: { limit: 5, windowMs: 60 * 60 * 1000 },
   documentUploadByUser: { limit: 20, windowMs: 60 * 60 * 1000 },
   identitySubmitByUser: { limit: 6, windowMs: 60 * 60 * 1000 },

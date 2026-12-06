@@ -38,7 +38,10 @@ vi.mock("@/server/auth/config", () => ({
 
 vi.mock("@/server/auth/password", () => ({ hashPassword: state.hashPassword }));
 
-vi.mock("@/server/auth/session", () => ({ getSessionActor: vi.fn() }));
+vi.mock("@/server/auth/session", () => ({
+  getSessionActor: vi.fn(),
+  getPendingSignIn: vi.fn(async () => null),
+}));
 
 vi.mock("@/server/auth/account-tokens", () => ({
   issueAccountToken: state.issueToken,
@@ -161,10 +164,12 @@ beforeEach(() => {
 });
 
 describe("courier sign-up action", () => {
-  it("creates a pending courier account and redirects to the courier dashboard", async () => {
+  it("creates a pending courier account and hands off to sign-in without a session", async () => {
     const formData = buildForm();
 
-    await expect(signUpAction({ status: "idle" }, formData)).rejects.toThrow("redirect:/courier");
+    await expect(signUpAction({ status: "idle" }, formData)).rejects.toThrow(
+      "redirect:/sign-in?created=1",
+    );
 
     expect(state.createCourierAccount).toHaveBeenCalledTimes(1);
     expect(state.createCourierAccount).toHaveBeenCalledWith(
@@ -224,10 +229,9 @@ describe("courier sign-up action", () => {
         dedupeKey: "courier-application:application-1:submitted",
       }),
     );
-    expect(state.signIn).toHaveBeenCalledWith(
-      "credentials",
-      expect.objectContaining({ redirect: false, redirectTo: "/courier" }),
-    );
+    // Registration must never open a session: courier access waits on approval,
+    // and the applicant signs in deliberately from the notice on /sign-in.
+    expect(state.signIn).not.toHaveBeenCalled();
     expect(state.deliverEmail).toHaveBeenCalledWith(
       expect.objectContaining({ purpose: "verification", to: "amina@example.com" }),
     );
@@ -281,25 +285,27 @@ describe("courier sign-up action", () => {
     expect(state.signIn).not.toHaveBeenCalled();
   });
 
-  it("keeps buyer registration unchanged", async () => {
+  it("keeps buyer registration on the sign-in hand-off", async () => {
     await expect(
       signUpAction({ status: "idle" }, buildForm({ accountType: "BUYER", phone: "" }, {})),
-    ).rejects.toThrow("redirect:/account?welcome=1");
+    ).rejects.toThrow("redirect:/sign-in?created=1");
 
     expect(state.userCreate).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({ email: "amina@example.com" }),
       }),
     );
+    expect(state.signIn).not.toHaveBeenCalled();
     expect(state.createCourierAccount).not.toHaveBeenCalled();
   });
 
-  it("keeps seller registration pointed at the seller application", async () => {
+  it("keeps seller registration on the sign-in hand-off", async () => {
     await expect(
       signUpAction({ status: "idle" }, buildForm({ accountType: "SELLER", phone: "" }, {})),
-    ).rejects.toThrow("redirect:/vendor/apply");
+    ).rejects.toThrow("redirect:/sign-in?created=1");
 
     expect(state.userCreate).toHaveBeenCalledTimes(1);
+    expect(state.signIn).not.toHaveBeenCalled();
     expect(state.createCourierAccount).not.toHaveBeenCalled();
   });
 });

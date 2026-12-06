@@ -102,7 +102,7 @@ export function BottomNavSkeleton() {
   return (
     <div
       aria-hidden="true"
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md md:hidden"
+      className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md lg:hidden"
     >
       <div className="mx-auto flex h-16 max-w-lg items-center justify-between px-2">
         {Array.from({ length: 5 }, (_, index) => (

@@ -1,9 +1,8 @@
 import type { Metadata } from "next";
-import { ArrowLeft, ArrowRight, Truck } from "lucide-react";
+import { ArrowRight, Truck } from "lucide-react";
 import Link from "next/link";
 import { Suspense } from "react";
 
-import { PageShell } from "@/components/storefront/page-shell";
 import { RefreshTrackingButton } from "@/components/delivery/refresh-tracking-button";
 import { ShipmentStatusBadge } from "@/components/delivery/shipment-status-badge";
 import { Badge } from "@/components/ui/badge";
@@ -11,7 +10,14 @@ import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { decimalToCents, formatMoney } from "@/features/catalog/money";
-import { PROVIDER_TYPE_LABEL_KEYS } from "@/features/delivery/status";
+import { buyerVehicle, vehiclePlate } from "@/features/delivery/shipment-location";
+import {
+  AVAILABILITY_LABEL_KEYS,
+  PROVIDER_TYPE_LABEL_KEYS,
+  VEHICLE_TYPE_LABEL_KEYS,
+  availabilityTone,
+} from "@/features/delivery/status";
+import { initialsFor } from "@/lib/utils/initials";
 import { listBuyerShipments } from "@/server/delivery/queries";
 import { requireActor } from "@/server/auth/guards";
 import { getServerI18n, type ServerI18n } from "@/i18n/server";
@@ -34,26 +40,18 @@ export default function BuyerDeliveriesPage() {
 }
 
 async function DeliveriesContent() {
-  const [{ t, formatDate }, actor] = await Promise.all([
+  const [{ t, formatDate, formatTime }, actor] = await Promise.all([
     getServerI18n(),
     requireActor("/account/deliveries"),
   ]);
   const shipments = await listBuyerShipments(actor.id);
 
   return (
-    <PageShell className="pt-10 sm:pt-14">
-      <Link
-        href="/account"
-        className="inline-flex items-center gap-1.5 rounded-sm text-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none"
-      >
-        <ArrowLeft className="size-4" aria-hidden="true" />
-        {t("account.account")}
-      </Link>
-
-      <div className="mt-6 flex flex-wrap items-end justify-between gap-4 border-b border-border pb-8">
-        <div>
+    <div>
+      <header className="flex flex-wrap items-end justify-between gap-4 border-b border-border pb-6">
+        <div className="min-w-0">
           <p className="eyebrow text-muted-foreground">{t("delivery.buyer.eyebrow")}</p>
-          <h1 className="mt-3 font-display text-4xl leading-none font-medium tracking-[-0.04em] sm:text-5xl">
+          <h1 className="mt-3 font-display text-2xl leading-none font-medium tracking-[-0.04em] sm:text-3xl">
             {t("delivery.buyer.title")}
           </h1>
           <p className="mt-3 max-w-xl text-sm leading-6 text-muted-foreground">
@@ -66,9 +64,9 @@ async function DeliveriesContent() {
             <Link href="/account/orders">{t("delivery.buyer.viewOrders")}</Link>
           </Button>
         </div>
-      </div>
+      </header>
 
-      <div className="mt-8">
+      <div className="mt-6">
         {shipments.length === 0 ? (
           <EmptyState
             icon={<Truck className="size-5" aria-hidden="true" />}
@@ -83,13 +81,13 @@ async function DeliveriesContent() {
           <ul className="divide-y divide-border rounded-xl border border-border bg-surface">
             {shipments.map((shipment) => (
               <li key={shipment.id}>
-                <ShipmentRow shipment={shipment} i18n={{ t, formatDate }} />
+                <ShipmentRow shipment={shipment} i18n={{ t, formatDate, formatTime }} />
               </li>
             ))}
           </ul>
         )}
       </div>
-    </PageShell>
+    </div>
   );
 }
 
@@ -100,10 +98,12 @@ function ShipmentRow({
   i18n,
 }: {
   shipment: BuyerShipmentRow;
-  i18n: Pick<ServerI18n, "t" | "formatDate">;
+  i18n: Pick<ServerI18n, "t" | "formatDate" | "formatTime">;
 }) {
-  const { t, formatDate } = i18n;
-  const courier = shipment.assignments[0]?.courier;
+  const { t, formatDate, formatTime } = i18n;
+  const courier = shipment.assignments[0]?.courier ?? null;
+  const vehicle = buyerVehicle(shipment.vehicle, courier?.vehicles[0]);
+  const deliveredAt = shipment.status === "DELIVERED" ? shipment.deliveredAt : null;
 
   return (
     <Link
@@ -123,15 +123,49 @@ function ShipmentRow({
             date: formatDate(shipment.updatedAt),
           })}
         </p>
-        <p className="mt-1 truncate text-xs text-muted-foreground">
-          {shipment.status === "DELIVERED" && shipment.deliveredAt
-            ? t("delivery.buyer.deliveredNotice", {
-                date: formatDate(shipment.deliveredAt),
-              })
-            : courier
-              ? t("delivery.buyer.courierLine", { name: courier.legalName })
-              : t("delivery.buyer.noCourier")}
-        </p>
+
+        {courier ? (
+          <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
+            <span
+              aria-hidden="true"
+              className="grid size-8 shrink-0 place-items-center rounded-[5px] border border-accent/30 bg-accent-soft font-display text-[0.6875rem] font-semibold text-accent"
+            >
+              {initialsFor(courier.legalName)}
+            </span>
+            <span className="max-w-full truncate text-sm font-medium">{courier.legalName}</span>
+            <Badge tone={availabilityTone(courier.availability)}>
+              {t(AVAILABILITY_LABEL_KEYS[courier.availability])}
+            </Badge>
+            {vehicle ? (
+              <span className="text-xs text-muted-foreground">
+                {t(VEHICLE_TYPE_LABEL_KEYS[vehicle.type])}
+                {vehiclePlate(vehicle) ? ` · ${vehiclePlate(vehicle)}` : ""}
+              </span>
+            ) : null}
+          </div>
+        ) : (
+          <p className="mt-2 text-xs text-muted-foreground">{t("delivery.buyer.noCourier")}</p>
+        )}
+
+        {deliveredAt ? (
+          <p className="mt-1 text-xs text-muted-foreground">
+            {t("delivery.buyer.deliveredNotice", { date: formatDate(deliveredAt) })}
+          </p>
+        ) : shipment.pickedUpAt ? (
+          <p className="mt-1 text-xs text-muted-foreground">
+            {t("delivery.buyer.pickedUpAt", {
+              date: formatDate(shipment.pickedUpAt),
+              time: formatTime(shipment.pickedUpAt),
+            })}
+          </p>
+        ) : shipment.readyForPickupAt ? (
+          <p className="mt-1 text-xs text-muted-foreground">
+            {t("delivery.buyer.readyForPickupAt", {
+              date: formatDate(shipment.readyForPickupAt),
+              time: formatTime(shipment.readyForPickupAt),
+            })}
+          </p>
+        ) : null}
       </div>
       <div className="flex items-center gap-4">
         <p className="text-sm font-medium tabular-nums">
@@ -146,21 +180,21 @@ function ShipmentRow({
 async function DeliveriesSkeleton() {
   const { t } = await getServerI18n();
   return (
-    <PageShell className="pt-10 sm:pt-14">
+    <div>
       <div role="status" aria-label={t("common.loading")}>
-        <div className="border-b border-border pb-8">
+        <div className="border-b border-border pb-6">
           <Skeleton className="h-3 w-20" />
-          <Skeleton className="mt-4 h-12 w-72 max-w-full" />
+          <Skeleton className="mt-4 h-9 w-64 max-w-full" />
           <Skeleton className="mt-4 h-4 w-full max-w-lg" />
         </div>
-        <div className="mt-8 space-y-px">
+        <div className="mt-6 space-y-px">
           <Skeleton className="h-24 w-full rounded-xl" />
           <Skeleton className="mt-3 h-24 w-full rounded-xl" />
           <Skeleton className="mt-3 h-24 w-full rounded-xl" />
         </div>
       </div>
       <span className="sr-only">{t("common.loading")}</span>
-    </PageShell>
+    </div>
   );
 }
 

@@ -60,6 +60,10 @@ const serverEnvSchema = z
     NEXT_PUBLIC_SITE_URL: httpUrl.default("http://localhost:3000"),
     AUTH_SECRET: z.string().min(32, "must be at least 32 characters"),
     AUTH_URL: optionalHttpUrl,
+    // Social sign-in stays optional: the app boots and every page renders without
+    // these, and the provider buttons disappear from the UI.
+    AUTH_GOOGLE_CLIENT_ID: optionalText,
+    AUTH_GOOGLE_CLIENT_SECRET: optionalText,
     SMTP_HOST: optionalText,
     SMTP_PORT: smtpPort,
     SMTP_SECURE: booleanFlag,
@@ -117,6 +121,17 @@ const serverEnvSchema = z
         path: ["DATABASE_URL"],
         message:
           "must not use a loopback host in production; set DATABASE_URL or a Supabase pooler key",
+      });
+    }
+
+    // A single half of the Google pair would produce a provider that fails on the first
+    // click, so refuse the configuration instead of shipping a broken button.
+    const googleValues = [value.AUTH_GOOGLE_CLIENT_ID, value.AUTH_GOOGLE_CLIENT_SECRET];
+    if (googleValues.some(Boolean) && !googleValues.every(Boolean)) {
+      context.addIssue({
+        code: "custom",
+        path: [value.AUTH_GOOGLE_CLIENT_ID ? "AUTH_GOOGLE_CLIENT_SECRET" : "AUTH_GOOGLE_CLIENT_ID"],
+        message: "is required because the other AUTH_GOOGLE_* variable is set",
       });
     }
   });

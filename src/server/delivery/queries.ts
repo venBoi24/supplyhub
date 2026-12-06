@@ -53,6 +53,65 @@ const activeAssignmentSelect = {
   },
 } as const;
 
+const buyerVehicleSelect = {
+  type: true,
+  make: true,
+  model: true,
+  plateNumber: true,
+  countryCode: true,
+} as const;
+
+/**
+ * Buyer-scoped assignment fields. The extra courier columns exist purely so the tracking page
+ * can show who is carrying the parcel and when their position was last stored; they are kept
+ * out of `activeAssignmentSelect` because that select is shared with seller, company and admin
+ * queues that have no use for location data.
+ */
+const buyerAssignmentSelect = {
+  where: { isActive: true },
+  select: {
+    id: true,
+    status: true,
+    isActive: true,
+    createdAt: true,
+    acceptedAt: true,
+    expiresAt: true,
+    courier: {
+      select: {
+        id: true,
+        legalName: true,
+        phone: true,
+        availability: true,
+        vendorId: true,
+        region: true,
+        district: true,
+        locationConsentAt: true,
+        lastLatitude: true,
+        lastLongitude: true,
+        lastLocationAt: true,
+        vehicles: {
+          where: { active: true },
+          orderBy: { createdAt: "desc" },
+          take: 1,
+          select: buyerVehicleSelect,
+        },
+      },
+    },
+    company: { select: { id: true, name: true, phone: true } },
+  },
+} as const;
+
+/** Coordinates and pickup timings stored on the shipment itself, for the buyer tracking view. */
+const buyerLocationSelect = {
+  readyForPickupAt: true,
+  pickedUpAt: true,
+  pickupLatitude: true,
+  pickupLongitude: true,
+  dropoffLatitude: true,
+  dropoffLongitude: true,
+  vehicle: { select: buyerVehicleSelect },
+} as const;
+
 // ---------------------------------------------------------------- buyer
 
 export async function listBuyerShipments(customerId: string) {
@@ -60,7 +119,13 @@ export async function listBuyerShipments(customerId: string) {
     where: { order: { customerId } },
     orderBy: { createdAt: "desc" },
     take: 100,
-    select: { ...shipmentSummarySelect, assignments: activeAssignmentSelect },
+    select: {
+      ...shipmentSummarySelect,
+      readyForPickupAt: true,
+      pickedUpAt: true,
+      vehicle: { select: buyerVehicleSelect },
+      assignments: buyerAssignmentSelect,
+    },
   });
 }
 
@@ -82,6 +147,7 @@ export async function getBuyerShipment(customerId: string, shipmentId: string) {
     where: { id: shipmentId, order: { customerId } },
     select: {
       ...shipmentSummarySelect,
+      ...buyerLocationSelect,
       pickupName: true,
       pickupAddressLine1: true,
       pickupAddressLine2: true,
@@ -94,7 +160,7 @@ export async function getBuyerShipment(customerId: string, shipmentId: string) {
       deliveryInstructions: true,
       failureReason: true,
       failureNote: true,
-      assignments: activeAssignmentSelect,
+      assignments: buyerAssignmentSelect,
       statusHistory: {
         orderBy: { createdAt: "asc" },
         select: {

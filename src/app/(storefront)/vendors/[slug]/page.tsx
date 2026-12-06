@@ -15,7 +15,6 @@ import { VerifiedStudioBadge } from "@/components/storefront/verified-studio-bad
 import { getVendorBySlug, listProductPage, listVendorSummaries } from "@/features/catalog/queries";
 import { parseCatalogQuery } from "@/features/catalog/search-params";
 import type { VendorSummary } from "@/features/catalog/types";
-import { StudioChatButton } from "@/features/experience/widgets/studio-chat-button";
 import { getServerI18n } from "@/i18n/server";
 
 export async function generateMetadata({
@@ -117,7 +116,6 @@ async function VendorContent({
           </p>
           <div className="mt-5 flex flex-wrap items-center gap-3">
             <VerifiedStudioBadge />
-            <StudioChatButton vendorSlug={vendor.slug} vendorName={vendor.name} />
           </div>
           <ul className="mt-5 grid gap-2 text-xs text-muted-foreground sm:grid-cols-3">
             <li className="rounded-lg border border-border bg-surface px-3 py-2">

@@ -17,6 +17,7 @@ vi.mock("next/navigation", () => ({
 
 vi.mock("@/server/auth/session", () => ({
   getSessionActor: vi.fn(async () => state.actor),
+  getPendingSignIn: vi.fn(async () => null),
 }));
 
 vi.mock("@/server/db/client", () => ({

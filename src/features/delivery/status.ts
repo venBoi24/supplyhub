@@ -141,6 +141,12 @@ export function driverStatusTone(status: CompanyDriverStatus): BadgeTone {
   return "accent";
 }
 
+export function availabilityTone(availability: CourierAvailability): BadgeTone {
+  if (availability === "ONLINE") return "success";
+  if (availability === "ON_DELIVERY") return "accent";
+  return "neutral";
+}
+
 export const TERMINAL_SHIPMENT_STATUSES: readonly ShipmentStatus[] = [
   "DELIVERED",
   "RETURNED",

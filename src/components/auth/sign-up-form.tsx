@@ -2,7 +2,12 @@
 
 import { useRef, useState } from "react";
 import { useActionState, type ChangeEvent } from "react";
+import { ShoppingBag, Store, Truck } from "lucide-react";
 
+import {
+  SocialSignInButtons,
+  type SocialProviderEntry,
+} from "@/components/auth/social-sign-in-buttons";
 import { PasswordInput } from "@/components/forms/password-input";
 import { SubmitButton } from "@/components/forms/submit-button";
 import { Field, Textarea } from "@/components/ui/field";
@@ -18,6 +23,7 @@ const COURIER_DOCUMENT_ACCEPT = "image/jpeg,image/png,image/webp,application/pdf
 
 const NON_RESTORED_FIELDS = new Set(["password", "confirmPassword"]);
 
+const ROLE = "role";
 const BASICS = "basics";
 const PERSONAL = "personal";
 const IDENTITY = "identity";
@@ -25,11 +31,36 @@ const VEHICLE = "vehicle";
 const SERVICE = "service";
 const REVIEW = "review";
 
+/**
+ * Step 1 holds nothing but this choice, so no applicant ever fills a form before
+ * the flow knows which fields its role actually needs.
+ */
+const ROLE_OPTIONS = [
+  {
+    value: "BUYER",
+    labelKey: "auth.buyProducts",
+    bodyKey: "auth.buyProductsBody",
+    icon: ShoppingBag,
+  },
+  {
+    value: "SELLER",
+    labelKey: "auth.sellProducts",
+    bodyKey: "auth.sellProductsBody",
+    icon: Store,
+  },
+  {
+    value: "COURIER",
+    labelKey: "auth.courierRole",
+    bodyKey: "auth.courierRoleBody",
+    icon: Truck,
+  },
+] as const;
+
 const FIELD_STEP: Record<string, string> = {
+  accountType: ROLE,
   name: BASICS,
   email: BASICS,
   phone: BASICS,
-  accountType: BASICS,
   password: BASICS,
   confirmPassword: BASICS,
   legalName: PERSONAL,
@@ -58,6 +89,7 @@ const FIELD_STEP: Record<string, string> = {
 };
 
 const STEP_ORDER_COURIER: readonly string[] = [
+  ROLE,
   BASICS,
   PERSONAL,
   IDENTITY,
@@ -65,9 +97,10 @@ const STEP_ORDER_COURIER: readonly string[] = [
   SERVICE,
   REVIEW,
 ];
-const STEP_ORDER_ACCOUNT: readonly string[] = [BASICS, REVIEW];
+const STEP_ORDER_ACCOUNT: readonly string[] = [ROLE, BASICS, REVIEW];
 
 const STEP_TITLE_KEY: Record<string, string> = {
+  [ROLE]: "auth.stepRole",
   [BASICS]: "auth.stepBasics",
   [PERSONAL]: "auth.courierSectionPersonal",
   [IDENTITY]: "auth.courierSectionIdentity",
@@ -101,19 +134,34 @@ function captureTextValues(formData: FormData): Record<string, string> {
   return values;
 }
 
-export function SignUpForm({ initialAccountType = "BUYER" }: { initialAccountType?: string }) {
+export function SignUpForm({
+  initialAccountType,
+  socialProviders = [],
+}: {
+  initialAccountType?: string;
+  /** Computed on the server: empty when the Google credentials are not configured. */
+  socialProviders?: readonly SocialProviderEntry[];
+}) {
   const t = useT();
   const [state, action] = useActionState(signUpAction, initialFormState);
-  const [accountType, setAccountType] = useState(initialAccountType);
+
+  // A validated `?accountType=` deep link may answer step 1 up front; anything
+  // else leaves the choice genuinely open instead of pre-filling a guess.
+  const [accountType, setAccountType] = useState(() =>
+    ROLE_OPTIONS.some((option) => option.value === initialAccountType)
+      ? (initialAccountType ?? "")
+      : "",
+  );
   const [values, setValues] = useState<Record<string, string>>({});
   const [review, setReview] = useState<Record<string, string>>({});
   const [docs, setDocs] = useState<Record<string, string>>({});
-  const [stepIndex, setStepIndex] = useState(0);
+  const [stepIndex, setStepIndex] = useState(() => (accountType ? 1 : 0));
   const formRef = useRef<HTMLFormElement>(null);
   const errors = state.fieldErrors;
   const isCourier = accountType === "COURIER";
   const steps = isCourier ? STEP_ORDER_COURIER : STEP_ORDER_ACCOUNT;
-  const step = steps[Math.min(stepIndex, steps.length - 1)] ?? BASICS;
+  const step = steps[Math.min(stepIndex, steps.length - 1)] ?? ROLE;
+  const stepPosition = steps.indexOf(step);
 
   // Every step stays mounted so uncontrolled answers survive Back/Next, but only
   // the active step is visible and only its inputs are `required`. Marking a
@@ -165,6 +213,14 @@ export function SignUpForm({ initialAccountType = "BUYER" }: { initialAccountTyp
     }
 
     setStepIndex(clamped);
+  }
+
+  function chooseRole(value: string) {
+    setAccountType(value);
+
+    // Choosing is the action on step 1: store the role and open its details form.
+    // Every step stays mounted, so answers typed earlier survive the round trip.
+    goToStep(1);
   }
 
   function handleNext() {
@@ -248,13 +304,104 @@ export function SignUpForm({ initialAccountType = "BUYER" }: { initialAccountTyp
     <form ref={formRef} key={formKey} action={submitSignUp} className="space-y-5">
       <FormMessage state={state} />
 
-      <p className="text-xs leading-5 text-muted-foreground">
-        {t("auth.stepProgress", { current: steps.indexOf(step) + 1, total: steps.length })}
-      </p>
+      <div className="space-y-3">
+        <p className="text-xs leading-5 text-muted-foreground">
+          {t("auth.stepProgress", { current: stepPosition + 1, total: steps.length })}
+        </p>
 
-      <h2 className="font-display text-lg font-semibold tracking-[-0.03em]">
-        {t(STEP_TITLE_KEY[step] ?? "auth.stepBasics")}
-      </h2>
+        {/* Decorative twin of the step count above: a screen reader gets the
+            numbers, sighted users get the fill. */}
+        <div aria-hidden="true" className="flex gap-1.5">
+          {steps.map((name) => (
+            <span
+              key={name}
+              className={[
+                "h-1 flex-1 rounded-full transition-colors",
+                stepPosition >= steps.indexOf(name) ? "bg-accent" : "bg-border",
+              ].join(" ")}
+            />
+          ))}
+        </div>
+
+        <h2
+          id="sign-up-step-heading"
+          className="font-display text-lg font-semibold tracking-[-0.03em]"
+        >
+          {t(STEP_TITLE_KEY[step] ?? "auth.stepBasics")}
+        </h2>
+
+        {accountType && step !== ROLE ? (
+          <p className="text-xs text-muted-foreground">
+            {t("auth.selectedRole", { role: t(ROLE_LABEL_KEY[accountType] ?? accountType) })}{" "}
+            <button
+              type="button"
+              onClick={() => goToStep(0)}
+              className="rounded-sm font-medium text-accent underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+            >
+              {t("auth.changeRole")}
+            </button>
+          </p>
+        ) : null}
+      </div>
+
+      <div hidden={step !== ROLE} className="space-y-4">
+        <p className="text-sm leading-6 text-muted-foreground">{t("auth.stepRoleHint")}</p>
+
+        <fieldset className="space-y-3" aria-labelledby="sign-up-step-heading">
+          <legend className="sr-only">{t("auth.iWantTo")}</legend>
+
+          {ROLE_OPTIONS.map((option) => {
+            const selected = accountType === option.value;
+            const Icon = option.icon;
+
+            return (
+              <label
+                key={option.value}
+                className={[
+                  "flex cursor-pointer items-start gap-4 rounded-xl border p-4 transition-colors",
+                  "focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2 focus-within:ring-offset-background hover:bg-surface-muted",
+                  selected ? "border-accent bg-accent-soft" : "border-border bg-surface",
+                ].join(" ")}
+              >
+                <input
+                  type="radio"
+                  name="accountType"
+                  value={option.value}
+                  checked={selected}
+                  onChange={() => chooseRole(option.value)}
+                  required={onStep("accountType")}
+                  className="sr-only"
+                />
+                <span
+                  aria-hidden="true"
+                  className={[
+                    "mt-0.5 grid size-10 shrink-0 place-items-center rounded-[5px] border",
+                    selected
+                      ? "border-accent/40 bg-surface text-accent"
+                      : "border-clay/30 bg-paper text-clay",
+                  ].join(" ")}
+                >
+                  <Icon className="size-5" />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm font-medium">{t(option.labelKey)}</span>
+                  <span className="mt-1 block text-xs leading-5 text-muted-foreground">
+                    {t(option.bodyKey)}
+                  </span>
+                </span>
+              </label>
+            );
+          })}
+        </fieldset>
+
+        {errors?.accountType ? (
+          <p className="text-xs text-danger" role="alert">
+            {errors.accountType}
+          </p>
+        ) : null}
+
+        <SocialSignInButtons providers={socialProviders} role={accountType || undefined} showHint />
+      </div>
 
       <div hidden={step !== BASICS} className="space-y-5">
         <Field label={t("auth.name")} htmlFor="sign-up-name" error={errors?.name}>
@@ -302,43 +449,6 @@ export function SignUpForm({ initialAccountType = "BUYER" }: { initialAccountTyp
             aria-describedby={errors?.phone ? "sign-up-phone-error" : undefined}
           />
         </Field>
-
-        <fieldset className="space-y-2">
-          <legend className="mb-2 text-sm font-medium">{t("auth.iWantTo")}</legend>
-          {(
-            [
-              ["BUYER", "auth.buyProducts", "auth.buyProductsBody"],
-              ["SELLER", "auth.sellProducts", "auth.sellProductsBody"],
-              ["COURIER", "auth.courierRole", "auth.courierRoleBody"],
-            ] as const
-          ).map(([value, labelKey, bodyKey]) => (
-            <label
-              key={value}
-              className="flex cursor-pointer items-start gap-3 rounded-lg border border-border p-3 text-sm hover:bg-surface-muted"
-            >
-              <input
-                type="radio"
-                name="accountType"
-                value={value}
-                checked={accountType === value}
-                onChange={() => {
-                  setAccountType(value);
-                  goToStep(0);
-                }}
-                required
-              />
-              <span>
-                <span className="block font-medium">{t(labelKey)}</span>
-                <span className="block text-xs leading-5 text-muted-foreground">{t(bodyKey)}</span>
-              </span>
-            </label>
-          ))}
-          {errors?.accountType ? (
-            <p className="text-xs text-danger" role="alert">
-              {errors.accountType}
-            </p>
-          ) : null}
-        </fieldset>
 
         <Field
           label={t("auth.password")}
@@ -821,35 +931,38 @@ export function SignUpForm({ initialAccountType = "BUYER" }: { initialAccountTyp
         </dl>
       ) : null}
 
-      <div className="flex flex-wrap items-center gap-3">
-        {stepIndex > 0 ? (
-          <button
-            type="button"
-            onClick={() => goToStep(stepIndex - 1)}
-            className="rounded-lg border border-border px-4 py-2 text-sm hover:bg-surface-muted"
-          >
-            {t("common.back")}
-          </button>
-        ) : null}
+      {/* Step 1 advances by choosing, so it carries no navigation row. */}
+      {step !== ROLE ? (
+        <div className="flex flex-wrap items-center gap-3">
+          {stepIndex > 0 ? (
+            <button
+              type="button"
+              onClick={() => goToStep(stepIndex - 1)}
+              className="rounded-lg border border-border px-4 py-2 text-sm hover:bg-surface-muted"
+            >
+              {t("common.back")}
+            </button>
+          ) : null}
 
-        {step === REVIEW ? (
-          <SubmitButton
-            pendingLabel={
-              isCourier ? t("auth.uploadingAndCreatingAccount") : t("auth.creatingAccount")
-            }
-          >
-            {t("auth.createAnAccount")}
-          </SubmitButton>
-        ) : (
-          <button
-            type="button"
-            onClick={handleNext}
-            className="rounded-lg bg-primary px-4 py-2 text-sm text-primary-foreground hover:bg-primary/90"
-          >
-            {t("common.next")}
-          </button>
-        )}
-      </div>
+          {step === REVIEW ? (
+            <SubmitButton
+              pendingLabel={
+                isCourier ? t("auth.uploadingAndCreatingAccount") : t("auth.creatingAccount")
+              }
+            >
+              {t("auth.createAnAccount")}
+            </SubmitButton>
+          ) : (
+            <button
+              type="button"
+              onClick={handleNext}
+              className="rounded-lg bg-primary px-4 py-2 text-sm text-primary-foreground hover:bg-primary/90"
+            >
+              {t("common.next")}
+            </button>
+          )}
+        </div>
+      ) : null}
     </form>
   );
 }

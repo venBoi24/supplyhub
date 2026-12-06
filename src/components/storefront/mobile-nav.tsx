@@ -21,12 +21,14 @@ import { Wordmark } from "./wordmark";
 export interface MobileNavProps {
   categories: readonly { slug: string; name: string; productCount: number }[];
   vendors: readonly { slug: string; name: string }[];
+  /** Where the brand goes: `/account` once a buyer is signed in, the landing page for guests. */
+  homeHref?: string;
 }
 
 const linkClassName =
   "flex items-center justify-between border-b border-border py-3.5 font-display text-lg font-medium tracking-[-0.02em] transition-colors hover:text-accent";
 
-export function MobileNav({ categories, vendors }: MobileNavProps) {
+export function MobileNav({ categories, vendors, homeHref = "/" }: MobileNavProps) {
   const { t } = useI18n();
   return (
     <Sheet>
@@ -40,7 +42,7 @@ export function MobileNav({ categories, vendors }: MobileNavProps) {
         <SheetDescription className="sr-only">{t("nav.menuDescription")}</SheetDescription>
 
         <SheetClose asChild>
-          <Link href="/" className="inline-flex w-fit" aria-label={t("nav.homeAria")}>
+          <Link href={homeHref} className="inline-flex w-fit" aria-label={t("nav.homeAria")}>
             <Wordmark />
           </Link>
         </SheetClose>
@@ -53,11 +55,6 @@ export function MobileNav({ categories, vendors }: MobileNavProps) {
           <SheetClose asChild>
             <Link href="/products" className={linkClassName}>
               {t("nav.shopAll")} <span aria-hidden="true">→</span>
-            </Link>
-          </SheetClose>
-          <SheetClose asChild>
-            <Link href="/delivery" className={linkClassName}>
-              {t("nav.delivery")} <span aria-hidden="true">→</span>
             </Link>
           </SheetClose>
           <SheetClose asChild>

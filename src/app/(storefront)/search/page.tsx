@@ -16,7 +16,7 @@ import {
   listVendorSummaries,
 } from "@/features/catalog/queries";
 import { catalogHref, parseCatalogQuery } from "@/features/catalog/search-params";
-import { SearchAutocomplete } from "@/features/experience/widgets/search-autocomplete";
+import { SearchAutocomplete } from "@/components/storefront/search-autocomplete";
 import { getServerI18n } from "@/i18n/server";
 
 export async function generateMetadata(): Promise<Metadata> {

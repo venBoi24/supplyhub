@@ -12,7 +12,8 @@ import { logger } from "@/lib/logging/logger";
 type AccountEmail =
   | { purpose: "verification"; to: string; token: string }
   | { purpose: "password-reset"; to: string; token: string }
-  | { purpose: "delivery-otp"; to: string; otp: string; shipmentNumber: string };
+  | { purpose: "delivery-otp"; to: string; otp: string; shipmentNumber: string }
+  | { purpose: "sign-in-otp"; to: string; otp: string };
 
 function isLocalOrigin(value: string): boolean {
   try {
@@ -71,6 +72,20 @@ function buildEmail(input: AccountEmail, env: ServerEnv): { subject: string; bod
         input.otp,
         "",
         "The code expires in 10 minutes. If you did not expect this delivery, contact SupplyHub support.",
+      ].join("\n"),
+    };
+  }
+
+  if (input.purpose === "sign-in-otp") {
+    return {
+      subject: "Your SupplyHub sign-in code",
+      body: [
+        "Enter this one-time code to finish signing in to SupplyHub.",
+        "",
+        input.otp,
+        "",
+        "The code expires in 10 minutes and works once.",
+        "If you did not try to sign in, ignore this message; your account stays signed out.",
       ].join("\n"),
     };
   }

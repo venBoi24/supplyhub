@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { defaultTranslator, type Translator } from "@/i18n/dictionary";
-import { ACCOUNT_TOKEN_PATTERN } from "@/lib/security/token-format";
+import { ACCOUNT_TOKEN_PATTERN, SIGN_IN_OTP_PATTERN } from "@/lib/security/token-format";
 
 const normalizeEmail = (value: unknown) =>
   typeof value === "string" ? value.trim().toLowerCase() : value;
@@ -298,6 +298,57 @@ export const createVerifyEmailSchema = (t: Translator) =>
     token: createAccountTokenField(t),
   });
 
+export const createSignInOtpSchema = (t: Translator) =>
+  z.object({
+    code: z
+      .string()
+      .trim()
+      .regex(SIGN_IN_OTP_PATTERN, { error: t("validation.codeInvalid") }),
+  });
+
+/**
+ * The role card on /sign-up feeds the provider button, and a visitor could post any
+ * value they like. Only these three are accepted, and they are a routing hint: the
+ * stored role stays CUSTOMER until an administrator approves an application.
+ */
+export const createSocialSignInSchema = (t: Translator) =>
+  z.object({
+    provider: z.enum(["google"]),
+    role: z
+      .enum(["BUYER", "SELLER", "COURIER"], { error: t("validation.chooseAccountType") })
+      .optional(),
+    next: z.string().max(512).optional(),
+  });
+
+/**
+ * The settings form only ever touches the signed-in user's own row, so it carries no
+ * identifiers: the phone is optional and stored in +E.164, and an empty field clears it.
+ */
+export const createAccountProfileSchema = (t: Translator) =>
+  z.object({
+    name: createNameField(t),
+    phone: createOptionalPhoneNumberSchema(t),
+  });
+
+/**
+ * Changing a password proves the old one first. The new value reuses the sign-up rules,
+ * and a mismatch is reported on the confirmation field so the typed password survives.
+ */
+export const createChangePasswordSchema = (t: Translator) =>
+  z
+    .object({
+      currentPassword: z
+        .string()
+        .min(1, { error: t("validation.passwordRequired") })
+        .max(128, { error: t("validation.maxCharacters", { max: 128 }) }),
+      password: createPasswordField(t),
+      confirmPassword: z.string().max(128, { error: t("validation.maxCharacters", { max: 128 }) }),
+    })
+    .refine((value) => value.password === value.confirmPassword, {
+      path: ["confirmPassword"],
+      error: t("validation.passwordsDoNotMatch"),
+    });
+
 export const emailField = createEmailField(defaultTranslator);
 export const passwordField = createPasswordField(defaultTranslator);
 export const phoneNumberSchema = createPhoneNumberSchema(defaultTranslator);
@@ -309,6 +360,10 @@ export const signUpSchema = createSignUpSchema(defaultTranslator);
 export const forgotPasswordSchema = createForgotPasswordSchema(defaultTranslator);
 export const resetPasswordSchema = createResetPasswordSchema(defaultTranslator);
 export const verifyEmailSchema = createVerifyEmailSchema(defaultTranslator);
+export const signInOtpSchema = createSignInOtpSchema(defaultTranslator);
+export const socialSignInSchema = createSocialSignInSchema(defaultTranslator);
+export const accountProfileSchema = createAccountProfileSchema(defaultTranslator);
+export const changePasswordSchema = createChangePasswordSchema(defaultTranslator);
 
 export const createVendorApplicationSchema = (t: Translator) =>
   z.object({

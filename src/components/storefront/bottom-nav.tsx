@@ -16,6 +16,7 @@ export async function BottomNav() {
       cartCount={cartCount}
       accountHref={actor ? "/account" : "/sign-in"}
       accountLabel={actor ? t("bottomNav.account") : t("bottomNav.signIn")}
+      signedIn={Boolean(actor)}
     />
   );
 }

@@ -1,14 +1,14 @@
 import type { Metadata } from "next";
-import { ArrowLeft, MapPin, Package, Phone, Truck } from "lucide-react";
+import { ArrowLeft, MapPin, Package } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 
 import { ActionForm } from "@/components/delivery/action-form";
+import { BuyerCourierCard } from "@/components/delivery/buyer-courier-card";
 import { RefreshTrackingButton } from "@/components/delivery/refresh-tracking-button";
 import { ShipmentStatusBadge } from "@/components/delivery/shipment-status-badge";
 import { ShipmentTimeline } from "@/components/delivery/shipment-timeline";
-import { PageShell } from "@/components/storefront/page-shell";
 import { Badge } from "@/components/ui/badge";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -16,6 +16,7 @@ import { Notice } from "@/components/ui/notice";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cancelShipmentAction } from "@/features/delivery/actions";
 import { decimalToCents, formatMoney } from "@/features/catalog/money";
+import { buyerVehicle, shipmentMapPoints } from "@/features/delivery/shipment-location";
 import { PROVIDER_TYPE_LABEL_KEYS } from "@/features/delivery/status";
 import { getBuyerShipment } from "@/server/delivery/queries";
 import { requireActor } from "@/server/auth/guards";
@@ -52,7 +53,7 @@ async function ShipmentContent({
 }: {
   params: PageProps<"/account/deliveries/[shipmentId]">["params"];
 }) {
-  const [{ t, formatDate }, actor, { shipmentId }] = await Promise.all([
+  const [{ t, formatDate, formatTime }, actor, { shipmentId }] = await Promise.all([
     getServerI18n(),
     requireActor("/account/deliveries"),
     params,
@@ -60,12 +61,23 @@ async function ShipmentContent({
   const shipment = await getBuyerShipment(actor.id, shipmentId);
   if (!shipment) notFound();
 
-  const courier = shipment.assignments[0]?.courier;
-  const company = shipment.assignments[0]?.company;
+  const assignment = shipment.assignments[0] ?? null;
+  const courier = assignment?.courier ?? null;
+  const company = assignment?.company ?? null;
+  // Prefer the vehicle stamped on the shipment; fall back to the courier's own active vehicle.
+  const vehicle = buyerVehicle(shipment.vehicle, courier?.vehicles[0]);
+  // Only coordinates that are actually stored come back. No route is ever guessed.
+  const mapPoints = shipmentMapPoints({
+    pickupLatitude: shipment.pickupLatitude,
+    pickupLongitude: shipment.pickupLongitude,
+    dropoffLatitude: shipment.dropoffLatitude,
+    dropoffLongitude: shipment.dropoffLongitude,
+    courier,
+  });
   const canCancel = CANCELLABLE.includes(shipment.status);
 
   return (
-    <PageShell className="pt-10 sm:pt-14">
+    <div>
       <Link
         href="/account/deliveries"
         className="inline-flex items-center gap-1.5 rounded-sm text-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none"
@@ -123,7 +135,7 @@ async function ShipmentContent({
         </p>
       </div>
 
-      <div className="mt-8 grid items-start gap-6 lg:grid-cols-[1.15fr_0.85fr] lg:gap-10">
+      <div className="mt-6 grid items-start gap-6 xl:grid-cols-[1.15fr_0.85fr] xl:gap-10">
         <div className="space-y-6">
           <section
             aria-labelledby="tracking-heading"
@@ -178,41 +190,29 @@ async function ShipmentContent({
         </div>
 
         <div className="space-y-6">
-          <section
-            aria-labelledby="courier-heading"
-            className="rounded-xl border border-border bg-surface p-6 sm:p-8"
-          >
-            <div className="flex items-center gap-2">
-              <Truck className="size-4 text-muted-foreground" aria-hidden="true" />
-              <h2 id="courier-heading" className="eyebrow text-muted-foreground">
-                {t("delivery.common.courier")}
-              </h2>
-            </div>
-            <dl className="mt-4 space-y-3 text-sm">
-              <div className="flex items-baseline justify-between gap-4">
-                <dt className="text-muted-foreground">{t("delivery.buyer.providerLabel")}</dt>
-                <dd className="text-right font-medium">
-                  {t(PROVIDER_TYPE_LABEL_KEYS[shipment.providerType])}
-                </dd>
-              </div>
-              {courier || company ? (
-                <div className="flex items-baseline justify-between gap-4">
-                  <dt className="text-muted-foreground">{t("delivery.common.courier")}</dt>
-                  <dd className="space-y-1 text-right">
-                    <p className="font-medium">{courier?.legalName ?? company?.name}</p>
-                    {courier?.phone ? (
-                      <p className="flex items-center justify-end gap-1.5 text-muted-foreground">
-                        <Phone className="size-3.5" aria-hidden="true" />
-                        {courier.phone}
-                      </p>
-                    ) : null}
-                  </dd>
-                </div>
-              ) : (
-                <p className="text-muted-foreground">{t("delivery.buyer.noCourier")}</p>
-              )}
-            </dl>
-          </section>
+          <BuyerCourierCard
+            shipmentNumber={shipment.shipmentNumber}
+            providerLabel={t(PROVIDER_TYPE_LABEL_KEYS[shipment.providerType])}
+            courier={
+              courier
+                ? {
+                    name: courier.legalName,
+                    phone: courier.phone,
+                    availability: courier.availability,
+                    region: courier.region,
+                    district: courier.district,
+                  }
+                : null
+            }
+            company={company ? { name: company.name, phone: company.phone } : null}
+            vehicle={vehicle}
+            points={mapPoints.map((point) => ({
+              id: point.id,
+              latitude: point.latitude,
+              longitude: point.longitude,
+              observedAt: point.observedAt ? point.observedAt.toISOString() : null,
+            }))}
+          />
 
           <section
             aria-labelledby="pickup-heading"
@@ -230,6 +230,22 @@ async function ShipmentContent({
                 {[shipment.pickupCity, shipment.pickupRegion].filter(Boolean).join(", ") ||
                   shipment.pickupCountryCode}
               </p>
+              {shipment.readyForPickupAt ? (
+                <p className="pt-1 text-muted-foreground">
+                  {t("delivery.buyer.readyForPickupAt", {
+                    date: formatDate(shipment.readyForPickupAt),
+                    time: formatTime(shipment.readyForPickupAt),
+                  })}
+                </p>
+              ) : null}
+              {shipment.pickedUpAt ? (
+                <p className="text-muted-foreground">
+                  {t("delivery.buyer.pickedUpAt", {
+                    date: formatDate(shipment.pickedUpAt),
+                    time: formatTime(shipment.pickedUpAt),
+                  })}
+                </p>
+              ) : null}
               <p className="pt-2 text-xs leading-5 text-muted-foreground">
                 {t("delivery.buyer.pickupAreaNote")}
               </p>
@@ -295,24 +311,24 @@ async function ShipmentContent({
           ) : null}
         </div>
       </div>
-    </PageShell>
+    </div>
   );
 }
 
 async function ShipmentSkeleton() {
   const { t } = await getServerI18n();
   return (
-    <PageShell className="pt-10 sm:pt-14">
+    <div>
       <div role="status" aria-label={t("common.loading")}>
         <Skeleton className="h-3 w-24" />
         <Skeleton className="mt-4 h-10 w-80 max-w-full" />
-        <div className="mt-8 grid gap-6 lg:grid-cols-[1.15fr_0.85fr]">
+        <div className="mt-6 grid gap-6 xl:grid-cols-[1.15fr_0.85fr]">
           <Skeleton className="h-72 w-full rounded-xl" />
           <Skeleton className="h-72 w-full rounded-xl" />
         </div>
       </div>
       <span className="sr-only">{t("common.loading")}</span>
-    </PageShell>
+    </div>
   );
 }
 

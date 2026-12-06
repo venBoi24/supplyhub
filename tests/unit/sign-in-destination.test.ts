@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import { getPostSignInDestination } from "@/features/identity/sign-in-destination";
+import {
+  getPostSignInDestination,
+  getSocialSignInDestination,
+} from "@/features/identity/sign-in-destination";
 
 describe("getPostSignInDestination", () => {
   it("takes rejected applicants to the appeal form after ordinary sign-in", () => {
@@ -31,5 +34,59 @@ describe("getPostSignInDestination", () => {
 
   it("sends buyers to their account page", () => {
     expect(getPostSignInDestination(undefined, "CUSTOMER", null)).toBe("/account");
+  });
+});
+
+describe("getSocialSignInDestination", () => {
+  it("hands a courier hint to the courier application", () => {
+    expect(
+      getSocialSignInDestination({ intentRole: "COURIER", role: "CUSTOMER" }),
+    ).toBe("/courier/register");
+  });
+
+  it("hands a seller hint to the studio application", () => {
+    expect(getSocialSignInDestination({ intentRole: "SELLER", role: "CUSTOMER" })).toBe(
+      "/vendor/apply",
+    );
+  });
+
+  it("stops hinting once the application exists", () => {
+    expect(
+      getSocialSignInDestination({
+        intentRole: "SELLER",
+        role: "CUSTOMER",
+        hasVendor: true,
+        vendorStatus: "PENDING",
+      }),
+    ).toBe("/vendor");
+    expect(
+      getSocialSignInDestination({
+        intentRole: "COURIER",
+        role: "CUSTOMER",
+        hasCourierProfile: true,
+      }),
+    ).toBe("/account");
+  });
+
+  it("prefers an explicit return path over the hint", () => {
+    expect(
+      getSocialSignInDestination({ intentRole: "COURIER", role: "CUSTOMER", nextPath: "/orders" }),
+    ).toBe("/orders");
+  });
+
+  it("ignores a hint that contradicts an approved role", () => {
+    expect(getSocialSignInDestination({ intentRole: "SELLER", role: "COURIER" })).toBe("/courier");
+    expect(getSocialSignInDestination({ intentRole: "COURIER", role: "ADMIN" })).toBe("/admin");
+  });
+
+  it("routes a rejected studio to the appeal form like password sign-in does", () => {
+    expect(
+      getSocialSignInDestination({
+        intentRole: "SELLER",
+        role: "VENDOR",
+        hasVendor: true,
+        vendorStatus: "REJECTED",
+      }),
+    ).toBe("/vendor?appeal=1#appeal");
   });
 });

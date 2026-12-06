@@ -218,6 +218,8 @@ model User {
   reviewedProducts   Product[]           @relation("ProductReviewer")
   inventoryMovements InventoryMovement[] @relation("InventoryActor")
   accountTokens      AccountToken[]
+  oauthAccounts      OAuthAccount[]
+  signInOtps         SignInOtp[]
   auditEvents        AuditLog[]          @relation("AuditActor")
   cart               Cart?
   orders             Order[]             @relation("CustomerOrders")
@@ -676,6 +678,53 @@ model AccountToken {
   @@index([userId, purpose])
   @@index([expiresAt])
   @@map("account_tokens")
+}
+
+// Social sign-in identities. One row per (provider, provider account) pair, so the
+// same Google account always resolves to the same SupplyHub user and a provider can
+// never silently create a second account for an email that already exists.
+// `emailVerified` records what the provider asserted at the time of linking; it is
+// audit data, not the source of truth for the account's verification state.
+model OAuthAccount {
+  id                String   @id @default(uuid()) @db.Uuid
+  userId            String   @map("user_id") @db.Uuid
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  provider          String
+  providerAccountId String   @map("provider_account_id")
+  email             String
+  emailVerified     Boolean  @default(false) @map("email_verified")
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([provider, providerAccountId])
+  @@index([userId])
+  @@map("oauth_accounts")
+}
+
+// One row per emailed sign-in code. Codes are mandatory for every social sign-in, so
+// a session stays unusable until the matching row is verified. Only the salted digest
+// is stored; the plain code exists in memory and in the email, never in the database.
+// `providerAccountId` and `intentRole` are kept so a deferred provider link and the
+// role chosen before the OAuth round trip survive until the code is entered.
+model SignInOtp {
+  id                String    @id @default(uuid()) @db.Uuid
+  userId            String    @map("user_id") @db.Uuid
+  user              User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  provider          String
+  providerAccountId String    @map("provider_account_id")
+  email             String
+  intentRole        String?   @map("intent_role")
+  nextPath          String?   @map("next_path")
+  salt              String
+  codeHash          String    @map("code_hash")
+  attempts          Int       @default(0)
+  expiresAt         DateTime  @map("expires_at") @db.Timestamptz(6)
+  verifiedAt        DateTime? @map("verified_at") @db.Timestamptz(6)
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([userId, createdAt])
+  @@index([userId, verifiedAt])
+  @@index([expiresAt])
+  @@map("sign_in_otps")
 }
 
 model AuditLog {

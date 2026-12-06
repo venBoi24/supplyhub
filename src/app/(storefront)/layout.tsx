@@ -10,12 +10,12 @@ import {
 } from "@/components/storefront/skeletons";
 import { SkipLink } from "@/components/storefront/skip-link";
 import { ToasterProvider } from "@/components/ui/toaster";
-import { ExperienceProvider } from "@/features/experience/store";
+import { WishlistProvider } from "@/features/wishlist/store";
 
 export default function StorefrontLayout({ children }: LayoutProps<"/">) {
   return (
     <ToasterProvider>
-      <ExperienceProvider>
+      <WishlistProvider>
         <SkipLink />
         <div className="flex min-h-dvh flex-col">
           <Suspense fallback={<SiteHeaderSkeleton />}>
@@ -31,7 +31,7 @@ export default function StorefrontLayout({ children }: LayoutProps<"/">) {
             <BottomNav />
           </Suspense>
         </div>
-      </ExperienceProvider>
+      </WishlistProvider>
     </ToasterProvider>
   );
 }

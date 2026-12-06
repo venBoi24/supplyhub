@@ -3,11 +3,14 @@ import Link from "next/link";
 import { Suspense } from "react";
 
 import { AuthIntro } from "@/components/auth/auth-intro";
+import { AuthModeToggle } from "@/components/auth/auth-mode-toggle";
 import { AuthFormSkeleton } from "@/components/auth/auth-skeleton";
 import { SignInForm } from "@/components/auth/sign-in-form";
+import { SocialSignInButtons } from "@/components/auth/social-sign-in-buttons";
 import { Notice } from "@/components/ui/notice";
 import { getServerI18n } from "@/i18n/server";
 import { safeNextPath } from "@/lib/security/safe-redirect";
+import { getEnabledSocialProviders } from "@/server/auth/providers";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getServerI18n();
@@ -31,6 +34,16 @@ export default function SignInPage({ searchParams }: PageProps<"/sign-in">) {
   );
 }
 
+const SOCIAL_NOTICE_KEY: Record<string, string> = {
+  "social-unavailable": "auth.noticeSocialUnavailable",
+  "social-unverified-email": "auth.noticeSocialUnverifiedEmail",
+  "social-incomplete": "auth.noticeSocialIncomplete",
+  "social-rate-limited": "auth.noticeSocialRateLimited",
+  "social-email-failed": "auth.noticeSocialEmailFailed",
+  "social-failed": "auth.noticeSocialFailed",
+  "social-expired": "auth.noticeSocialExpired",
+};
+
 async function SignInContent({
   searchParams,
 }: {
@@ -40,18 +53,25 @@ async function SignInContent({
   const { t } = await getServerI18n();
   const nextValue = queryValue(params.next);
   const next = nextValue ? safeNextPath(nextValue, "/account") : undefined;
+  const socialProviders = getEnabledSocialProviders();
+  const errorCode = queryValue(params.error);
+  const socialErrorKey = errorCode ? SOCIAL_NOTICE_KEY[errorCode] : undefined;
 
   const notice =
     queryValue(params.reset) === "1"
       ? t("auth.noticeReset")
       : queryValue(params.verified) === "1"
         ? t("auth.noticeVerified")
-        : queryValue(params.signout) === "all"
-          ? t("auth.noticeSignoutAll")
-          : null;
+        : queryValue(params.created) === "1"
+          ? t("auth.noticeAccountCreated")
+          : queryValue(params.signout) === "all"
+            ? t("auth.noticeSignoutAll")
+            : null;
 
   return (
     <>
+      <AuthModeToggle active="sign-in" className="mb-6" />
+
       <AuthIntro
         eyebrow={t("auth.accountEyebrow")}
         title={t("auth.signInIntroTitle")}
@@ -64,7 +84,20 @@ async function SignInContent({
         </Notice>
       ) : null}
 
+      {socialErrorKey ? (
+        <Notice tone="warning" className="mb-6">
+          {t(socialErrorKey)}
+        </Notice>
+      ) : null}
+
       <SignInForm next={next} />
+
+      <SocialSignInButtons
+        providers={socialProviders}
+        next={next}
+        showHint
+        className="mt-8"
+      />
 
       <div className="mt-6 space-y-2 text-sm text-muted-foreground">
         <p>{t("auth.rejectedNote")}</p>

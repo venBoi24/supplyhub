@@ -5,12 +5,19 @@ import { BottomNav } from "@/components/storefront/bottom-nav";
 import { BottomNavSkeleton } from "@/components/storefront/skeletons";
 import { SkipLink } from "@/components/storefront/skip-link";
 import { listVendorSummaries } from "@/features/catalog/queries";
+import { brandHref } from "@/lib/navigation/brand-href";
+import { getSessionActor } from "@/server/auth/session";
 
-export default function AuthLayout({ children }: { children: ReactNode }) {
+export default async function AuthLayout({ children }: { children: ReactNode }) {
+  // Someone who is already signed in and lands on an auth screen should not be sent back to
+  // the marketing landing page by the brand, so the frame resolves the session server-side.
+  const actor = await getSessionActor();
+
   return (
     <>
       <SkipLink />
       <AuthFrame
+        homeHref={brandHref(actor)}
         registry={
           <Suspense fallback={<div className="h-[6.5rem]" aria-hidden="true" />}>
             <RegistryVendors />

@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Plus, ShieldCheck } from "lucide-react";
+import { Plus } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
@@ -18,8 +18,7 @@ import { ProductDetailSkeleton } from "@/components/storefront/skeletons";
 import { VerifiedStudioBadge } from "@/components/storefront/verified-studio-badge";
 import { getProductBySlug, getRelatedProducts } from "@/features/catalog/queries";
 import type { ProductListing } from "@/features/catalog/types";
-import { StudioChatButton } from "@/features/experience/widgets/studio-chat-button";
-import { WishlistButton } from "@/features/experience/widgets/wishlist-button";
+import { WishlistButton } from "@/components/storefront/wishlist-button";
 import { getServerI18n } from "@/i18n/server";
 
 export async function generateMetadata({
@@ -184,13 +183,6 @@ async function ProductDetail({ product }: { product: ProductListing }) {
                 currency: product.currency,
               }}
             />
-            <StudioChatButton vendorSlug={product.vendor.slug} vendorName={product.vendor.name} />
-            <Link
-              href="/experience"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#0f766e]/30 bg-[#0f766e]/5 px-4 py-2.5 text-sm font-semibold text-[#0f766e] transition hover:bg-[#0f766e]/10"
-            >
-              <ShieldCheck className="size-4" aria-hidden="true" /> {t("product.buyerProtection")}
-            </Link>
           </div>
 
           <div className="mt-8 border-t border-border">

@@ -6,7 +6,7 @@ import Link from "next/link";
 import type { ProductListing } from "@/features/catalog/types";
 import { Badge } from "@/components/ui/badge";
 import { Price } from "@/components/ui/price";
-import { WishlistButton } from "@/features/experience/widgets/wishlist-button";
+import { WishlistButton } from "@/components/storefront/wishlist-button";
 import { useT } from "@/i18n/client";
 import { cn } from "@/lib/utils/cn";
 

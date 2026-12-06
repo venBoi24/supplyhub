@@ -17,7 +17,10 @@ export async function SiteFooter() {
   const { t } = await getServerI18n();
 
   return (
-    <footer className="mt-20 hidden border-t border-border bg-primary text-primary-foreground md:block">
+    <footer
+      data-site-footer
+      className="mt-20 hidden border-t border-border bg-primary text-primary-foreground md:block"
+    >
       <PageShell className="py-14 sm:py-16">
         <div className="grid gap-10 lg:grid-cols-[1.8fr_1fr_1fr_1fr]">
           <div className="max-w-sm">
@@ -101,11 +104,6 @@ export async function SiteFooter() {
               <li>
                 <Link href="/account/deliveries" className={footerLinkClassName}>
                   {t("footer.deliveryTracking")}
-                </Link>
-              </li>
-              <li>
-                <Link href="/experience" className={footerLinkClassName}>
-                  {t("footer.protectionHub")}
                 </Link>
               </li>
             </ul>

@@ -11,9 +11,11 @@ export interface AuthFrameProps {
   children: ReactNode;
   registry: ReactNode;
   bottomNav: ReactNode;
+  /** Brand destination: `/account` for someone already signed in, the landing page for guests. */
+  homeHref?: string;
 }
 
-export function AuthFrame({ children, registry, bottomNav }: AuthFrameProps) {
+export function AuthFrame({ children, registry, bottomNav, homeHref = "/" }: AuthFrameProps) {
   const { t } = useI18n();
 
   return (
@@ -25,7 +27,8 @@ export function AuthFrame({ children, registry, bottomNav }: AuthFrameProps) {
         />
 
         <Link
-          href="/"
+          href={homeHref}
+          aria-label={t("nav.homeAria")}
           className="relative inline-flex w-fit rounded-sm focus-visible:ring-2 focus-visible:ring-primary-foreground focus-visible:ring-offset-4 focus-visible:ring-offset-primary focus-visible:outline-none"
         >
           <Wordmark />
@@ -50,7 +53,8 @@ export function AuthFrame({ children, registry, bottomNav }: AuthFrameProps) {
       <div className="bottom-nav-clearance flex min-h-dvh flex-col">
         <header className="flex flex-wrap items-center justify-between gap-3 px-4 py-5 sm:gap-4 sm:px-8">
           <Link
-            href="/"
+            href={homeHref}
+            aria-label={t("nav.homeAria")}
             className="rounded-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-4 focus-visible:ring-offset-background focus-visible:outline-none lg:hidden"
           >
             <Wordmark compact iconOnly />

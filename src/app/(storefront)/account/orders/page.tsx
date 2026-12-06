@@ -1,9 +1,8 @@
 import type { Metadata } from "next";
-import { ArrowLeft, ArrowRight, PackageSearch } from "lucide-react";
+import { ArrowRight, PackageSearch } from "lucide-react";
 import Link from "next/link";
 import { Suspense } from "react";
 
-import { PageShell } from "@/components/storefront/page-shell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -39,19 +38,11 @@ async function OrdersContent() {
   const orders = await listCustomerOrders(actor.id);
 
   return (
-    <PageShell className="pt-10 sm:pt-14">
-      <Link
-        href="/account"
-        className="inline-flex items-center gap-1.5 rounded-sm text-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none"
-      >
-        <ArrowLeft className="size-4" aria-hidden="true" />
-        {t("account.account")}
-      </Link>
-
-      <div className="mt-6 flex flex-wrap items-end justify-between gap-4 border-b border-border pb-8">
-        <div>
+    <div>
+      <header className="flex flex-wrap items-end justify-between gap-4 border-b border-border pb-6">
+        <div className="min-w-0">
           <p className="eyebrow text-muted-foreground">{t("orders.eyebrow")}</p>
-          <h1 className="mt-3 font-display text-4xl leading-none font-medium tracking-[-0.04em] sm:text-5xl">
+          <h1 className="mt-3 font-display text-2xl leading-none font-medium tracking-[-0.04em] sm:text-3xl">
             {t("orders.title")}
           </h1>
           <p className="mt-3 max-w-xl text-sm leading-6 text-muted-foreground">
@@ -66,9 +57,9 @@ async function OrdersContent() {
             <Link href="/products">{t("orders.continueBrowsing")}</Link>
           </Button>
         </div>
-      </div>
+      </header>
 
-      <div className="mt-8">
+      <div className="mt-6">
         {orders.length === 0 ? (
           <EmptyState
             icon={<PackageSearch className="size-5" aria-hidden="true" />}
@@ -92,7 +83,7 @@ async function OrdersContent() {
           </ul>
         )}
       </div>
-    </PageShell>
+    </div>
   );
 }
 
@@ -148,21 +139,21 @@ function OrderRow({
 async function OrdersSkeleton() {
   const { t } = await getServerI18n();
   return (
-    <PageShell className="pt-10 sm:pt-14">
+    <div>
       <div role="status" aria-label={t("orders.loadingOrders")}>
-        <div className="border-b border-border pb-8">
+        <div className="border-b border-border pb-6">
           <Skeleton className="h-3 w-16" />
-          <Skeleton className="mt-4 h-12 w-72 max-w-full" />
+          <Skeleton className="mt-4 h-9 w-64 max-w-full" />
           <Skeleton className="mt-4 h-4 w-full max-w-lg" />
         </div>
-        <div className="mt-8 space-y-px">
+        <div className="mt-6 space-y-px">
           <Skeleton className="h-24 w-full rounded-xl" />
           <Skeleton className="mt-3 h-24 w-full rounded-xl" />
           <Skeleton className="mt-3 h-24 w-full rounded-xl" />
         </div>
       </div>
       <span className="sr-only">{t("common.loading")}</span>
-    </PageShell>
+    </div>
   );
 }
 

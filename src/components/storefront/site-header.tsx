@@ -3,31 +3,42 @@ import Link from "next/link";
 
 import { Button } from "@/components/ui/button";
 import { listCategorySummaries, listVendorSummaries } from "@/features/catalog/queries";
-import { NotificationBell } from "@/features/experience/widgets/notification-bell";
-import { SearchAutocomplete } from "@/features/experience/widgets/search-autocomplete";
+import { SearchAutocomplete } from "@/components/storefront/search-autocomplete";
 import { LanguageSwitcher } from "@/i18n/language-switcher";
+import { brandHref } from "@/lib/navigation/brand-href";
 import { getServerI18n } from "@/i18n/server";
+import { getSessionActor } from "@/server/auth/session";
 
 import { AnnouncementBar } from "./announcement-bar";
 import { AccountMenu } from "./account-menu";
 import { CartLink } from "./cart-link";
 import { DepartmentMenu } from "./department-menu";
 import { MobileNav } from "./mobile-nav";
+import { NotificationsBell } from "./notifications-bell";
 import { PageShell } from "./page-shell";
 import { Wordmark } from "./wordmark";
 
 export async function SiteHeader() {
-  const [categories, vendors] = await Promise.all([listCategorySummaries(), listVendorSummaries()]);
+  const [categories, vendors, actor] = await Promise.all([
+    listCategorySummaries(),
+    listVendorSummaries(),
+    getSessionActor(),
+  ]);
   const { t } = await getServerI18n();
+
+  // A buyer who is already signed in opened SupplyHub to work, not to be sold the idea
+  // again, so the brand takes them to their account. Guests keep the landing page.
+  const homeHref = brandHref(actor);
 
   return (
     <header className="sticky top-0 z-40 border-b border-border bg-background/90 backdrop-blur-md supports-[backdrop-filter]:bg-background/75">
       <AnnouncementBar />
       <PageShell className="flex h-18 items-center gap-3 sm:gap-4">
-        <MobileNav categories={categories} vendors={vendors} />
+        <MobileNav categories={categories} vendors={vendors} homeHref={homeHref} />
 
         <Link
-          href="/"
+          href={homeHref}
+          aria-label={t("nav.homeAria")}
           className="mr-1 inline-flex shrink-0 rounded-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none"
         >
           <Wordmark compact iconOnly className="sm:hidden" />
@@ -40,13 +51,7 @@ export async function SiteHeader() {
           </Button>
           <DepartmentMenu categories={categories} />
           <Button asChild variant="ghost" size="sm" className="px-3 font-normal">
-            <Link href="/delivery">{t("nav.delivery")}</Link>
-          </Button>
-          <Button asChild variant="ghost" size="sm" className="px-3 font-normal">
             <Link href="/vendors">{t("nav.studios")}</Link>
-          </Button>
-          <Button asChild variant="ghost" size="sm" className="px-3 font-normal">
-            <Link href="/experience">{t("nav.buyerProtection")}</Link>
           </Button>
         </nav>
 
@@ -62,7 +67,7 @@ export async function SiteHeader() {
             <Search className="size-5" aria-hidden="true" />
           </Link>
           <LanguageSwitcher compact />
-          <NotificationBell />
+          <NotificationsBell />
           <AccountMenu />
           <CartLink />
         </div>
