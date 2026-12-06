@@ -12,9 +12,10 @@ import type { Translator } from "@/i18n/dictionary";
 import { logger } from "@/lib/logging/logger";
 import { initialsFor } from "@/lib/utils/initials";
 import { recordAuditEvent } from "@/server/audit/audit-log";
-import { canPerformAdminAction } from "@/server/auth/policies";
+import { canPerformAdminAction, isVerifiedSeller } from "@/server/auth/policies";
 import { getSessionActor } from "@/server/auth/session";
 import { getDatabase } from "@/server/db/client";
+import { notifyAdmins } from "@/server/delivery/notifications";
 import { MAX_IMAGE_BYTES, validateImageUpload } from "@/server/storage/image-validation";
 import { getStorage } from "@/server/storage/object-storage";
 
@@ -80,6 +81,12 @@ async function requireStudio() {
 
   if (actor.role !== "VENDOR" || !actor.vendor || actor.vendor.status !== "APPROVED") {
     redirect("/vendor");
+  }
+
+  // The pages are already gated on verification, but a mutation must refuse an unverified
+  // seller on its own: a crafted POST may never be the way into the studio.
+  if (!isVerifiedSeller(actor)) {
+    redirect("/vendor/onboarding/verification");
   }
 
   return { actor, vendorId: actor.vendor.id };
@@ -272,6 +279,7 @@ export async function saveProductAction(
       } catch {
         return { status: "error", message: t("studio.errors.photoUploadFailed") };
       }
+      const submittedAt = new Date();
       const created = await database
         .$transaction(async (transaction) => {
           const product = await transaction.product.create({
@@ -280,9 +288,11 @@ export async function saveProductAction(
               ...data,
               vendorId,
               stock: parsed.data.initialStock,
-              // Objects go live immediately — no administrator approval step.
-              status: "PUBLISHED",
-              publishedAt: new Date(),
+              // A new object waits for an administrator; `publishProductAction` below is the
+              // only other way anything reaches PUBLISHED, and it is gated the same way.
+              status: adminManaged ? "PUBLISHED" : "PENDING_REVIEW",
+              publishedAt: adminManaged ? submittedAt : null,
+              submittedAt: adminManaged ? null : submittedAt,
             },
             select: { id: true },
           });
@@ -330,10 +340,13 @@ export async function saveProductAction(
 
           await recordAuditEvent(transaction, {
             actorId: actor.id,
-            action: "PRODUCT_CREATED",
+            action: adminManaged ? "PRODUCT_CREATED" : "PRODUCT_SUBMITTED",
             targetType: "product",
             targetId: product.id,
-            metadata: { slug: product.id, status: "PUBLISHED" },
+            metadata: {
+              slug: product.id,
+              status: adminManaged ? "PUBLISHED" : "PENDING_REVIEW",
+            },
           });
 
           return product;
@@ -350,7 +363,14 @@ export async function saveProductAction(
       if (adminManaged) {
         return { status: "success", message: t("studio.success.publishedForVendor") };
       }
-      redirect(`/vendor/products/${created.id}?published=1`);
+      await notifyAdmins({
+        type: "product_submitted_for_review",
+        titleKey: "studio.notifications.productSubmitted.title",
+        bodyKey: "studio.notifications.productSubmitted.body",
+        dedupeKey: `product-submitted:${created.id}:${submittedAt.getTime()}`,
+        data: { productId: created.id },
+      });
+      redirect(`/vendor/products/${created.id}?submitted=1`);
     }
 
     const existing = await database.product.findFirst({
@@ -449,35 +469,55 @@ export async function publishProductAction(
   const now = new Date();
   const updated = await database.product.updateMany({
     where: { id: product.id, vendorId, status: product.status },
-    data: {
-      status: "PUBLISHED",
-      publishedAt: now,
-      submittedAt: now,
-      reviewNote: null,
-      reviewedAt: null,
-      reviewedById: null,
-      archivedAt: null,
-    },
+    data: adminManaged
+      ? {
+          status: "PUBLISHED",
+          publishedAt: now,
+          submittedAt: null,
+          reviewNote: null,
+          reviewedAt: now,
+          reviewedById: actor.id,
+          archivedAt: null,
+        }
+      : {
+          // A seller submits; only `moderateProductAction` in the admin area can publish.
+          status: "PENDING_REVIEW",
+          publishedAt: null,
+          submittedAt: now,
+          reviewNote: null,
+          reviewedAt: null,
+          reviewedById: null,
+          archivedAt: null,
+        },
   });
 
   if (updated.count !== 1) {
     return { status: "error", message: t("studio.errors.statusChanged") };
   }
 
+  const nextStatus = adminManaged ? "PUBLISHED" : "PENDING_REVIEW";
+
   await database.$transaction((transaction) =>
     recordAuditEvent(transaction, {
       actorId: actor.id,
-      action: "PRODUCT_PUBLISHED",
+      action: adminManaged ? "PRODUCT_PUBLISHED" : "PRODUCT_SUBMITTED",
       targetType: "product",
       targetId: product.id,
-      metadata: { previousStatus: product.status, newStatus: "PUBLISHED", selfPublished: true },
+      metadata: { previousStatus: product.status, newStatus: nextStatus },
     }),
   );
 
   logger.info("product.published", { actorId: actor.id, productId: product.id });
   revalidateCatalog();
   if (adminManaged) return { status: "success", message: t("studio.success.published") };
-  redirect("/vendor/products?published=1");
+  await notifyAdmins({
+    type: "product_submitted_for_review",
+    titleKey: "studio.notifications.productSubmitted.title",
+    bodyKey: "studio.notifications.productSubmitted.body",
+    dedupeKey: `product-submitted:${product.id}:${now.getTime()}`,
+    data: { productId: product.id },
+  });
+  redirect("/vendor/products?submitted=1");
 }
 
 export async function archiveProductAction(
@@ -652,122 +692,10 @@ export async function updateStudioProfileAction(
 
   logger.info("vendor.profile_updated", { actorId: actor.id, vendorId });
   revalidateCatalog();
-  redirect("/vendor/profile?saved=1");
+  redirect("/vendor/settings?saved=1");
 }
 
-export async function updateCompanyDetailsAction(
-  _previousState: FormState,
-  formData: FormData,
-): Promise<FormState> {
-  const { t } = await getServerI18n();
-  const { actor, vendorId } = await requireStudio();
-
-  const intendedCategories = formData
-    .getAll("intendedCategories")
-    .filter((value): value is string => typeof value === "string");
-
-  const parsed = z
-    .object({
-      companyName: z.string().trim().min(2).max(100),
-      businessType: z.string().trim().min(1).max(80),
-      businessTypeOther: z.string().trim().max(80).default(""),
-      businessDescription: z.string().trim().min(2).max(2000),
-      additionalDetails: z.string().trim().max(2000).default(""),
-    })
-    .safeParse({
-      companyName: formValue(formData, "companyName"),
-      businessType: formValue(formData, "businessType"),
-      businessTypeOther: formValue(formData, "businessTypeOther"),
-      businessDescription: formValue(formData, "businessDescription"),
-      additionalDetails: formValue(formData, "additionalDetails"),
-    });
-
-  if (!parsed.success) {
-    return { status: "error", fieldErrors: firstFieldErrors(parsed.error) };
-  }
-
-  const businessType =
-    parsed.data.businessType === "Other" && parsed.data.businessTypeOther
-      ? parsed.data.businessTypeOther
-      : parsed.data.businessType;
-
-  const database = getDatabase();
-  const activeCategories = await database.category.count({
-    where: { id: { in: intendedCategories }, status: "ACTIVE" },
-  });
-  if (intendedCategories.length > 0 && activeCategories !== new Set(intendedCategories).size) {
-    return {
-      status: "error",
-      fieldErrors: { intendedCategories: t("studio.errors.departmentsInactive") },
-    };
-  }
-
-  await database.vendor.update({
-    where: { id: vendorId },
-    data: {
-      name: parsed.data.companyName,
-      businessType,
-      businessDescription: parsed.data.businessDescription,
-      additionalInfo: parsed.data.additionalDetails,
-      intendedCategories,
-    },
-  });
-
-  logger.info("vendor.company_updated", { actorId: actor.id, vendorId });
-  revalidateCatalog();
-  redirect("/vendor/company?saved=1");
-}
-
-export async function updateShopDetailsAction(
-  _previousState: FormState,
-  formData: FormData,
-): Promise<FormState> {
-  const { t } = await getServerI18n();
-  const { actor, vendorId } = await requireStudio();
-
-  const parsed = z
-    .object({
-      shopName: z.string().trim().min(2).max(100),
-      shopPhone: z.string().trim().max(40).default(""),
-      shopDescription: z.string().trim().max(600).default(""),
-      latitude: z.string().trim().default(""),
-      longitude: z.string().trim().default(""),
-      address: z.string().trim().max(500).default(""),
-    })
-    .safeParse({
-      shopName: formValue(formData, "shopName"),
-      shopPhone: formValue(formData, "shopPhone"),
-      shopDescription: formValue(formData, "shopDescription"),
-      latitude: formValue(formData, "latitude"),
-      longitude: formValue(formData, "longitude"),
-      address: formValue(formData, "address"),
-    });
-
-  if (!parsed.success) {
-    return { status: "error", fieldErrors: firstFieldErrors(parsed.error) };
-  }
-
-  const database = getDatabase();
-  const lat = parsed.data.latitude ? Number(parsed.data.latitude) : null;
-  const lng = parsed.data.longitude ? Number(parsed.data.longitude) : null;
-
-  await database.vendor.update({
-    where: { id: vendorId },
-    data: {
-      name: parsed.data.shopName,
-      contactPhone: parsed.data.shopPhone || null,
-      description: parsed.data.shopDescription,
-      address: parsed.data.address || null,
-      latitude: lat !== null && !Number.isNaN(lat) ? lat.toFixed(7) : null,
-      longitude: lng !== null && !Number.isNaN(lng) ? lng.toFixed(7) : null,
-    },
-  });
-
-  logger.info("vendor.shop_updated", { actorId: actor.id, vendorId });
-  revalidateCatalog();
-  redirect("/vendor/shop?saved=1");
-}
-
+/** Thrown inside the stock transaction so the caller can report why the change was refused. */
 class StockChangeError extends Error {
   constructor(
     message: string,

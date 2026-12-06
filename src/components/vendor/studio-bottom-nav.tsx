@@ -3,13 +3,13 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-import { studioTabs } from "@/components/vendor/studio-nav";
+import { studioMobileTabs } from "@/components/vendor/studio-tabs";
 import { useI18n } from "@/i18n/client";
 import { cn } from "@/lib/utils/cn";
 
-// Seller-only mobile bottom bar. Mirrors the storefront bottom-nav pattern but
-// with studio destinations (Overview first) so a signed-in seller keeps navigation
-// within thumb reach on small screens without any buyer shopping tabs.
+// Seller-only mobile bottom bar. Four destinations a seller actually uses plus a More cell,
+// matching the buyer bar and the admin bar so one gesture vocabulary works everywhere, and
+// staying `lg:hidden` so it appears at the widths a phone preview actually renders at.
 export function StudioBottomNav() {
   const pathname = usePathname();
   const { t } = useI18n();
@@ -20,7 +20,7 @@ export function StudioBottomNav() {
       className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md supports-[backdrop-filter]:bg-background/85 lg:hidden"
     >
       <div className="mx-auto flex h-16 max-w-lg items-stretch justify-between px-1">
-        {studioTabs.map((tab) => {
+        {studioMobileTabs.map((tab) => {
           const active = tab.active(pathname);
 
           return (

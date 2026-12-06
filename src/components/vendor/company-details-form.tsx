@@ -7,40 +7,35 @@ import { Field, Textarea } from "@/components/ui/field";
 import { FormMessage } from "@/components/ui/form-message";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
-import { updateCompanyDetailsAction } from "@/features/catalog/vendor-actions";
+import { saveCompanyStepAction } from "@/features/vendors/onboarding-actions";
+import { BUSINESS_TYPES } from "@/features/vendors/onboarding";
 import { initialFormState } from "@/features/identity/form-state";
 import { useT } from "@/i18n/client";
 
-const BUSINESS_TYPES = [
-  "Manufacturer",
-  "Wholesaler",
-  "Retailer",
-  "Distributor",
-  "Importer",
-  "Exporter",
-  "Service Provider",
-  "Other",
-] as const;
-
+/**
+ * Onboarding step two: who the business is. This used to be a section inside the studio
+ * profile, writing `vendors.name` — the same column the shop form wrote, so the two overwrote
+ * each other. It now owns `vendors.companyName` and the department selection only.
+ */
 export function CompanyDetailsForm({
-  defaultName,
+  defaultCompanyName,
   defaultBusinessType,
   defaultDescription,
   defaultAdditional,
-  categories,
-  selectedCategoryIds,
+  departments,
+  selectedDepartmentIds,
 }: {
-  defaultName: string;
+  defaultCompanyName: string;
   defaultBusinessType: string | null;
   defaultDescription: string | null;
   defaultAdditional: string | null;
-  categories: { id: string; name: string }[];
-  selectedCategoryIds: string[];
+  departments: { id: string; name: string }[];
+  selectedDepartmentIds: string[];
 }) {
   const t = useT();
-  const [state, action] = useActionState(updateCompanyDetailsAction, initialFormState);
+  const [state, action] = useActionState(saveCompanyStepAction, initialFormState);
   const [businessType, setBusinessType] = useState(defaultBusinessType ?? "");
-  const [selected, setSelected] = useState<Set<string>>(new Set(selectedCategoryIds));
+  const [selected, setSelected] = useState<Set<string>>(new Set(selectedDepartmentIds));
 
   function toggle(id: string) {
     setSelected((prev) => {
@@ -63,7 +58,7 @@ export function CompanyDetailsForm({
           <Input
             id="companyName"
             name="companyName"
-            defaultValue={defaultName}
+            defaultValue={defaultCompanyName}
             required
             maxLength={100}
           />
@@ -107,20 +102,20 @@ export function CompanyDetailsForm({
         </h2>
         <p className="text-sm text-muted-foreground">{t("studio.intendedProductsBody")}</p>
         <div className="grid gap-2 sm:grid-cols-2">
-          {categories.map((category) => (
+          {departments.map((department) => (
             <label
-              key={category.id}
+              key={department.id}
               className="flex items-center gap-3 rounded-lg border border-border bg-surface p-3 text-sm"
             >
               <input
                 type="checkbox"
-                name="intendedCategories"
-                value={category.id}
-                checked={selected.has(category.id)}
-                onChange={() => toggle(category.id)}
+                name="departmentIds"
+                value={department.id}
+                checked={selected.has(department.id)}
+                onChange={() => toggle(department.id)}
                 className="size-4"
               />
-              {category.name}
+              {department.name}
             </label>
           ))}
         </div>
@@ -146,7 +141,7 @@ export function CompanyDetailsForm({
       </section>
 
       <SubmitButton pendingLabel={t("common.saving")} className="w-auto">
-        {t("studio.saveCompanyDetails")}
+        {t("studio.onboarding.continue")}
       </SubmitButton>
     </form>
   );

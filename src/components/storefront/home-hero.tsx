@@ -114,7 +114,7 @@ export function HomeHero({ stats, popularCategories, t }: HomeHeroProps) {
                 </strong>
               </div>
               <Link
-                href="/vendor/apply"
+                href="/vendor/onboarding"
                 className="inline-flex shrink-0 items-center gap-1.5 rounded-sm text-[0.6875rem] font-medium text-accent transition-colors hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-surface focus-visible:outline-none"
               >
                 {t("home.openStudio")}

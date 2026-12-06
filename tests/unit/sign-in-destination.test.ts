@@ -21,6 +21,25 @@ describe("getPostSignInDestination", () => {
     expect(getPostSignInDestination(undefined, "VENDOR", "APPROVED")).toBe("/vendor");
   });
 
+  it("keeps every other seller state inside the studio instead of the buyer area", () => {
+    expect(getPostSignInDestination(undefined, "VENDOR", "ONBOARDING")).toBe("/vendor");
+    expect(getPostSignInDestination(undefined, "VENDOR", "SUSPENDED")).toBe("/vendor");
+    expect(getPostSignInDestination(undefined, "VENDOR", null)).toBe("/vendor");
+    expect(getPostSignInDestination(undefined, "VENDOR", undefined)).toBe("/vendor");
+  });
+
+  it("routes an applicant whose role only flips on approval to the studio", () => {
+    expect(getPostSignInDestination(undefined, "CUSTOMER", "ONBOARDING")).toBe("/vendor");
+    expect(getPostSignInDestination(undefined, "CUSTOMER", "SUSPENDED")).toBe("/vendor");
+  });
+
+  it("still honours a requested destination for a seller", () => {
+    expect(getPostSignInDestination("/vendor/products", "VENDOR", "SUSPENDED")).toBe(
+      "/vendor/products",
+    );
+    expect(getPostSignInDestination("/checkout", "CUSTOMER", "ONBOARDING")).toBe("/checkout");
+  });
+
   it("sends couriers to the courier dashboard instead of a missing route", () => {
     expect(getPostSignInDestination(undefined, "COURIER", null)).toBe("/courier");
     expect(getPostSignInDestination("/courier/documents", "COURIER", null)).toBe(
@@ -39,14 +58,14 @@ describe("getPostSignInDestination", () => {
 
 describe("getSocialSignInDestination", () => {
   it("hands a courier hint to the courier application", () => {
-    expect(
-      getSocialSignInDestination({ intentRole: "COURIER", role: "CUSTOMER" }),
-    ).toBe("/courier/register");
+    expect(getSocialSignInDestination({ intentRole: "COURIER", role: "CUSTOMER" })).toBe(
+      "/courier/register",
+    );
   });
 
   it("hands a seller hint to the studio application", () => {
     expect(getSocialSignInDestination({ intentRole: "SELLER", role: "CUSTOMER" })).toBe(
-      "/vendor/apply",
+      "/vendor/onboarding",
     );
   });
 

@@ -36,7 +36,7 @@ export async function StudioSetupPanel({
       title: t("studio.setupCompanyTitle"),
       description: t("studio.setupCompanyBody"),
       done: hasCompany,
-      href: "/vendor/company",
+      href: "/vendor/onboarding/company",
       action: hasCompany ? t("studio.setupReviewCompany") : t("studio.setupCompleteCompany"),
       icon: UserRound,
       tone: "bg-mint/25 text-emerald-700 dark:text-emerald-300",
@@ -46,7 +46,7 @@ export async function StudioSetupPanel({
       title: t("studio.setupShopTitle"),
       description: t("studio.setupShopBody"),
       done: hasShop,
-      href: "/vendor/shop",
+      href: "/vendor/onboarding/shop",
       action: hasShop ? t("studio.setupReviewShop") : t("studio.setupCompleteShop"),
       icon: MapPin,
       tone: "bg-sky-100 text-sky-700 dark:bg-sky-500/15 dark:text-sky-300",
@@ -56,7 +56,7 @@ export async function StudioSetupPanel({
       title: t("studio.setupVerificationTitle"),
       description: t("studio.setupVerificationBody"),
       done: hasVerification,
-      href: "/vendor/verification",
+      href: "/vendor/onboarding/verification",
       action: hasVerification
         ? t("studio.setupReviewVerification")
         : t("studio.setupStartVerification"),

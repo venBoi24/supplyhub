@@ -44,7 +44,21 @@ export function getPostSignInDestination(
     return "/vendor?appeal=1#appeal";
   }
 
-  if (vendorStatus === "PENDING" || vendorStatus === "APPROVED") {
+  // Any application in flight belongs in the studio, whatever the user role says.
+  //
+  // `role` only flips to VENDOR when an administrator approves the shop (`vendors/actions.ts`),
+  // so a seller mid-onboarding is still a CUSTOMER and a suspended seller may be either. Treating
+  // the presence of a vendor row as the signal — instead of a status whitelist — means onboarding,
+  // review, suspension and the live dashboard all arrive in the workspace, and `/vendor` dispatches
+  // them from the persisted state. An explicit `next` still wins above, so a seller sent to
+  // sign-in from checkout returns to checkout.
+  if (vendorStatus !== null && vendorStatus !== undefined) {
+    return "/vendor";
+  }
+
+  // A VENDOR role without a readable vendor row is still a seller; the studio re-derives the
+  // truth from the database rather than the buyer account page guessing from the session.
+  if (role === "VENDOR") {
     return "/vendor";
   }
 
@@ -77,7 +91,7 @@ export function getSocialSignInDestination(input: {
   }
 
   if (intentRole === "SELLER" && role === "CUSTOMER" && !input.hasVendor) {
-    return safeNextPath(next, "/vendor/apply");
+    return safeNextPath(next, "/vendor/onboarding");
   }
 
   return getPostSignInDestination(next, role, vendorStatus);

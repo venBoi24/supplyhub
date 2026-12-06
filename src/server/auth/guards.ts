@@ -4,8 +4,21 @@ import { redirect } from "next/navigation";
 
 import { safeNextPath } from "@/lib/security/safe-redirect";
 
+import {
+  canOpenStep,
+  currentOnboardingStep,
+  onboardingHref,
+  type OnboardingStep,
+} from "@/features/vendors/onboarding";
+
 import type { Actor } from "./actor";
-import { canCheckout, canPerformAdminAction, isApprovedVendor } from "./policies";
+import {
+  canApplyForVendor,
+  canCheckout,
+  canPerformAdminAction,
+  isApprovedVendor,
+  isVerifiedSeller,
+} from "./policies";
 import { getPendingSignIn, getSessionActor } from "./session";
 import { getDatabase } from "@/server/db/client";
 
@@ -55,17 +68,82 @@ export async function requireApprovedVendor(
   }
 
   if (!isApprovedVendor(actor) || !actor.vendor) {
+    // /vendor dispatches on the seller's real state: onboarding, in review, appeal, suspension.
     redirect("/vendor");
   }
 
-  const verificationGatedPaths = ["/vendor/products"];
-  const needsVerification = verificationGatedPaths.some((path) => nextPath.startsWith(path));
-
-  if (needsVerification && actor.vendor.verificationStatus !== "APPROVED") {
-    redirect("/vendor/verification");
+  if (!isVerifiedSeller(actor)) {
+    redirect("/vendor/onboarding/verification");
   }
 
   return { actor, vendorId: actor.vendor.id };
+}
+
+/**
+ * Access rule for the four-step seller onboarding surface, including the in-review page.
+ *
+ * Skipping is refused from the persisted step timestamps, never from a query string, so a
+ * seller cannot reach verification by typing the URL. A shop that is already approved and
+ * verified has no reason to be here and is sent to its dashboard.
+ */
+export async function requireOnboardingAccess(step: OnboardingStep) {
+  const actor = await requireActor(`/vendor/onboarding/${step}`);
+  const database = getDatabase();
+
+  if (actor.role === "ADMIN") {
+    redirect("/admin/vendors");
+  }
+
+  const vendor = await database.vendor.findUnique({
+    where: { ownerId: actor.id },
+    select: {
+      id: true,
+      status: true,
+      verificationStatus: true,
+      companyName: true,
+      name: true,
+      slug: true,
+      companyCompletedAt: true,
+      shopCompletedAt: true,
+      verificationSubmittedAt: true,
+    },
+  });
+
+  if (!vendor) {
+    // Only the first step can create the row, and only for a customer who may apply.
+    if (step !== "company" || !canApplyForVendor(actor)) {
+      redirect("/account?denied=vendor");
+    }
+
+    return { actor, vendor: null };
+  }
+
+  if (vendor.status === "APPROVED") {
+    // Steps two and three stay editable for a live shop: they are the only place these
+    // details are entered. Step four reopens only when a decision is still outstanding.
+    if (step !== "verification") {
+      return { actor, vendor };
+    }
+    if (vendor.verificationStatus === "APPROVED") {
+      redirect("/vendor");
+    }
+    return { actor, vendor };
+  }
+
+  if (vendor.status === "PENDING") {
+    redirect("/vendor/onboarding/review");
+  }
+
+  if (vendor.status === "REJECTED" || vendor.status === "SUSPENDED") {
+    redirect("/vendor");
+  }
+
+  const resume = currentOnboardingStep(vendor);
+  if (!canOpenStep(step, vendor)) {
+    redirect(resume === "review" ? "/vendor/onboarding/review" : onboardingHref(resume));
+  }
+
+  return { actor, vendor };
 }
 
 export async function requireCourier(

@@ -33,19 +33,35 @@ describe("StudioBottomNav", () => {
     expect(overview).toHaveAttribute("aria-current", "page");
   });
 
-  it("includes every studio destination", () => {
+  it("shows the four thumb destinations plus More", () => {
     renderNav(<StudioBottomNav />);
 
     const nav = screen.getByRole("navigation", { name: "Studio navigation" });
     for (const [name, href] of [
+      ["Overview", "/vendor"],
       ["Products", "/vendor/products"],
       ["Orders", "/vendor/orders"],
-      ["Earnings", "/vendor/earnings"],
-      ["Company details", "/vendor/company"],
-      ["Shop details", "/vendor/shop"],
-      ["Verification", "/vendor/verification"],
+      ["Settings", "/vendor/settings"],
+      ["More", "/vendor/more"],
     ] as const) {
       expect(within(nav).getByRole("link", { name })).toHaveAttribute("href", href);
+    }
+    expect(within(nav).getAllByRole("link")).toHaveLength(5);
+  });
+
+  it("keeps secondary and onboarding-only destinations out of the bar", () => {
+    renderNav(<StudioBottomNav />);
+
+    const nav = screen.getByRole("navigation", { name: "Studio navigation" });
+    // Company and shop details are onboarding steps reached from Settings, not nav entries.
+    for (const name of [
+      "Earnings",
+      "Deliveries",
+      "Company details",
+      "Shop details",
+      "Verification",
+    ]) {
+      expect(within(nav).queryByRole("link", { name })).not.toBeInTheDocument();
     }
   });
 

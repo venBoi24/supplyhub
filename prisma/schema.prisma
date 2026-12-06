@@ -25,6 +25,7 @@ enum VendorStatus {
   APPROVED
   REJECTED
   SUSPENDED
+  ONBOARDING
 }
 
 enum VendorVerificationStatus {
@@ -161,6 +162,8 @@ enum AuditAction {
   ORDER_STATUS_UPDATED
   VENDOR_APPEAL_SUBMITTED
   VENDOR_APPEAL_REVIEWED
+  VENDOR_DOCUMENT_SUBMITTED
+  VENDOR_DOCUMENT_REVIEWED
   COURIER_APPLICATION_SUBMITTED
   COURIER_APPLICATION_REVIEW_STARTED
   COURIER_APPROVED
@@ -232,6 +235,7 @@ model User {
   buyerAddresses              BuyerAddress[]           @relation("BuyerAddresses")
   reviewedCourierApplications CourierApplication[]     @relation("CourierApplicationReviewer")
   reviewedCourierDocuments    CourierDocument[]        @relation("CourierDocumentReviewer")
+  reviewedVendorDocuments     VendorDocument[]         @relation("VendorDocumentReviewer")
   reviewedDeliveryCompanies   DeliveryCompany[]        @relation("DeliveryCompanyReviewer")
   invitedCompanyDrivers       DeliveryCompanyDriver[]  @relation("CompanyDriverInviter")
   shipmentAssignments         ShipmentAssignment[]     @relation("ShipmentAssigner")
@@ -273,6 +277,12 @@ model Vendor {
   businessDescription String?          @map("business_description") @db.Text
   additionalInfo    String?            @map("additional_info") @db.Text
   intendedCategories String[]          @default([]) @map("intended_categories")
+  // Onboarding step 2 writes this; the public studio name stays in `name` (step 3).
+  // Both studio forms used to write `name`, so the two steps overwrote each other.
+  companyName       String?            @map("company_name")
+  companyCompletedAt DateTime?         @map("company_completed_at") @db.Timestamptz(6)
+  shopCompletedAt   DateTime?          @map("shop_completed_at") @db.Timestamptz(6)
+  verificationSubmittedAt DateTime?   @map("verification_submitted_at") @db.Timestamptz(6)
   reviewedAt        DateTime?          @map("reviewed_at") @db.Timestamptz(6)
   reviewedById      String?            @map("reviewed_by_id") @db.Uuid
   reviewedBy        User?              @relation("VendorReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
@@ -282,6 +292,7 @@ model Vendor {
   verificationStatus VendorVerificationStatus @default(PENDING) @map("verification_status")
   verifiedAt        DateTime?          @map("verified_at") @db.Timestamptz(6)
   departments       VendorDepartment[]
+  documents         VendorDocument[]
   products          Product[]
   vendorOrders      VendorOrder[]
   commissionEntries CommissionLedger[]
@@ -1044,6 +1055,33 @@ model CourierDocument {
   @@index([companyId, type])
   @@index([status, createdAt])
   @@map("courier_documents")
+}
+
+/// Seller verification uploads (face selfie, NIDA, optional ordinary documents).
+/// Mirrors CourierDocument so the courier validation, storage and review helpers apply unchanged.
+model VendorDocument {
+  id           String                 @id @default(uuid()) @db.Uuid
+  vendorId     String                 @map("vendor_id") @db.Uuid
+  vendor       Vendor                 @relation(fields: [vendorId], references: [id], onDelete: Restrict)
+  type         DeliveryDocumentType
+  storageKey   String                 @unique @map("storage_key") @db.VarChar(200)
+  contentType  String                 @map("content_type") @db.VarChar(64)
+  byteSize     Int                    @map("byte_size")
+  contentHash  String                 @map("content_hash") @db.VarChar(64)
+  status       DeliveryDocumentStatus @default(PENDING)
+  reviewNote   String?                @map("review_note") @db.Text
+  reviewedAt   DateTime?              @map("reviewed_at") @db.Timestamptz(6)
+  reviewedById String?                @map("reviewed_by_id") @db.Uuid
+  reviewedBy   User?                  @relation("VendorDocumentReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+  expiresAt    DateTime?              @map("expires_at") @db.Timestamptz(6)
+  deletedAt    DateTime?              @map("deleted_at") @db.Timestamptz(6)
+  createdAt    DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime               @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([vendorId, type])
+  @@index([status, createdAt])
+  @@index([reviewedById])
+  @@map("vendor_documents")
 }
 
 model DeliveryCompany {

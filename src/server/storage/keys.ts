@@ -12,6 +12,15 @@ export const PRIVATE_DOCUMENT_KEY_PATTERN = new RegExp(
   `^courier-documents/${UUID_SEGMENT}/${UUID_SEGMENT}\\.(jpg|png|webp|pdf)$`,
 );
 
+/**
+ * Seller verification uploads (face selfie, NIDA, ordinary documents). Separate from the
+ * courier namespace so a vendor object can never be read through a courier route and vice
+ * versa. Same extensions: nothing but images and PDFs is ever accepted here.
+ */
+export const VENDOR_DOCUMENT_KEY_PATTERN = new RegExp(
+  `^vendor-documents/${UUID_SEGMENT}/${UUID_SEGMENT}\\.(jpg|png|webp|pdf)$`,
+);
+
 export const CONTENT_TYPE_BY_EXTENSION = {
   jpg: "image/jpeg",
   png: "image/png",
@@ -36,8 +45,12 @@ export function isPrivateDocumentKey(value: string): boolean {
   return PRIVATE_DOCUMENT_KEY_PATTERN.test(value);
 }
 
+export function isVendorDocumentKey(value: string): boolean {
+  return VENDOR_DOCUMENT_KEY_PATTERN.test(value);
+}
+
 export function isAllowedStorageKey(value: string): boolean {
-  return isStorageKey(value) || isPrivateDocumentKey(value);
+  return isStorageKey(value) || isPrivateDocumentKey(value) || isVendorDocumentKey(value);
 }
 
 export function contentTypeForKey(key: string): string | null {

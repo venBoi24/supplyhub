@@ -77,6 +77,10 @@ async function Dashboard({
   }
 
   const isBuyer = profile.role === "CUSTOMER";
+  // The studio card follows the vendor row, not the role. `role` only becomes VENDOR when an
+  // administrator approves the shop, so an applicant mid-onboarding would otherwise lose the
+  // only in-app link back to the step they were working on.
+  const studio = profile.vendor;
   const firstName = profile.name.split(/\s+/)[0] || profile.name;
 
   const [orders, shipments, cartCount, unreadCount] = isBuyer
@@ -108,9 +112,7 @@ async function Dashboard({
               {t("account.greeting", { name: firstName })}
             </h1>
             <p className="mt-3 max-w-xl text-sm leading-6 text-muted-foreground">
-              {profile.role === "VENDOR" && profile.vendor
-                ? t("account.subtitleWithStudio")
-                : t("account.subtitle")}
+              {studio ? t("account.subtitleWithStudio") : t("account.subtitle")}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -245,7 +247,7 @@ async function Dashboard({
         </div>
 
         <div className="space-y-6">
-          {profile.role === "VENDOR" && profile.vendor ? (
+          {studio ? (
             <section
               aria-labelledby="account-workspace"
               className="overflow-hidden rounded-xl border border-border bg-surface"
@@ -253,8 +255,8 @@ async function Dashboard({
               <PanelHeader id="account-workspace" title={t("account.studioHeading")} icon={Store} />
               <div className="space-y-3 border-t border-border px-5 py-4">
                 <div className="flex flex-wrap items-center gap-2">
-                  <p className="text-sm font-medium">{profile.vendor.name}</p>
-                  <VendorStatusBadge status={profile.vendor.status} />
+                  <p className="text-sm font-medium">{studio.name}</p>
+                  <VendorStatusBadge status={studio.status} />
                 </div>
                 <p className="text-xs leading-5 text-muted-foreground">{t("account.studioBody")}</p>
                 <Button asChild variant="secondary" size="sm" className="w-full">

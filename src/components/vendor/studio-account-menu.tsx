@@ -47,7 +47,7 @@ export function StudioAccountMenu({
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
         <DropdownMenuItem asChild>
-          <Link href="/vendor/profile" className="flex w-full items-center gap-2">
+          <Link href="/vendor/settings" className="flex w-full items-center gap-2">
             <UserRound className="size-4" aria-hidden="true" />
             {t("account.myAccount")}
           </Link>

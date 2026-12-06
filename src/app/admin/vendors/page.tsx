@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
-import { Store } from "lucide-react";
+import Link from "next/link";
+import { FileSearch, Store } from "lucide-react";
 import { Suspense } from "react";
 
 import { PageShell } from "@/components/storefront/page-shell";
@@ -32,6 +33,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 const statuses = [
   "PENDING",
+  "ONBOARDING",
   "APPROVED",
   "REJECTED",
   "SUSPENDED",
@@ -39,6 +41,7 @@ const statuses = [
 
 const statusLabelKeys: Record<VendorStatus, string> = {
   PENDING: "admin.pending",
+  ONBOARDING: "studio.status.onboarding",
   APPROVED: "vendor.approved",
   REJECTED: "admin.rejected",
   SUSPENDED: "admin.suspended",
@@ -186,9 +189,16 @@ async function AdminVendorsContent({
                         /{application.slug}
                       </p>
                     </div>
-                    <p className="text-xs text-muted-foreground">
-                      {t("admin.appliedOn", { date: formatDate(application.createdAt) })}
-                    </p>
+                    <div className="flex flex-col items-start gap-2 text-xs text-muted-foreground">
+                      <p>{t("admin.appliedOn", { date: formatDate(application.createdAt) })}</p>
+                      <Link
+                        href={`/admin/vendors/${application.id}`}
+                        className="inline-flex items-center gap-1.5 rounded-sm font-medium text-accent underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none"
+                      >
+                        <FileSearch className="size-3.5" aria-hidden="true" />
+                        {t("admin.openApplication")}
+                      </Link>
+                    </div>
                   </div>
 
                   <dl className="mt-5 flex flex-wrap gap-x-8 gap-y-2 border-t border-border pt-4 text-sm">

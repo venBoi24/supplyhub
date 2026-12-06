@@ -1,6 +1,7 @@
 import { StudioShell } from "@/components/vendor/studio-shell";
 import { getVendorForOwner } from "@/features/vendors/queries";
 import { initialsFor } from "@/lib/utils/initials";
+import { getServerI18n } from "@/i18n/server";
 import { getSessionActor } from "@/server/auth/session";
 
 // The studio workspace is authenticated per request, so its shell cannot be
@@ -14,8 +15,8 @@ export default async function StudioLayout({ children }: { children: React.React
     return <>{children}</>;
   }
 
-  const vendor = await getVendorForOwner(actor.id);
-  const name = vendor?.name ?? (actor.name.trim() || "Your studio");
+  const [{ t }, vendor] = await Promise.all([getServerI18n(), getVendorForOwner(actor.id)]);
+  const name = vendor?.name ?? (actor.name.trim() || t("studio.fallbackStudioName"));
 
   return (
     <StudioShell

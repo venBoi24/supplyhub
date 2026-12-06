@@ -3,12 +3,17 @@ import "server-only";
 import { connection } from "next/server";
 
 import { getDatabase } from "@/server/db/client";
-import type { VendorStatus } from "@/generated/prisma/enums";
+import type {
+  DeliveryDocumentStatus,
+  DeliveryDocumentType,
+  VendorStatus,
+} from "@/generated/prisma/enums";
 import { DEFAULT_PAGE_SIZE, clampPage, pageOffset } from "@/lib/utils/pagination";
 
 const vendorSummarySelect = {
   id: true,
   name: true,
+  companyName: true,
   slug: true,
   description: true,
   monogram: true,
@@ -29,7 +34,24 @@ const vendorSummarySelect = {
   registrationCertKey: true,
   verificationStatus: true,
   verifiedAt: true,
+  companyCompletedAt: true,
+  shopCompletedAt: true,
+  verificationSubmittedAt: true,
   departments: { select: { categoryId: true, category: { select: { name: true } } } },
+  documents: {
+    select: {
+      id: true,
+      type: true,
+      contentType: true,
+      byteSize: true,
+      status: true,
+      reviewNote: true,
+      reviewedAt: true,
+      createdAt: true,
+    },
+    where: { deletedAt: null },
+    orderBy: { createdAt: "asc" },
+  },
   story: true,
   status: true,
   reviewNote: true,
@@ -45,6 +67,38 @@ export async function getVendorForOwner(userId: string) {
   return getDatabase().vendor.findUnique({
     where: { ownerId: userId },
     select: vendorSummarySelect,
+  });
+}
+
+/** One row of the verification list an administrator (or the seller) reviews. */
+export type VendorDocumentSummary = {
+  id: string;
+  type: DeliveryDocumentType;
+  contentType: string;
+  byteSize: number;
+  status: DeliveryDocumentStatus;
+  reviewNote: string | null;
+  reviewedAt: Date | null;
+  createdAt: Date;
+};
+
+const onboardingSnapshotSelect = {
+  id: true,
+  status: true,
+  verificationStatus: true,
+  name: true,
+  slug: true,
+  companyName: true,
+  companyCompletedAt: true,
+  shopCompletedAt: true,
+  verificationSubmittedAt: true,
+} as const;
+
+/** The minimum the onboarding router needs to decide which step a seller is on. */
+export async function getOnboardingSnapshot(ownerId: string) {
+  return getDatabase().vendor.findUnique({
+    where: { ownerId },
+    select: onboardingSnapshotSelect,
   });
 }
 
@@ -98,6 +152,7 @@ export async function listVendorApplications(input: {
     APPROVED: 0,
     REJECTED: 0,
     SUSPENDED: 0,
+    ONBOARDING: 0,
   };
   for (const entry of grouped) counts[entry.status] = entry._count._all;
   return { applications, counts, total, page };

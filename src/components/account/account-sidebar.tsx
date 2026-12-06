@@ -36,7 +36,10 @@ export async function AccountSidebar({
   const { t } = await getServerI18n();
 
   const workspaceLinks = [
-    profile.role === "VENDOR" && profile.vendor
+    // The studio link follows the vendor row: `role` only becomes VENDOR once an administrator
+    // approves the shop, and an applicant mid-onboarding needs the rail link to reach the step
+    // they are working on. `/vendor` dispatches on the persisted state.
+    profile.vendor
       ? { href: "/vendor", label: t("account.studioWorkspace"), icon: Store }
       : null,
     profile.role === "ADMIN"

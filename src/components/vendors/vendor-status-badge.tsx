@@ -6,6 +6,7 @@ const statusPresentation: Record<
   VendorStatus,
   { labelKey: string; tone: NonNullable<BadgeProps["tone"]> }
 > = {
+  ONBOARDING: { labelKey: "studio.status.onboarding", tone: "neutral" },
   PENDING: { labelKey: "studio.status.inReview", tone: "clay" },
   APPROVED: { labelKey: "vendor.approved", tone: "success" },
   REJECTED: { labelKey: "admin.rejected", tone: "danger" },
@@ -22,5 +23,9 @@ export async function VendorStatusBadge({
   const { t } = await getServerI18n();
   const presentation = statusPresentation[status];
 
-  return <Badge tone={presentation.tone}>{t(presentation.labelKey)}</Badge>;
+  return (
+    <Badge tone={presentation.tone} className={className}>
+      {t(presentation.labelKey)}
+    </Badge>
+  );
 }

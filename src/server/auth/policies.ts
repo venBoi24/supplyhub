@@ -8,6 +8,15 @@ export function isApprovedVendor(actor: Actor): boolean {
   return actor.role === "VENDOR" && actor.vendor?.status === "APPROVED";
 }
 
+/**
+ * The seller dashboard opens only when an administrator has approved the verification
+ * submission. `VendorVerificationStatus` is the single record of that decision, and it
+ * lives on the session actor so every server action can re-check it without a query.
+ */
+export function isVerifiedSeller(actor: Actor): boolean {
+  return isApprovedVendor(actor) && actor.vendor?.verificationStatus === "APPROVED";
+}
+
 export function isApprovedCourier(actor: Actor | null): boolean {
   if (!isActiveActor(actor)) return false;
   return actor.role === "COURIER";
