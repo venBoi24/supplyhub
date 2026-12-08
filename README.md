@@ -201,6 +201,26 @@ rawBody))` before parsing, enforces the timestamp tolerance, accepts the previou
   restart. And a plain-`http` LAN origin is not a secure context, so the phone browser still refuses
   `getUserMedia` — the step says so rather than pretending. Use the published https site, or Chrome's
   `#unsafely-treat-insecure-origin-as-secure` flag for that origin, to shoot the selfie locally.
+- The desktop is not asked to refresh. While a handoff link is outstanding, the studio watches
+  `GET /api/vendor/onboarding/verification/status` — a `no-store` read of one document row, one spent
+  handoff row, and the shop's two status columns — on the cadence `decideWatchTick()` specifies in
+  `src/features/vendors/capture-watch.ts`: 2.5s, doubling to a 30s ceiling, parked while the tab is
+  hidden, woken by `online`/`visibilitychange`, and given up after ten minutes. When the phone's selfie
+  lands, the waiting panel is replaced in place by the saved capture and the wizard stays on the same
+  step; the seller never reloads and the loop stops the moment the answer is there. Scheduling is kept
+  out of the component so `tests/unit/capture-watch.test.ts` can pin it, and
+  `tests/unit/selfie-handoff-watch.test.tsx` pins the flip, the back-off on a dead network, and the
+  recovery when it returns.
+- **Sign-out is a route, not a rendered redirect.** Every control that ends a session posts a plain
+  `<form method="post">` to `POST /api/auth/sign-out`: `isSameOriginWrite` gates the write, the session
+  cookie is deleted (`everywhere=1` also increments `sessionVersion`, which retires the account's other
+  devices), and the reply is a 303 to a site-relative `next` — anything protocol-relative, absolute, or
+  malformed falls back to `/`. A hydrated tab posts it with `fetch` and then moves the client router, so
+  the click is answered in a few hundred milliseconds instead of the seconds it takes to render the home
+  page inside a server action's response. A row inside a Radix menu cannot rely on the click default,
+  because a menu item cancels it, so `SignOutMenuItem` owns its form and calls `requestSubmit()` on
+  select and stays open reading "Signing out…" until the page moves. Buyer, seller, admin, and courier
+  headers all go through `SignOutButton` / `SignOutMenuItem`; there are no per-role sign-out paths.
 - Any page that needs a camera must be listed in `CAMERA_ROUTES` in `next.config.ts`; every other
   route is served `Permissions-Policy: camera=()`, and Chrome then rejects `getUserMedia` before
   application code runs. `tests/unit/camera-permission-policy.test.ts` and

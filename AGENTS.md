@@ -66,6 +66,18 @@ phase requirements live in `docs/`. Read `docs/07-development-phases.md` and
 - The studio mobile bar is Overview / Products / Orders / Settings plus a More sheet
   (`src/components/vendor/studio-nav.tsx`); `studioBottomTabs` and `studioMobileTabs` are the
   approved split. It renders below `lg`, not `md`.
+- Sign-out is `POST /api/auth/sign-out` — a route handler, not a server action. Controls post a real
+  `<form method="post">` there (so an un-hydrated device still works); `useSignOut` posts it with `fetch`
+  and `redirect: "manual"` and then moves the client router, because a server action that redirects
+  answers the click with a rendered home page and the screen sits unchanged for seconds. A row inside a
+  Radix menu must own its form and call `requestSubmit()` on select — a menu item cancels the selecting
+  click, so a `type="submit"` button inside one silently does nothing. `SignOutButton` and
+  `SignOutMenuItem` are the only sign-out controls, for every role.
+- The phone's selfie reaches the desktop by itself: `useSelfieWatch` polls
+  `GET /api/vendor/onboarding/verification/status` (`private, no-store`) while a handoff is outstanding,
+  and all scheduling lives in the pure `decideWatchTick()` in `src/features/vendors/capture-watch.ts`.
+  Never let the poll cache, never let it keep running after the capture lands, and never make the seller
+  refresh or press a "check again" button as the only way forward.
 - The storefront home shows new arrivals filtered by today / this week / this month
   (`src/features/catalog/new-arrivals.ts`, calendar windows on `publishedAt`).
 - The studio shell has a Sign out button and renders only studio navigation — no buyer bottom nav.
