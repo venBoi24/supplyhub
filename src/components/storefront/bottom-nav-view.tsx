@@ -17,7 +17,6 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
 
-import { Button } from "@/components/ui/button";
 import {
   Sheet,
   SheetClose,
@@ -26,7 +25,7 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "@/components/ui/sheet";
-import { signOutAction } from "@/features/identity/actions";
+import { SignOutButton } from "@/components/auth/sign-out-button";
 import { useI18n } from "@/i18n/client";
 import { cn } from "@/lib/utils/cn";
 
@@ -155,7 +154,7 @@ export function BottomNavView({
               aria-hidden="true"
               className="mx-auto mt-2.5 h-1 w-10 shrink-0 rounded-full bg-border-strong"
             />
-            <div className="px-5 pt-3 pb-2 pr-14">
+            <div className="px-5 pt-3 pr-14 pb-2">
               <SheetTitle className="text-lg">{t("bottomNav.more")}</SheetTitle>
               <SheetDescription className="mt-1 text-xs leading-5">
                 {t("bottomNav.moreDescription")}
@@ -169,9 +168,12 @@ export function BottomNavView({
                     <SheetClose asChild>
                       <Link
                         href={link.href}
-                        className="inline-flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none hover:bg-surface-muted"
+                        className="inline-flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-sm font-medium transition-colors hover:bg-surface-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none"
                       >
-                        <link.icon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                        <link.icon
+                          className="size-4 shrink-0 text-muted-foreground"
+                          aria-hidden="true"
+                        />
                         <span className="min-w-0 truncate">{link.label}</span>
                       </Link>
                     </SheetClose>
@@ -182,24 +184,28 @@ export function BottomNavView({
               <div className="my-2 border-t border-border" />
 
               {signedIn ? (
-                <Button
+                // A real form submit, not an imperative action call: the sheet stays mounted and the
+                // row reads "Signing out…" while the request runs, and the navigation away is what
+                // closes it.
+                <SignOutButton
+                  label={t("account.signOut")}
+                  pendingLabel={t("account.signingOut")}
                   variant="ghost"
+                  icon={
+                    <LogOut className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                  }
                   className="inline-flex min-h-11 w-full justify-start gap-3 px-3 text-sm font-medium"
-                  onClick={() => {
-                    setMoreOpen(false);
-                    void signOutAction();
-                  }}
-                >
-                  <LogOut className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-                  {t("account.signOut")}
-                </Button>
+                />
               ) : (
                 <SheetClose asChild>
                   <Link
                     href="/sign-in"
-                    className="inline-flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none hover:bg-surface-muted"
+                    className="inline-flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-sm font-medium transition-colors hover:bg-surface-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none"
                   >
-                    <UserRound className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                    <UserRound
+                      className="size-4 shrink-0 text-muted-foreground"
+                      aria-hidden="true"
+                    />
                     {t("account.signIn")}
                   </Link>
                 </SheetClose>
@@ -212,7 +218,15 @@ export function BottomNavView({
   );
 }
 
-function TabIcon({ icon: Icon, active, badge }: { icon: LucideIcon; active: boolean; badge: number }) {
+function TabIcon({
+  icon: Icon,
+  active,
+  badge,
+}: {
+  icon: LucideIcon;
+  active: boolean;
+  badge: number;
+}) {
   return (
     <span
       className={cn(

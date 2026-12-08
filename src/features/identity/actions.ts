@@ -427,25 +427,6 @@ export async function signUpAction(
   redirect("/sign-in?created=1");
 }
 
-export async function signOutAction(): Promise<void> {
-  await signOut({ redirectTo: "/" });
-}
-
-export async function signOutEverywhereAction(): Promise<void> {
-  const actor = await getSessionActor();
-
-  if (!actor) {
-    redirect("/sign-in");
-  }
-
-  await getDatabase().user.update({
-    where: { id: actor.id },
-    data: { sessionVersion: { increment: 1 } },
-  });
-
-  await signOut({ redirectTo: "/sign-in?signout=all" });
-}
-
 export async function forgotPasswordAction(
   _previousState: FormState,
   formData: FormData,

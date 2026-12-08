@@ -3,6 +3,7 @@
 import { ChevronDown, LayoutDashboard, LogOut, ShieldCheck, UserRound } from "lucide-react";
 import Link from "next/link";
 
+import { SignOutMenuItem } from "@/components/auth/sign-out-menu-item";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -11,7 +12,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { signOutAction } from "@/features/identity/actions";
 import { useI18n } from "@/i18n/client";
 import { initialsFor } from "@/lib/utils/initials";
 import type { Actor } from "@/server/auth/actor";
@@ -79,10 +79,10 @@ export function AccountMenuView({ actor }: { actor: Actor | null }) {
           </DropdownMenuItem>
         ) : null}
         <DropdownMenuSeparator />
-        <DropdownMenuItem onSelect={() => void signOutAction()}>
+        <SignOutMenuItem pendingLabel={t("account.signingOut")}>
           <LogOut className="size-4" aria-hidden="true" />
           {t("account.signOut")}
-        </DropdownMenuItem>
+        </SignOutMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );

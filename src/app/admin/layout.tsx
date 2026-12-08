@@ -7,10 +7,9 @@ import Link from "next/link";
 import { AdminBottomNav } from "@/components/admin/admin-bottom-nav";
 import { AdminSidebar } from "@/components/admin/admin-sidebar";
 import { AdminTopNav } from "@/components/admin/admin-top-nav";
-import { Button } from "@/components/ui/button";
 import { LanguageSwitcher } from "@/i18n/language-switcher";
 import { getServerI18n } from "@/i18n/server";
-import { signOutAction } from "@/features/identity/actions";
+import { SignOutButton } from "@/components/auth/sign-out-button";
 import { getSessionActor } from "@/server/auth/session";
 import { canPerformAdminAction } from "@/server/auth/policies";
 
@@ -77,12 +76,13 @@ export default async function AdminLayout({ children }: { children: ReactNode })
                 <p className="truncate text-xs text-muted-foreground">{actor.email}</p>
               </div>
             </div>
-            <form action={signOutAction}>
-              <Button type="submit" variant="secondary" size="sm">
-                <LogOut className="size-4" aria-hidden="true" />
-                <span className="hidden sm:inline">{t("account.signOut")}</span>
-              </Button>
-            </form>
+            <SignOutButton
+              label={t("account.signOut")}
+              pendingLabel={t("account.signingOut")}
+              variant="secondary"
+              size="sm"
+              icon={<LogOut className="size-4" aria-hidden="true" />}
+            />
           </div>
         </div>
       </header>

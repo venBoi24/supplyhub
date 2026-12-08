@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 
 import { RoleNav, type RoleNavItem } from "@/components/delivery/role-nav";
 import { Button } from "@/components/ui/button";
-import { signOutAction } from "@/features/identity/actions";
+import { SignOutButton } from "@/components/auth/sign-out-button";
 import { LanguageSwitcher } from "@/i18n/language-switcher";
 import { getServerI18n } from "@/i18n/server";
 import { getSessionActor } from "@/server/auth/session";
@@ -65,12 +65,13 @@ export default async function DeliveryRoleLayout({ children }: { children: React
                   <p className="truncate text-xs font-medium">{actor.name}</p>
                   <p className="truncate text-[0.6875rem] text-muted-foreground">{actor.email}</p>
                 </div>
-                <form action={signOutAction}>
-                  <Button type="submit" variant="secondary" size="sm">
-                    <LogOut className="size-4" aria-hidden="true" />
-                    <span className="hidden sm:inline">{t("account.signOut")}</span>
-                  </Button>
-                </form>
+                <SignOutButton
+                  label={t("account.signOut")}
+                  pendingLabel={t("account.signingOut")}
+                  variant="secondary"
+                  size="sm"
+                  icon={<LogOut className="size-4" aria-hidden="true" />}
+                />
               </>
             ) : (
               <Button asChild size="sm">

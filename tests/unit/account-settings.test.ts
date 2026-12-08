@@ -248,6 +248,8 @@ describe("readNotificationLinks", () => {
   it("tolerates missing, oversized and non-object payloads", () => {
     expect(readNotificationLinks(null)).toEqual({});
     expect(readNotificationLinks("shipment")).toEqual({});
-    expect(readNotificationLinks({ shipmentNumber: "x".repeat(40) }).shipmentNumber).toBeUndefined();
+    expect(
+      readNotificationLinks({ shipmentNumber: "x".repeat(40) }).shipmentNumber,
+    ).toBeUndefined();
   });
 });

@@ -4,6 +4,7 @@ import { LogOut, Store, UserRound } from "lucide-react";
 import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
+import { SignOutMenuItem } from "@/components/auth/sign-out-menu-item";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -16,15 +17,7 @@ import { useI18n } from "@/i18n/client";
 
 import Link from "next/link";
 
-export function StudioAccountMenu({
-  name,
-  slug,
-  signOutAction,
-}: {
-  name: string;
-  slug: string | null;
-  signOutAction: () => Promise<void> | void;
-}) {
+export function StudioAccountMenu({ name, slug }: { name: string; slug: string | null }) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
 
@@ -61,14 +54,10 @@ export function StudioAccountMenu({
           </DropdownMenuItem>
         ) : null}
         <DropdownMenuSeparator />
-        <form action={signOutAction}>
-          <DropdownMenuItem asChild>
-            <button type="submit" className="text-destructive flex w-full items-center gap-2">
-              <LogOut className="size-4" aria-hidden="true" />
-              {t("account.signOut")}
-            </button>
-          </DropdownMenuItem>
-        </form>
+        <SignOutMenuItem className="text-destructive" pendingLabel={t("account.signingOut")}>
+          <LogOut className="size-4" aria-hidden="true" />
+          {t("account.signOut")}
+        </SignOutMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );

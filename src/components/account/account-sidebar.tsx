@@ -1,10 +1,9 @@
 import { Store, Truck } from "lucide-react";
 import Link from "next/link";
 
-import { SubmitButton } from "@/components/forms/submit-button";
 import { AccountNav } from "@/components/account/account-nav";
 import { Badge } from "@/components/ui/badge";
-import { signOutAction } from "@/features/identity/actions";
+import { SignOutButton } from "@/components/auth/sign-out-button";
 import type { UserStatus } from "@/generated/prisma/enums";
 import { getServerI18n } from "@/i18n/server";
 import { initialsFor } from "@/lib/utils/initials";
@@ -39,9 +38,7 @@ export async function AccountSidebar({
     // The studio link follows the vendor row: `role` only becomes VENDOR once an administrator
     // approves the shop, and an applicant mid-onboarding needs the rail link to reach the step
     // they are working on. `/vendor` dispatches on the persisted state.
-    profile.vendor
-      ? { href: "/vendor", label: t("account.studioWorkspace"), icon: Store }
-      : null,
+    profile.vendor ? { href: "/vendor", label: t("account.studioWorkspace"), icon: Store } : null,
     profile.role === "ADMIN"
       ? { href: "/admin/vendors", label: t("account.vendorApplications"), icon: Store }
       : null,
@@ -101,16 +98,14 @@ export async function AccountSidebar({
           ))}
         </div>
 
-        <form action={signOutAction} className="border-t border-border pt-4">
-          <SubmitButton
-            pendingLabel={t("account.signingOut")}
-            variant="ghost"
-            size="sm"
-            className="justify-start text-muted-foreground hover:text-foreground"
-          >
-            {t("account.signOut")}
-          </SubmitButton>
-        </form>
+        <SignOutButton
+          label={t("account.signOut")}
+          pendingLabel={t("account.signingOut")}
+          variant="ghost"
+          size="sm"
+          formClassName="border-t border-border pt-4"
+          className="justify-start text-muted-foreground hover:text-foreground"
+        />
       </div>
     </aside>
   );

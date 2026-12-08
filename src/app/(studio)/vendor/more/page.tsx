@@ -5,7 +5,7 @@ import { Suspense } from "react";
 
 import { StudioPageHead } from "@/components/vendor/studio-page-head";
 import { studioOverflowTabs } from "@/components/vendor/studio-tabs";
-import { signOutAction } from "@/features/identity/actions";
+import { SignOutButton } from "@/components/auth/sign-out-button";
 import { getVendorForOwner } from "@/features/vendors/queries";
 import { requireVendorStudioRead } from "@/server/auth/guards";
 import { getServerI18n } from "@/i18n/server";
@@ -97,20 +97,21 @@ async function MoreContent() {
         </ul>
       </section>
 
-      <form action={signOutAction} className="mt-4 max-w-2xl">
-        <button
-          type="submit"
-          className="flex w-full items-center gap-3 rounded-xl border border-border bg-surface px-5 py-4 text-sm font-medium text-danger transition-colors hover:bg-danger/5 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset"
-        >
+      <SignOutButton
+        label={t("account.signOut")}
+        pendingLabel={t("account.signingOut")}
+        variant="ghost"
+        formClassName="mt-4 max-w-2xl"
+        icon={
           <span
             aria-hidden="true"
             className="grid size-9 shrink-0 place-items-center rounded-md bg-danger/10"
           >
             <LogOut className="size-4" />
           </span>
-          {t("account.signOut")}
-        </button>
-      </form>
+        }
+        className="flex w-full items-center gap-3 rounded-xl border border-border bg-surface px-5 py-4 text-sm font-medium text-danger transition-colors hover:bg-danger/5 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset"
+      />
     </>
   );
 }

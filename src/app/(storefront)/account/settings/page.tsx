@@ -4,16 +4,13 @@ import Link from "next/link";
 import { Suspense } from "react";
 
 import { PasswordForm, ProfileForm } from "@/components/account/settings-forms";
-import { SubmitButton } from "@/components/forms/submit-button";
+import { SignOutButton } from "@/components/auth/sign-out-button";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
 import { Skeleton } from "@/components/ui/skeleton";
-import {
-  resendVerificationAction,
-  signOutAction,
-  signOutEverywhereAction,
-} from "@/features/identity/actions";
+import { resendVerificationAction } from "@/features/identity/actions";
+import { SubmitButton } from "@/components/forms/submit-button";
 import { getAccountProfile } from "@/features/identity/queries";
 import { LanguageSwitcher } from "@/i18n/language-switcher";
 import { getServerI18n } from "@/i18n/server";
@@ -169,26 +166,21 @@ async function SettingsContent() {
         body={t("account.settings.sessionsBody")}
       >
         <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
-          <form action={signOutAction}>
-            <SubmitButton
-              pendingLabel={t("account.signingOut")}
-              variant="secondary"
-              size="sm"
-              className="w-auto"
-            >
-              {t("account.signOut")}
-            </SubmitButton>
-          </form>
-          <form action={signOutEverywhereAction}>
-            <SubmitButton
-              pendingLabel={t("account.endingSessions")}
-              variant="ghost"
-              size="sm"
-              className="w-auto"
-            >
-              {t("account.signOutEverywhere")}
-            </SubmitButton>
-          </form>
+          <SignOutButton
+            label={t("account.signOut")}
+            pendingLabel={t("account.signingOut")}
+            variant="secondary"
+            size="sm"
+            className="w-auto"
+          />
+          <SignOutButton
+            label={t("account.signOutEverywhere")}
+            pendingLabel={t("account.endingSessions")}
+            everywhere
+            variant="ghost"
+            size="sm"
+            className="w-auto"
+          />
         </div>
         <p className="mt-4 text-xs leading-5 text-muted-foreground">
           {t("account.settings.sessionsNote")}

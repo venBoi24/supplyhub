@@ -7,7 +7,6 @@ import { StudioAccountMenu } from "@/components/vendor/studio-account-menu";
 import { StudioNav } from "@/components/vendor/studio-nav";
 import { StudioBottomNav } from "@/components/vendor/studio-bottom-nav";
 import { VendorStatusBadge } from "@/components/vendors/vendor-status-badge";
-import { signOutAction } from "@/features/identity/actions";
 import type { VendorStatus } from "@/generated/prisma/enums";
 import { LanguageSwitcher } from "@/i18n/language-switcher";
 import { getServerI18n } from "@/i18n/server";
@@ -78,11 +77,7 @@ export async function StudioShell({ studio, children }: StudioShellProps) {
                 </Link>
               </Button>
             ) : null}
-            <StudioAccountMenu
-              name={studio.name}
-              slug={studio.slug}
-              signOutAction={signOutAction}
-            />
+            <StudioAccountMenu name={studio.name} slug={studio.slug} />
           </div>
         </div>
       </header>
