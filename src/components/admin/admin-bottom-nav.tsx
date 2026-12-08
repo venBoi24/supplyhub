@@ -70,6 +70,13 @@ function activeCell(pathname: string) {
  * More is a button, not a page: it opens the existing glass sheet with every destination, including
  * View Marketplace. The cell reads as active whenever the administrator is standing in one of those
  * sections, so the bar still says where they are.
+ *
+ * The `nav` is the only fixed element here, and it carries no transform of its own — the rise is an
+ * animation on the panel inside it, and the capsule's slide is on the capsule. A transform on the
+ * fixed box is what would make a bar ride the scroll instead of staying nailed to the bottom edge, so
+ * the pinned layer and the moving decoration are deliberately kept apart. `bottom` adds the device's
+ * own safe-area inset to the 12px gap, and the layout reserves the same distance plus the bar height
+ * under the page content.
  */
 export function AdminBottomNav() {
   const pathname = usePathname();

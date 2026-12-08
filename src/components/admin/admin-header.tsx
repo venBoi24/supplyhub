@@ -29,12 +29,20 @@ export interface AdminHeaderProps {
  * its own box model and the panel is painted behind it. That is also why the wordmark survives: the
  * crowding on a phone was never the brand, it was six controls sharing one 390px line, so the search
  * field takes its own full-width row inside the same panel and sign out becomes a 44px icon target.
+ *
+ * Below `lg` the bar is pinned with `position: fixed` rather than `sticky`, and nothing about it moves
+ * with the page: it is a chrome layer the content scrolls under, not an element that has to be caught
+ * on its way out of view. `fixed` takes it out of the flow, so the shell reserves its height through
+ * `.admin-shell` in `globals.css`, and `top` carries the display's own safe-area inset so the panel
+ * clears a notch instead of sliding under it. At `lg` the positioning reverts to exactly the `sticky`
+ * row that was here before, and `left`/`right` go back to `auto` because those offsets mean something
+ * different once an element is sticky.
  */
 export function AdminHeader({ adminName, adminEmail }: AdminHeaderProps) {
   const { t } = useI18n();
 
   return (
-    <header className="sticky top-0 z-40 px-3 pt-3 lg:border-b lg:bg-surface/80 lg:px-0 lg:pt-0 lg:backdrop-blur">
+    <header className="fixed top-[env(safe-area-inset-top)] right-0 left-0 z-40 px-3 pt-3 lg:sticky lg:top-0 lg:right-auto lg:left-auto lg:border-b lg:bg-surface/80 lg:px-0 lg:pt-0 lg:backdrop-blur">
       <div className="relative flex w-full flex-wrap items-center gap-2 rounded-[24px] p-2 lg:gap-3 lg:px-8 lg:py-3">
         {/*
           The floating panel itself, and it is decoration only: absolutely positioned behind the row

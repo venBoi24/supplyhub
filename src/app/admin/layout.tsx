@@ -15,7 +15,11 @@ export default async function AdminLayout({ children }: { children: ReactNode })
   }
 
   return (
-    <div className="min-h-dvh bg-background">
+    // Below `lg` both admin bars are pinned to the viewport with `position: fixed`, so they take up no
+    // space of their own in this flow. `.admin-shell` puts the top bar's height back above the content
+    // (see the clearance block in `globals.css`); at `lg` it stops applying, because the desktop header
+    // is sticky and reserves its own room by being in the flow.
+    <div className="admin-shell min-h-dvh bg-background">
       <AdminHeader adminName={actor.name} adminEmail={actor.email} />
 
       <div className="lg:flex">

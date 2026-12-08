@@ -517,3 +517,46 @@ html[data-account-view="1"] [data-notifications-bell] {
     transition: none;
   }
 }
+
+/*
+ * Clearance for the pinned mobile admin chrome.
+ *
+ * Below `lg` the top bar and the dock are both `position: fixed`, which takes them out of the flow:
+ * they cover the page rather than pushing it down, so nothing would reserve their height and the first
+ * rows of the dashboard would sit under the glass. `.admin-shell` gives that room back on the element
+ * the whole admin area lives in, and `main` already carries the dock's own clearance at the bottom.
+ *
+ * Three numbers because the top bar changes shape with the viewport, each one measured in a browser:
+ * between 380px and `md`, the menu trigger, the wordmark and the identity cluster share one line with
+ * the search field beneath them and the panel is 120px tall; below 380px the cluster cannot fit and is
+ * wrapped onto a line of its own, which costs another 52px; from `md` the search field rejoins the first
+ * line and the panel drops to 72px. Each reservation adds the measured bar height plus the same 12px of
+ * air the bar keeps from the screen edge, so content never starts flush against the glass. All of them
+ * are `rem` rather than `px` so a larger system text size grows the bar and its clearance together, and
+ * `env(safe-area-inset-top)` is added because the pinned bar starts below a notch, which the content
+ * has to clear as well. The order of the three blocks is the cascade: later branches win over earlier
+ * ones at the widths they share.
+ *
+ * Nothing here reaches `lg`. The desktop header is sticky and in the flow, which is what reserved its
+ * own space before the dock existed, and the rail is a column of its own.
+ */
+@media (width < 64rem) {
+  .admin-shell {
+    padding-top: calc(8.25rem + env(safe-area-inset-top));
+  }
+}
+
+/* Below this the identity cluster no longer shares the brand's line, so the bar carries a third row. */
+@media (width < 23.75rem) {
+  .admin-shell {
+    padding-top: calc(11.5rem + env(safe-area-inset-top));
+  }
+}
+
+/* From `md` the search field rejoins the first row, which leaves the bar one row tall. Bounded at `lg`
+   like every other branch here, because above it the header is sticky and reserves its own space. */
+@media (width >= 48rem) and (width < 64rem) {
+  .admin-shell {
+    padding-top: calc(5.25rem + env(safe-area-inset-top));
+  }
+}
