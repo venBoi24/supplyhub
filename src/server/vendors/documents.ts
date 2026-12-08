@@ -233,6 +233,122 @@ export async function reviewVendorDocument(
 }
 
 /**
+ * Ask for new copies of named captures without rejecting the application.
+ *
+ * This is the middle answer an administrator needs when one scan is blurry: a rejection closes the
+ * whole flow and sends the seller into an appeal, while approving over a bad image is exactly the
+ * mistake a manual review exists to avoid. So the named rows are marked for resubmission, the shop
+ * is put back to `ONBOARDING` with its verification state set to `RESUBMISSION_REQUIRED`, and the
+ * verification step reopens with the reason on screen. The submission timestamp is cleared because there is no longer a
+ * submission awaiting a decision — the audit trail and the notification keep the history.
+ *
+ * Only rows that are still live and still pending can be sent back, and they are selected by the
+ * vendor's own id, so a request naming another shop's document simply matches nothing.
+ */
+export async function requestVendorResubmission(input: {
+  vendorId: string;
+  reviewerId: string;
+  documentIds: string[];
+  reason: string;
+}): Promise<
+  | { ok: true; documentCount: number; ownerId: string }
+  | { ok: false; error: "reason_required" | "nothing_selected" | "not_found" | "already_decided" }
+> {
+  const reason = input.reason.trim();
+  const documentIds = [...new Set(input.documentIds)].filter(Boolean);
+
+  if (reason.length < 5) return { ok: false, error: "reason_required" };
+  if (documentIds.length === 0) return { ok: false, error: "nothing_selected" };
+
+  const database = getDatabase();
+  const vendor = await database.vendor.findUnique({
+    where: { id: input.vendorId },
+    select: { id: true, ownerId: true, status: true },
+  });
+
+  if (!vendor) return { ok: false, error: "not_found" };
+  if (vendor.status !== "PENDING") return { ok: false, error: "already_decided" };
+
+  const now = new Date();
+  let documentCount = 0;
+
+  try {
+    await database.$transaction(async (transaction) => {
+      const marked = await transaction.vendorDocument.updateMany({
+        where: { vendorId: vendor.id, id: { in: documentIds }, deletedAt: null, status: "PENDING" },
+        data: {
+          status: "RESUBMISSION_REQUIRED",
+          reviewNote: reason,
+          reviewedAt: now,
+          reviewedById: input.reviewerId,
+        },
+      });
+
+      if (marked.count === 0) return;
+      documentCount = marked.count;
+
+      // Guarded the same way an approval is: a second administrator deciding in the same moment
+      // wins, and this request stops rather than reopening an application that has already been
+      // answered. Throwing is what rolls the marked rows back again.
+      const reopened = await transaction.vendor.updateMany({
+        where: { id: vendor.id, status: "PENDING" },
+        data: {
+          status: "ONBOARDING",
+          verificationStatus: "RESUBMISSION_REQUIRED",
+          verificationSubmittedAt: null,
+          reviewNote: reason,
+          reviewedAt: now,
+          reviewedById: input.reviewerId,
+        },
+      });
+
+      if (reopened.count !== 1) {
+        documentCount = 0;
+        throw new Error("vendor-changed");
+      }
+
+      await recordAuditEvent(transaction, {
+        actorId: input.reviewerId,
+        action: "VENDOR_RESUBMISSION_REQUESTED",
+        targetType: "vendor",
+        targetId: vendor.id,
+        metadata: {
+          documents: marked.count,
+          documentIds: documentIds.slice(0, 12),
+          reason,
+        },
+      });
+    });
+  } catch (error) {
+    // A lost race is an answer the seller already has, not a server fault, so it comes back as a
+    // result the review page can render instead of an unhandled rejection.
+    if (error instanceof Error && error.message === "vendor-changed") {
+      return { ok: false, error: "already_decided" };
+    }
+    throw error;
+  }
+
+  if (documentCount === 0) return { ok: false, error: "nothing_selected" };
+
+  await notifyUser({
+    userId: vendor.ownerId,
+    type: "vendor_resubmission_requested",
+    titleKey: "studio.notifications.vendorDocumentResubmissionRequired.title",
+    bodyKey: "studio.notifications.vendorDocumentResubmissionRequired.body",
+    dedupeKey: `vendor-resubmission:${vendor.id}:${now.getTime()}`,
+    data: { vendorId: vendor.id, documents: documentCount },
+  });
+
+  logger.info("vendor.resubmission_requested", {
+    vendorId: vendor.id,
+    reviewerId: input.reviewerId,
+    documents: documentCount,
+  });
+
+  return { ok: true, documentCount, ownerId: vendor.ownerId };
+}
+
+/**
  * Stamp every still-pending upload of a submission with the outcome of the whole review,
  * inside the same transaction that moves the vendor. A document an administrator already
  * decided individually keeps its own note.

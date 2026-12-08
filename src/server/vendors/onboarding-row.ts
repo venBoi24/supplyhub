@@ -7,6 +7,7 @@ import {
   type OnboardingState,
   type OnboardingStep,
 } from "@/features/vendors/onboarding";
+import { needsResubmission } from "@/features/vendors/verification";
 import { getDatabase } from "@/server/db/client";
 
 /**
@@ -70,6 +71,11 @@ export function stateOf(row: OnboardingRow): OnboardingState {
  */
 export function stepGateFailure(target: OnboardingStep, row: OnboardingRow | null): boolean {
   if (!row) return target !== "company";
+
+  // An administrator asking for one specific capture back outranks whichever lifecycle the shop is
+  // in, including an approved one: the answer to "may I open the verification step" is yes, because
+  // somebody with review rights asked for it.
+  if (target === "verification" && needsResubmission(row)) return false;
 
   if (row.status === "ONBOARDING") return !canOpenStep(target, stateOf(row));
   if (row.status === "APPROVED") {

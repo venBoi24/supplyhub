@@ -21,9 +21,40 @@ phase requirements live in `docs/`. Read `docs/07-development-phases.md` and
   `companyCompletedAt` / `shopCompletedAt` / `verificationSubmittedAt` columns on `vendors`, and
   `requireOnboardingAccess()` in `src/server/auth/guards.ts` refuses a skipped step server-side.
   Company and shop details no longer live as nested panels inside `vendor/settings`.
-- The seller dashboard opens only when `vendor.verificationStatus === "APPROVED"`. A submitted
-  pack shows `/vendor/onboarding/review`; a rejected pack shows the reason on `/vendor`.
-  `requireApprovedVendor()` is the gate for every studio page.
+- The seller studio is readable before approval. `/vendor` (Overview), `vendor/products`, `vendor/orders`
+  and `vendor/more` use `requireVendorStudioRead()`, which admits any non-suspended shop and returns
+  `canTrade` (`status === "APPROVED"` **and** `verificationStatus === "APPROVED"`); a locked shop sees
+  the read-only overview instead of the trading panels. Every mutation still calls
+  `requireApprovedVendor()` or `isVerifiedSeller()` — product detail and new listing, order detail and
+  status changes, earnings, settings, deliveries, couriers, exports — so a read door can never become
+  a trading one. Only a suspended shop is bounced out of the studio, and `/vendor` is where it is told.
+- Seller verification has named states — `NOT_SUBMITTED`, `PENDING_REVIEW`, `APPROVED`, `REJECTED`,
+  `RESUBMISSION_REQUIRED` — read together with `vendors.status` through `src/features/vendors/verification.ts`,
+  which still tolerates the legacy `PENDING` / `SUBMITTED` rows an un-migrated database holds. Captures
+  are saved one at a time by `POST /api/vendor/onboarding/verification/documents`; the desktop→phone
+  face-capture link is a single-use hashed token in `vendor_verification_handoffs`. All three
+  `20261208*` migrations are **applied to the live database** (2026-12-08, `prisma migrate status`
+  clean), so the QR panel issues real links. Their file headers still say "NOT APPLIED" — that is the
+  state at authoring time, and applied migrations are never edited, so leave them.
+- A handoff QR never carries the host a request happened to name. `scannableOrigin()` in
+  `src/server/security/request-origin.ts` resolves it: in production the configured
+  `NEXT_PUBLIC_SITE_URL` outranks every header (a forged `Host` must not mail a live code to an
+  attacker's domain), then the address the request came to; in development a loopback tab is
+  replaced by this machine's LAN address, because a phone reads `localhost` as itself and reports
+  "server is not available". Unresolvable origin means no link is shown at all. `tests/unit/handoff-origin.test.ts`
+  pins both halves. A scanned token is spent by the render that shows the answer and leaves the
+  address bar through `ClearHandoffParam` (`replaceState`), not a redirect — a redirect is a second
+  full render on the phone. `/verify-sign-in` accepts `?next=` and carries it through the OTP form,
+  so a pending social session does not eat the code.
+- Dev-only, but it decides whether a phone works: `next dev` serves its client runtime only to
+  hostnames in `allowedDevOrigins`, so an unlisted LAN or tunnel host paints HTML that never
+  hydrates — no button responds. `next.config.ts` discovers the machine's addresses at start
+  (`src/lib/security/network-address.ts`) and adds them, plus anything in `DEV_ALLOWED_ORIGINS`
+  (hostnames only). A new IP needs a dev-server restart, because the config is read once.
+- A page that needs the camera must be listed in `CAMERA_ROUTES` in `next.config.ts`. Every other
+  route is served `Permissions-Policy: camera=()`, and Chrome then rejects `getUserMedia` with
+  `NotAllowedError` before any application code runs — the seller or courier just sees "camera
+  blocked". `tests/unit/camera-permission-policy.test.ts` pins both halves of that split.
 - A seller-created product lands in `PENDING_REVIEW` (no `publishedAt`) and is invisible on the
   storefront until an administrator approves it in `/admin/products`. Administrators writing on
   behalf of a vendor still publish instantly. Legacy `DRAFT`/`REJECTED` objects can be

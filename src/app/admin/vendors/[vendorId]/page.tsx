@@ -212,7 +212,13 @@ async function ReviewContent({
           <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
             {t("admin.decisionIntro")}
           </p>
-          <VendorReviewActions vendorId={vendor.id} />
+          <VendorReviewActions
+            vendorId={vendor.id}
+            documents={pendingDocuments.map((document) => ({
+              id: document.id,
+              type: document.type,
+            }))}
+          />
         </section>
       ) : (
         <section className="mt-5 rounded-xl border border-border bg-surface p-5 text-sm sm:p-7">

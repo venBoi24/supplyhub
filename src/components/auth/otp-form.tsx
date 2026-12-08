@@ -13,8 +13,12 @@ import { useT } from "@/i18n/client";
 /**
  * `one-time-code` lets the browser fill this from the email on Android, iOS and macOS, so
  * the usual case is one tap. The pattern is advisory; the server re-checks the format.
+ *
+ * `next` rides along as a hidden field because a pending session does not always know where the
+ * visitor was going: a guard can send somebody straight here from a link they were about to open,
+ * and that destination belongs to the request rather than to the account. The server re-checks it.
  */
-export function OtpForm() {
+export function OtpForm({ next }: { next?: string }) {
   const t = useT();
   const [state, action] = useActionState(verifySignInOtpAction, initialFormState);
   const codeError = state.fieldErrors?.code;
@@ -22,6 +26,8 @@ export function OtpForm() {
   return (
     <form action={action} className="space-y-5">
       <FormMessage state={state} />
+
+      {next ? <input type="hidden" name="next" value={next} /> : null}
 
       <Field label={t("auth.codeLabel")} htmlFor="sign-in-otp-code" error={codeError}>
         <Input

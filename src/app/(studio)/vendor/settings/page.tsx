@@ -10,6 +10,7 @@ import { StudioPageHead } from "@/components/vendor/studio-page-head";
 import { StudioProfileForm } from "@/components/vendor/studio-profile-form";
 import { listStudioCategoryOptions } from "@/features/catalog/vendor-queries";
 import { getVendorForOwner } from "@/features/vendors/queries";
+import { needsResubmission } from "@/features/vendors/verification";
 import { initialsFor } from "@/lib/utils/initials";
 import { requireApprovedVendor } from "@/server/auth/guards";
 import { getServerI18n } from "@/i18n/server";
@@ -77,9 +78,11 @@ async function SettingsContent({
       description:
         vendor.verificationStatus === "APPROVED"
           ? t("studio.settingsVerificationVerified")
-          : vendor.verificationStatus === "REJECTED"
-            ? t("studio.settingsVerificationRejected")
-            : t("studio.settingsVerificationPending"),
+          : needsResubmission(vendor)
+            ? t("studio.onboarding.resubmissionRequired")
+            : vendor.verificationStatus === "REJECTED"
+              ? t("studio.settingsVerificationRejected")
+              : t("studio.settingsVerificationPending"),
       icon: ShieldCheck,
     },
   ];

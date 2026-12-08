@@ -609,6 +609,24 @@ export async function resendVerificationAction(): Promise<void> {
 }
 
 /**
+ * Where a code-verifying visitor came from.
+ *
+ * The pending session owns the destination for the ordinary case, but a guard can bounce straight
+ * here — a phone that scanned a one-time verification link while its Google sign-in was still
+ * waiting for a code, for instance. Carrying the path through the URL keeps that code spendable
+ * after the visitor types the six digits instead of leaving them signed in on the studio overview.
+ */
+function verifySignInHref(next: string | undefined): string {
+  return `/verify-sign-in?next=${encodeURIComponent(safeNextPath(next, "/account"))}`;
+}
+
+/** A destination the page was rendered with, accepted only when the redirect guard returns it whole. */
+function formNextPath(value: string | undefined): string | null {
+  if (!value) return null;
+  return safeNextPath(value, "") === value ? value : null;
+}
+
+/**
  * Sends the visitor to Google with their chosen account type attached. The choice is
  * stored in a signed cookie rather than in the OAuth state or the return URL because
  * Auth.js owns both of those, and an editable role would be a privilege hint an attacker
@@ -634,7 +652,7 @@ export async function startSocialSignInAction(input: {
   }
 
   if (await getPendingSignIn()) {
-    redirect("/verify-sign-in");
+    redirect(verifySignInHref(parsed.data.next));
   }
 
   const address = await getClientAddress();
@@ -735,7 +753,10 @@ export async function verifySignInOtpAction(
   redirect(
     getSocialSignInDestination({
       intentRole: result.otp.intentRole,
-      nextPath: result.otp.nextPath,
+      // The intent stored before the provider round trip wins: it is what the visitor chose. The
+      // form's own value exists only for a session that arrived here from a guard, which had no
+      // chance to write an intent.
+      nextPath: result.otp.nextPath ?? formNextPath(formValue(formData, "next")),
       role: user?.role,
       vendorStatus: user?.vendor?.status,
       hasVendor: Boolean(user?.vendor),

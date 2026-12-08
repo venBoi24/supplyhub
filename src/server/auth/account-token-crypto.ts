@@ -13,8 +13,19 @@ export function hashAccountToken(token: string): string {
   return createHash("sha256").update(token, "utf8").digest("hex");
 }
 
-export function accountTokenExpiry(purpose: AccountTokenPurpose, now = new Date()): Date {
-  const lifetimeMs = purpose === "EMAIL_VERIFICATION" ? 24 * 60 * 60 * 1000 : 60 * 60 * 1000;
+/**
+ * How long each kind of token stays redeemable.
+ *
+ * A handoff link is the shortest-lived one because it exists only to move a seller from a desk to
+ * the phone lying next to it: ten minutes is generous for walking across a room, and a link nobody
+ * scanned is dead on its own rather than waiting an hour to expire.
+ */
+export const ACCOUNT_TOKEN_LIFETIME_MS: Record<AccountTokenPurpose, number> = {
+  EMAIL_VERIFICATION: 24 * 60 * 60 * 1000,
+  PASSWORD_RESET: 60 * 60 * 1000,
+  VERIFICATION_HANDOFF: 10 * 60 * 1000,
+};
 
-  return new Date(now.getTime() + lifetimeMs);
+export function accountTokenExpiry(purpose: AccountTokenPurpose, now = new Date()): Date {
+  return new Date(now.getTime() + ACCOUNT_TOKEN_LIFETIME_MS[purpose]);
 }

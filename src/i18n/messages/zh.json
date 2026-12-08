@@ -1054,8 +1054,11 @@
       "onboarding": "入驻中",
       "documentsApproved": "资料已认证",
       "documentsPending": "资料待提交",
+      "documentsPendingReview": "文件审核中",
+      "documentsResubmissionRequired": "需要重新提交",
       "documentsSubmitted": "资料已提交",
-      "documentsRejected": "资料未通过"
+      "documentsRejected": "资料未通过",
+      "documentsNotSubmitted": "资料未提交"
     },
     "draftsPending": "{count} 件{objects}尚未发布",
     "publishWhenReady": "准备好后发布它们。",
@@ -1413,7 +1416,10 @@
         "company": "公司",
         "shop": "店铺",
         "verification": "认证",
-        "review": "审核中"
+        "review": "审核中",
+        "nida": "国民身份证",
+        "licence": "营业执照",
+        "selfie": "自拍"
       },
       "stepsAria": "入驻步骤",
       "stepOf": "第 {current} / {total} 步 · {step}",
@@ -1433,8 +1439,8 @@
       "shopHandleHint": "只能用小写字母、数字和连字符，它将成为你的公开网址。",
       "shopHandlePreview": "你的店铺地址将是 /{handle}",
       "verificationTitle": "实名认证",
-      "verificationIntro": "两份材料将解锁卖家后台：现在拍摄的面部照片，以及你的 NIDA 证件。",
-      "verificationFormIntro": "请用设备摄像头拍摄面部照片。如果该设备没有摄像头，可以上传一张清晰的照片。",
+      "verificationIntro": "三项内容将解锁店铺：国民身份证、营业执照，以及现在拍摄的本人照片。",
+      "verificationFormIntro": "请一次上传一份文件——到达后即保存。本人照片必须由相机拍摄，不能从相册选择。",
       "privacyNote": "这些照片仅用于 SupplyHub 管理员的身份核验，绝不会展示给买家或其他卖家。",
       "submittedDocuments": "你已提交的材料",
       "resubmissionRequired": "管理员要求你重新提交。请阅读上方说明后再次上传。",
@@ -1469,10 +1475,10 @@
         "taxCertificate": "TIN 编号或完税证明。"
       },
       "cameraErrors": {
-        "permissionDenied": "摄像头权限被拒绝。请在浏览器设置中允许，或改为上传照片。",
-        "unavailable": "此设备没有摄像头，请改为上传照片。",
-        "busy": "其他应用正在使用摄像头。请关闭后重试，或上传照片。",
-        "unsupported": "此浏览器无法打开摄像头，请改为上传照片。"
+        "permissionDenied": "相机权限被阻止。请在浏览器设置中允许后重新打开相机。",
+        "unavailable": "此设备没有相机。请改用手机完成自拍。",
+        "busy": "另一个应用正在使用相机。请关闭后重试。",
+        "unsupported": "此浏览器无法打开相机。请改用手机完成自拍。"
       },
       "documentTypes": {
         "SELFIE": "面部照片",
@@ -1480,18 +1486,26 @@
         "BUSINESS_LICENCE": "营业执照",
         "BUSINESS_REGISTRATION_CERT": "注册证书",
         "TAX_CERTIFICATE": "税务证明",
-        "OTHER": "其他材料"
+        "OTHER": "其他材料",
+        "NATIONAL_ID_FRONT": "身份证正面",
+        "NATIONAL_ID_BACK": "身份证背面"
       },
       "errors": {
         "stepClosed": "请先完成上一步。",
         "noApplication": "找不到你的卖家申请，请重新登录或联系客服。",
-        "requiredDocuments": "面部照片和 NIDA 证件都必须提供。",
+        "requiredDocuments": "身份证、营业执照和本人照片均为必需。",
         "submitFailed": "材料提交失败，请重试。",
         "invalid_content_type": "不支持该文件类型，请使用 JPG、PNG、WebP 图片或 PDF。",
         "invalid_file_extension": "文件扩展名与支持的格式不符。",
         "file_too_large": "有文件超出允许的大小。",
         "empty_file": "有文件是空的，请重新选择。",
-        "invalid_file_signature": "有文件已损坏或不是真实图片，请重新导出后重试。"
+        "invalid_file_signature": "有文件已损坏或不是真实图片，请重新导出后重试。",
+        "consentRequired": "提交前请确认该声明。",
+        "thisCaptureMissing": "缺少该项内容。",
+        "uploadRateLimited": "一小时内上传次数过多，请稍后再试。",
+        "documentsFrozen": "这些内容已提交至审核团队。",
+        "resubmissionOutstanding": "您的一张影像被退回要求重拍。请更换后再次提交。",
+        "replaceThisCapture": "这张影像已被退回。请在提交前重新拍摄。"
       },
       "reviewTitle": "你的申请正在审核",
       "reviewIntro": "谢谢你，{shop}。你的材料已交给审核团队。",
@@ -1504,7 +1518,90 @@
       "reviewStep3": "通过后你会收到通知，后台随即开启。",
       "reviewLockedTitle": "后台仍处于锁定",
       "reviewLockedBody": "认证完成前你无法进入卖家后台或上传商品。一旦有结果，你会收到邮件和站内通知。",
-      "reviewCheckBack": "稍后再回来查看，或在账号的通知栏目里查看。"
+      "reviewCheckBack": "稍后再回来查看，或在账号的通知栏目里查看。",
+      "stepTitles": {
+        "nida": "国民身份证（NIDA）",
+        "licence": "营业执照",
+        "selfie": "实时自拍"
+      },
+      "stepHints": {
+        "nida": "拍摄或扫描卡片两面，卡上的文字必须清晰可读。",
+        "licence": "以公司名义签发的有效营业执照或商业许可。",
+        "selfie": "现在用手机相机拍摄——不是旧照片，也不是翻拍屏幕。"
+      },
+      "slots": {
+        "nidaFront": {
+          "label": "卡片正面",
+          "hint": "带有照片、姓名和身份证号码的一面。"
+        },
+        "nidaBack": {
+          "label": "卡片背面",
+          "hint": "仅当正面上传的是包含两面的 PDF 时才可跳过。"
+        },
+        "businessLicence": {
+          "label": "营业执照",
+          "hint": "照片、扫描或 PDF。执照号码和有效期必须清晰。"
+        },
+        "selfie": {
+          "label": "实时自拍",
+          "hint": "在正常光线下正视镜头。只有一张脸，不戴墨镜和帽子。"
+        }
+      },
+      "required": "必填",
+      "recommended": "建议",
+      "stepCounter": "第 {current} 项，共 {total} 项",
+      "stepOfCaptures": "身份验证 · 第 {current} 项，共 {total} 项 · 已完成 {done}",
+      "captureProgressAria": "已完成 {total} 项中的 {done} 项",
+      "captureStepsAria": "身份验证拍摄步骤",
+      "back": "返回",
+      "reviewCaptures": "检查拍摄内容",
+      "saving": "保存中…",
+      "saved": "已保存",
+      "saveFailedShort": "上传失败",
+      "retry": "重试",
+      "uploadFailed": "无法保存该文件。请检查网络后重试。",
+      "removeFailed": "无法删除该拍摄内容。请重试。",
+      "checkingDevice": "正在检查此设备…",
+      "cameraOnlyNote": "本人照片只能由相机拍摄，不接受相册图片。",
+      "selfieNotVerifiedNote": "请检查照片。管理员将手工与您的卡片比对——系统不会自动匹配。",
+      "useThisPhoto": "使用这张照片",
+      "captureRequestedAgain": "管理员要求重新提供该项内容。",
+      "openDocument": "打开文件",
+      "uploadedOn": "上传于 {date}",
+      "fileSize": "{size} KB",
+      "replace": "更换",
+      "savedCaptures": "已保存的拍摄内容",
+      "consent": "我确认这些文件属于我且真实有效，并同意由 SupplyHub 管理员进行人工审核。",
+      "reviewWindow": "管理员审核最多可能需要 24 小时。",
+      "studioLink": "进入我的店铺",
+      "summaryTitle": "提交前检查",
+      "summaryIntro": "这就是管理员将看到的全部内容。如有错误，请在上面的步骤重新上传。",
+      "summaryReady": "已保存",
+      "summaryAbsent": "缺失",
+      "summaryManualNote": "由人工将自拍与卡片比对。SupplyHub 不使用人脸识别，也没有自动身份核验。",
+      "handoff": {
+        "title": "请在手机上完成自拍",
+        "body": "笔记本摄像头不足以为身份提供可靠依据，因此本人照片需在手机上拍摄。扫描此码，如手机提示请以该卖家身份登录，然后拍摄。",
+        "show": "显示二维码",
+        "working": "正在生成码…",
+        "qrAlt": "在手机上打开自拍拍摄的二维码",
+        "copy": "复制链接",
+        "copied": "已复制",
+        "expiresIn": "此码将在 {time} 后失效。",
+        "expired": "此码已过期。",
+        "newLink": "生成新的码",
+        "again": "新的码",
+        "refresh": "刷新此页面",
+        "refreshHint": "您在手机上拍摄的内容会保存到本次申请。刷新此页面即可查看。",
+        "secureNote": "该码仅可使用一次，10 分钟后失效，并且不会登录任何账户。",
+        "insecureNote": "此地址不是 https，浏览器无法打开相机。请在手机上打开正式站点完成自拍。",
+        "failed": "无法生成转接码。请重试。",
+        "claimed": "转接已接受——请在此设备拍摄自拍。您已上传的文件就在这里。",
+        "otherAccount": "该码由其他账户生成。请以申请该码的卖家身份登录后重新扫描。",
+        "invalid": "该码已过期或已被使用。请在电脑上生成新的码。"
+      },
+      "outstandingNote": "审核人员要求重新提供其中 {count} 张影像。请在提交前更换。",
+      "summaryReplace": "需要重新拍摄"
     },
     "reasonInitial": "初始库存",
     "overviewShopLink": "店铺设置",
@@ -1582,7 +1679,22 @@
     "editShop": "编辑店铺",
     "recentlyUpdated": "最近修改的商品",
     "recentlyUpdatedEyebrow": "商品目录",
-    "recentlyUpdatedEmptyBody": "添加第一件商品后，它会带着价格和库存显示在这里。"
+    "recentlyUpdatedEmptyBody": "添加第一件商品后，它会带着价格和库存显示在这里。",
+    "reviewResubmit": "要求重新提供",
+    "reviewResubmitBody": "在不拒绝整个申请的情况下退回一项或多项内容，卖家修正后可再次提交。",
+    "requestResubmission": "请求重新提交",
+    "resubmitPending": "发送中…",
+    "resubmitDocuments": "需要重新提供的内容",
+    "resubmitReason": "需要修正什么",
+    "resubmitReasonPlaceholder": "例如：卡片背面模糊，自拍是翻拍屏幕。",
+    "reviewInProgressTitle": "您的申请正在审核中",
+    "reviewInProgressBody": "审核期间您的卖家后台仍可只读查看",
+    "reviewInProgressIntro": "您现在可以查看商品、订单和收入。在管理员批准您的文件之前，发布、定价和发货功能仍然锁定。",
+    "resubmissionTitle": "需要重新提交文件副本",
+    "resubmissionBody": "请重新上传审核人员标记的照片",
+    "readOnlyStudioNote": "文件在审核团队期间仅供查看。批准后开放销售工具。",
+    "viewReviewStatus": "查看审核状态",
+    "publishingLocked": "在管理员批准您的认证文件之前，发布功能处于锁定状态。"
   },
   "admin": {
     "nav": "管理后台",
@@ -1725,7 +1837,11 @@
       "vendorProfileUnavailable": "Vendor Profile Unavailable",
       "vendorProfileUpdateFailed": "Vendor Profile Update Failed",
       "vendorReviewForbidden": "你无权审核卖家申请。",
-      "noVerificationDocuments": "没有认证材料时不能通过申请。"
+      "noVerificationDocuments": "没有认证材料时不能通过申请。",
+      "documentsFrozen": "这些内容已不再等待决定。",
+      "notTheReviewer": "在您的队列中找不到该申请。",
+      "reviewMissing": "请说明卖家需要修正什么。",
+      "nothingSelected": "请至少选择一项退回。"
     },
     "exportCatalog": "Export Catalog",
     "exportMatches": "Export Matches",
@@ -1928,7 +2044,8 @@
     "decisionHeading": "处理决定",
     "decisionIntro": "通过会解锁卖家后台，并把所有已提交材料标记为通过；拒绝会让后台保持锁定，并把你的原因发送给卖家。",
     "appealSubmittedOn": "申诉提交于 {date}",
-    "noticeDocumentReviewed": "材料审核已保存。"
+    "noticeDocumentReviewed": "材料审核已保存。",
+    "noticeResubmissionRequested": "已要求卖家重新提供 {count} 项内容。身份验证步骤已重新开放。"
   },
   "delivery": {
     "acceptDelivery": "接单",

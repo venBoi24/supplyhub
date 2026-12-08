@@ -2,16 +2,19 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { headers as requestHeaders } from "next/headers";
 
-import type { DeliveryDocumentType } from "@/generated/prisma/enums";
 import { getServerI18n } from "@/i18n/server";
 import { logger } from "@/lib/logging/logger";
+import { qrMatrix, qrPathData } from "@/lib/security/qr";
 import { recordAuditEvent } from "@/server/audit/audit-log";
 import { canApplyForVendor } from "@/server/auth/policies";
 import { getSessionActor } from "@/server/auth/session";
 import { getDatabase } from "@/server/db/client";
 import { notifyAdmins } from "@/server/delivery/notifications";
+import { scannableOrigin } from "@/server/security/request-origin";
 import { reserveProvisionalSlug } from "@/server/vendors/registration";
+import { issueVerificationHandoff } from "@/server/vendors/verification-handoff";
 import {
   isUniqueConstraintError,
   loadOnboardingRow,
@@ -21,19 +24,15 @@ import {
 } from "@/server/vendors/onboarding-row";
 import { AUTH_RATE_LIMITS } from "@/server/security/auth-rate-limits";
 import { consumeRateLimits } from "@/server/security/rate-limit";
-import {
-  deletePreparedVendorDocument,
-  OPTIONAL_SELLER_DOCUMENT_FIELDS,
-  prepareVendorDocument,
-  REQUIRED_SELLER_DOCUMENT_TYPES,
-  SELLER_DOCUMENTS_TOTAL_MAX_BYTES,
-  storePreparedVendorDocument,
-  type PreparedVendorDocument,
-} from "@/server/vendors/documents";
 
 import { firstFieldErrors, formValue, type FormState } from "@/features/identity/form-state";
 
 import { currentOnboardingStep, onboardingHref, slugifyCompanyName } from "./onboarding";
+import {
+  evaluateVerificationProgress,
+  isUnderReview,
+  verificationHandoffHref,
+} from "./verification";
 import { createCompanyStepSchema, createShopStepSchema } from "./validation";
 
 /**
@@ -296,15 +295,23 @@ export async function saveShopStepAction(
   redirect(afterShopSave(row));
 }
 
-async function readUpload(file: FormDataEntryValue | null) {
-  if (!(file instanceof File) || file.size === 0) return null;
-  return {
-    filename: file.name,
-    contentType: file.type,
-    bytes: new Uint8Array(await file.arrayBuffer()),
-  };
-}
-
+/**
+ * Step four: put the captures the seller has already saved in front of an administrator.
+ *
+ * The uploads themselves are saved one at a time by `POST /api/vendor/onboarding/verification/
+ * documents`, so by the time this runs every byte is already in private storage and the only thing
+ * left to decide is whether the set is complete. That ordering is what makes the flow survivable: a
+ * phone that dies mid-capture, a laptop that closes, or a log-out on the desktop all leave the
+ * saved captures exactly where they were, and a seller who starts on one device and finishes on
+ * another is looking at the same rows.
+ *
+ * Three things this action refuses to do. It never accepts a file from the request, so a crafted
+ * post cannot smuggle an unvalidated upload into the review queue. It never advances a seller whose
+ * mandatory captures are missing, however complete the browser's own state looks. And it never
+ * re-submits an application that is already awaiting a decision — `status` is moved with a guarded
+ * update, so a double-tapped button or a replayed request loses the race instead of duplicating a
+ * submission.
+ */
 export async function submitSellerVerificationAction(
   _previousState: FormState,
   formData: FormData,
@@ -325,6 +332,10 @@ export async function submitSellerVerificationAction(
     return { status: "error", message: t("studio.onboarding.errors.stepClosed") };
   }
 
+  if (isUnderReview(row)) {
+    return { status: "error", message: t("studio.onboarding.alreadySubmitted") };
+  }
+
   if (
     !consumeRateLimits([
       { key: `identity-submit:${actor.id}`, rule: AUTH_RATE_LIMITS.identitySubmitByUser },
@@ -333,109 +344,82 @@ export async function submitSellerVerificationAction(
     return { status: "error", message: t("delivery.identity.rateLimited") };
   }
 
-  const selfie = await readUpload(formData.get("selfie"));
-  const nida = await readUpload(formData.get("nida"));
-
-  if (!selfie || !nida) {
-    return { status: "error", message: t("studio.onboarding.errors.requiredDocuments") };
-  }
-
-  const sources: Record<string, { filename: string; contentType: string; bytes: Uint8Array }> = {
-    selfie,
-    nida,
-  };
-
-  const uploads: { field: string; type: DeliveryDocumentType }[] = [
-    { field: "selfie", type: "SELFIE" },
-    { field: "nida", type: "NIDA_CARD" },
-  ];
-
-  for (const [field, type] of Object.entries(OPTIONAL_SELLER_DOCUMENT_FIELDS)) {
-    const upload = await readUpload(formData.get(field));
-    if (upload) {
-      sources[field] = upload;
-      uploads.push({ field, type });
-    }
-  }
-
-  // Check every file before a single byte reaches storage, so a rejected submission
-  // cannot leave half an identity document on disk.
-  const prepared: PreparedVendorDocument[] = [];
-  let totalBytes = 0;
-
-  for (const slot of uploads) {
-    const upload = sources[slot.field];
-    if (!upload) continue;
-
-    const result = prepareVendorDocument({
-      vendorId: row.id,
-      type: slot.type,
-      filename: upload.filename,
-      bytes: upload.bytes,
-      contentType: upload.contentType,
-    });
-
-    if (!result.ok) {
-      await Promise.all(prepared.map((document) => deletePreparedVendorDocument(document)));
-      return { status: "error", message: t(`studio.onboarding.errors.${result.error}`) };
-    }
-
-    totalBytes += result.document.byteSize;
-    if (totalBytes > SELLER_DOCUMENTS_TOTAL_MAX_BYTES) {
-      await Promise.all(prepared.map((document) => deletePreparedVendorDocument(document)));
-      return { status: "error", message: t("validation.documentsTooLarge") };
-    }
-
-    prepared.push(result.document);
-  }
-
-  const missing = REQUIRED_SELLER_DOCUMENT_TYPES.filter(
-    (type) => !prepared.some((document) => document.type === type),
-  );
-  if (missing.length > 0) {
-    await Promise.all(prepared.map((document) => deletePreparedVendorDocument(document)));
-    return { status: "error", message: t("studio.onboarding.errors.requiredDocuments") };
-  }
-
-  for (const document of prepared) {
-    try {
-      await storePreparedVendorDocument(document);
-    } catch {
-      await Promise.all(prepared.map((item) => deletePreparedVendorDocument(item)));
-      return { status: "error", message: t("studio.errors.photoUploadFailed") };
-    }
+  // An explicit acknowledgement, collected on the summary screen. Without it the seller has not
+  // been shown what they are sending, and a manual reviewer has no basis to trust it.
+  if (formValue(formData, "consent") !== "true") {
+    return {
+      status: "error",
+      fieldErrors: { consent: t("studio.onboarding.errors.consentRequired") },
+    };
   }
 
   const database = getDatabase();
+  const savedDocuments = await database.vendorDocument.findMany({
+    where: { vendorId: row.id, deletedAt: null },
+    select: {
+      id: true,
+      type: true,
+      contentType: true,
+      byteSize: true,
+      status: true,
+      reviewNote: true,
+      createdAt: true,
+    },
+    orderBy: { createdAt: "asc" },
+  });
+
+  const progress = evaluateVerificationProgress(savedDocuments, row);
+
+  if (!progress.canSubmit) {
+    return {
+      status: "error",
+      message:
+        progress.missing.length > 0
+          ? t("studio.onboarding.errors.requiredDocuments")
+          : t("studio.onboarding.errors.resubmissionOutstanding"),
+      fieldErrors: Object.fromEntries([
+        ...progress.missing.map((field) => [
+          field,
+          t("studio.onboarding.errors.thisCaptureMissing"),
+        ]),
+        ...progress.outstanding.map((field) => [
+          field,
+          t("studio.onboarding.errors.replaceThisCapture"),
+        ]),
+      ]),
+    };
+  }
+
+  // Anything an administrator already decided is not part of a new submission: a rejected scan the
+  // seller replaced, or a capture they chose not to send again. Approved proof is left alone.
+  const retiring = savedDocuments
+    .filter((document) =>
+      ["REJECTED", "RESUBMISSION_REQUIRED", "EXPIRED"].includes(document.status),
+    )
+    .map((document) => document.id);
+
   const now = new Date();
 
   try {
     await database.$transaction(async (transaction) => {
-      // A resubmission replaces the previous set instead of stacking old scans behind it.
-      await transaction.vendorDocument.updateMany({
-        where: { vendorId: row.id, deletedAt: null },
-        data: { deletedAt: now },
-      });
-
-      await transaction.vendorDocument.createMany({
-        data: prepared.map((document) => ({
-          vendorId: row.id,
-          type: document.type,
-          storageKey: document.storageKey,
-          contentType: document.contentType,
-          byteSize: document.byteSize,
-          contentHash: document.contentHash,
-          status: "PENDING" as const,
-          createdAt: now,
-          updatedAt: now,
-        })),
-      });
+      if (retiring.length > 0) {
+        await transaction.vendorDocument.updateMany({
+          where: { vendorId: row.id, id: { in: retiring }, deletedAt: null },
+          data: { deletedAt: now },
+        });
+      }
 
       const updated = await transaction.vendor.updateMany({
-        where: { id: row.id },
+        // Guarded on both halves of the state machine so a double click, a back-button resend, or a
+        // second tab cannot put a pack that is already in the queue into it a second time.
+        where: {
+          id: row.id,
+          status: { not: "PENDING" },
+          verificationStatus: { notIn: ["PENDING_REVIEW", "SUBMITTED"] },
+        },
         data: {
           status: "PENDING",
-          verificationStatus: "SUBMITTED",
+          verificationStatus: "PENDING_REVIEW",
           verificationSubmittedAt: now,
           reviewNote: null,
         },
@@ -448,11 +432,19 @@ export async function submitSellerVerificationAction(
         action: "VENDOR_DOCUMENT_SUBMITTED",
         targetType: "vendor",
         targetId: row.id,
-        metadata: { documents: prepared.map((document) => document.type) },
+        metadata: {
+          documents: progress.slots
+            .filter((slot) => slot.document)
+            .map((slot) => ({
+              documentId: slot.document!.id,
+              type: slot.document!.type,
+              bytes: slot.document!.byteSize,
+            })),
+          resubmission: row.verificationSubmittedAt !== null,
+        },
       });
     });
   } catch (error) {
-    await Promise.all(prepared.map((document) => deletePreparedVendorDocument(document)));
     logger.error("vendor.verification_submit_failed", { actorId: actor.id, error: String(error) });
     return { status: "error", message: t("studio.onboarding.errors.submitFailed") };
   }
@@ -470,4 +462,59 @@ export async function submitSellerVerificationAction(
   revalidatePath("/vendor");
   revalidatePath("/admin/vendors");
   redirect("/vendor/onboarding/review?submitted=1");
+}
+
+/**
+ * Mints the link that moves the face-capture step from a desk to a phone.
+ *
+ * Returns the QR path data and the URL rather than an SVG string, so the browser receives geometry
+ * instead of markup to inject. A deployment whose `vendor_verification_handoffs` table has not been
+ * created yet fails here with a clear reason instead of a half-open panel: the link is never shown
+ * unless the row behind it actually exists.
+ */
+export async function createVerificationHandoffAction(): Promise<
+  | { ok: true; href: string; viewBox: string; darkPath: string; expiresAt: string }
+  | { ok: false; reason: string }
+> {
+  const actor = await getSessionActor();
+  if (!actor) return { ok: false, reason: "unauthenticated" };
+
+  let issued: Awaited<ReturnType<typeof issueVerificationHandoff>>;
+
+  try {
+    issued = await issueVerificationHandoff(actor.id);
+  } catch (error) {
+    logger.error("vendor.verification_handoff_unavailable", {
+      actorId: actor.id,
+      code: error instanceof Error ? error.name : "unknown",
+    });
+    return { ok: false, reason: "unavailable" };
+  }
+
+  if (!issued.ok) return { ok: false, reason: issued.reason };
+
+  // Whichever address the QR carries, it is the one the minting request agreed to: a loopback tab
+  // produces this machine's network address in development and the public domain in production, so
+  // the same code path is correct on a desk and after a deploy. A relative URL would be worse than
+  // none — a scanner cannot open it — so an unresolvable origin closes the panel instead.
+  const origin = scannableOrigin({ headers: await requestHeaders() });
+
+  if (!origin) {
+    logger.error("vendor.verification_handoff_unavailable", {
+      actorId: actor.id,
+      code: "no_scannable_origin",
+    });
+    return { ok: false, reason: "unavailable" };
+  }
+
+  const href = verificationHandoffHref(origin, issued.token);
+  const { viewBox, darkPath } = qrPathData(qrMatrix(href));
+
+  return {
+    ok: true,
+    href,
+    viewBox,
+    darkPath,
+    expiresAt: issued.expiresAt.toISOString(),
+  };
 }

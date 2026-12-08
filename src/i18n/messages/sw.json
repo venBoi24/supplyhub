@@ -1054,8 +1054,11 @@
       "onboarding": "Anajianda",
       "documentsApproved": "Nyaraka zimethibitishwa",
       "documentsPending": "Nyaraka zinasubiri",
+      "documentsPendingReview": "Nyaraka ziko ukaguzini",
+      "documentsResubmissionRequired": "Nakala mpya zimeombwa",
       "documentsSubmitted": "Nyaraka zimetumwa",
-      "documentsRejected": "Nyaraka zimekataliwa"
+      "documentsRejected": "Nyaraka zimekataliwa",
+      "documentsNotSubmitted": "Nyaraka hazijatumwa"
     },
     "draftsPending": "{objects} {count} bado hazijachapishwa",
     "publishWhenReady": "Zichapishe zilipo tayari.",
@@ -1413,7 +1416,10 @@
         "company": "Kampuni",
         "shop": "Duka",
         "verification": "Uhakiki",
-        "review": "Ukaguzi"
+        "review": "Ukaguzi",
+        "nida": "Kitambulisho cha Taifa",
+        "licence": "Leseni",
+        "selfie": "Selfie"
       },
       "stepsAria": "Hatua za kujianda",
       "stepOf": "Hatua ya {current} kati ya {total} · {step}",
@@ -1433,8 +1439,8 @@
       "shopHandleHint": "Herufi ndogo, tarakimu na mistari tu. Hii itakuwa anwani yako ya umma.",
       "shopHandlePreview": "Duka lako litapatikana kwa /{handle}",
       "verificationTitle": "Uhakiki",
-      "verificationIntro": "Nyaraka mbili hufungua dashibodi ya muuzaji: picha ya uso yako uliyopiga sasa, na kadi yako ya NIDA.",
-      "verificationFormIntro": "Tumia kamera ya kifaa kupiga picha ya uso. Kama kifaa hiki hakina kamera, pakia picha wazi badala yake.",
+      "verificationIntro": "Nakala tatu hufungua studio: kadi yako ya NIDA, leseni yako ya biashara, na picha ya uso unayojipiga sasa.",
+      "verificationFormIntro": "Pakia hati moja baada ya nyingine — kila moja huhifadhiwa inapofika. Picha ya uso huchukuliwa na kamera, si kuchagua kutoka galari.",
       "privacyNote": "Picha hizi ni za ukaguzi wa utambulisho na wasimamizi wa SupplyHub pekee. Hazioneshwi kwa wanunuzi wala wauzaji wengine.",
       "submittedDocuments": "Nyaraka ulizotuma",
       "resubmissionRequired": "Msimamizi ameomba utume nakala mpya. Soma kumbukumbu iliyo hapo juu, kisha upakie tena.",
@@ -1469,10 +1475,10 @@
         "taxCertificate": "Nyaraka ya TIN au cheti cha oidhinisho ya ushuru."
       },
       "cameraErrors": {
-        "permissionDenied": "Ruhusa ya kamera imekataliwa. Iruhuse kwenye mipangilio ya kivinjari, au pakia picha badala yake.",
-        "unavailable": "Hakuna kamera kwenye kifaa hiki. Pakia picha badala yake.",
-        "busy": "Programu nyingine inatumia kamera. Ifunge kisha ujaribu tena, au pakia picha.",
-        "unsupported": "Kivinjari hiki hakiwezi kufungua kamera. Pakia picha badala yake."
+        "permissionDenied": "Ruhusa ya kamera ilizuiliwa. Iruhishe katika mipangilio ya kivinjari, kisha ufunue tena.",
+        "unavailable": "Hakuna kamera kwenye kifaa hiki. Maliza selfie kwenye simu yako badala yake.",
+        "busy": "Programu nyingine inatumia kamera. Ifunge kisha ujaribu tena.",
+        "unsupported": "Kivinjari hiki haiwezi kufungua kamera. Maliza selfie kwenye simu yako."
       },
       "documentTypes": {
         "SELFIE": "Picha ya uso",
@@ -1480,18 +1486,26 @@
         "BUSINESS_LICENCE": "Leseni ya biashara",
         "BUSINESS_REGISTRATION_CERT": "Cheti cha usajili",
         "TAX_CERTIFICATE": "Cheti cha ushuru",
-        "OTHER": "Nyaraka nyingine"
+        "OTHER": "Nyaraka nyingine",
+        "NATIONAL_ID_FRONT": "Mbele ya kadi ya NIDA",
+        "NATIONAL_ID_BACK": "Nyuma ya kadi ya NIDA"
       },
       "errors": {
         "stepClosed": "Maliza hatua iliyotangulia kwanza.",
         "noApplication": "Hatuwezi kupata maombi yako ya kuwa muuzaji. Ingia tena au wasiliana na support.",
-        "requiredDocuments": "Picha ya uso na kadi ya NIDA ni lazima zote mbili.",
+        "requiredDocuments": "Kadi ya NIDA, leseni ya biashara na picha ya uso lazima yawe yote.",
         "submitFailed": "Hatuwezi kutuma nyaraka zako. Jaribu tena.",
         "invalid_content_type": "Aina hiyo ya faili haiitumiki. Tumia picha ya JPG, PNG au WebP, au faili ya PDF.",
         "invalid_file_extension": "Kiendelezi cha faili hakiendani na nyaraka zinazokubaliwa.",
         "file_too_large": "Mojawapo ya faili ni kubwa kuliko ukubwa unaoruhusiwa.",
         "empty_file": "Mojawapo ya faili ni tupu. Ulichague tena.",
-        "invalid_file_signature": "Mojawapo ya faili imeharibika au si picha halisi. Itohoe tena kisha ujaribu."
+        "invalid_file_signature": "Mojawapo ya faili imeharibika au si picha halisi. Itohoe tena kisha ujaribu.",
+        "consentRequired": "Thibitisha tangazo kabla ya kutuma.",
+        "thisCaptureMissing": "Nakala hii inakosekana.",
+        "uploadRateLimited": "Upakiaji mwingi sana ndani ya saa moja. Jaribu tena baadaye.",
+        "documentsFrozen": "Nakala hizi ziko kwa timu yetu ya ukaguzi tayari.",
+        "resubmissionOutstanding": "Moja ya picha zako imerudishwa ili ipigwe upya. Weka mpya kisha utume tena.",
+        "replaceThisCapture": "Picha hii imerudishwa. Pigya mpya kabla ya kutuma."
       },
       "reviewTitle": "Maombi yako yanakaguliwa",
       "reviewIntro": "Asante, {shop}. Nyaraka zako ziko kwa timu yetu ya ukaguzi.",
@@ -1504,7 +1518,90 @@
       "reviewStep3": "Ukidhinishwa utapokea arifa, na studio yako itafungulika mara moja.",
       "reviewLockedTitle": "Dashibodi bado imefungwa",
       "reviewLockedBody": "Huwezi kuingia kwenye dashibodi ya muuzaji wala kupakia bidhaa uhakiki ukamilike. Utapokea barua pepe na arifa mara uamuzi unapofika.",
-      "reviewCheckBack": "Rudi hapa baadaye, au angalia sehemu ya arifa kwenye akaunti yako."
+      "reviewCheckBack": "Rudi hapa baadaye, au angalia sehemu ya arifa kwenye akaunti yako.",
+      "stepTitles": {
+        "nida": "Kadi ya NIDA",
+        "licence": "Leseni ya biashara",
+        "selfie": "Selfie ya papo hapo"
+      },
+      "stepHints": {
+        "nida": "Piga picha au scan pande zote mbili. Kila kitu kilichochapishwa kwenye kadi kisomeke.",
+        "licence": "Leseni yoyote halisi ya biashara iliyotolewa kwa jina la kampuni.",
+        "selfie": "Inachukuliwa na kamera ya simu sasa hivi — si picha iliyohifadhiwa wala picha ya skrini."
+      },
+      "slots": {
+        "nidaFront": {
+          "label": "Mbele ya kadi",
+          "hint": "Upande wenye picha yako, jina na namba yako ya NIDA."
+        },
+        "nidaBack": {
+          "label": "Nyuma ya kadi",
+          "hint": "Ruka hii ikiwa faili lako la mbele ni PDF inayoonyesha pande zote mbili."
+        },
+        "businessLicence": {
+          "label": "Leseni ya biashara",
+          "hint": "Picha, scan au PDF. Namba ya leseni na tarehe ya mwisho lazima bisomeke."
+        },
+        "selfie": {
+          "label": "Selfie ya papo hapo",
+          "hint": "Tazama moja kwa moja kwenye kamera kwa mwanga wa kawaida. Uso mmoja, hakua na jasho."
+        }
+      },
+      "required": "Lazima",
+      "recommended": "Inapendekezwa",
+      "stepCounter": "Nakala ya {current} kati ya {total}",
+      "stepOfCaptures": "Uthibitishaji · nakala ya {current} kati ya {total} · {done} zimekamilika",
+      "captureProgressAria": "Nakala {done} kati ya {total} za uthibitishaji zimekamilika",
+      "captureStepsAria": "Hatua za nakala za uthibitishaji",
+      "back": "Rudi",
+      "reviewCaptures": "Kagua nakala",
+      "saving": "Inahifadhi…",
+      "saved": "Imehifadhiwa",
+      "saveFailedShort": "Imeshindwa kupakia",
+      "retry": "Jaribu tena",
+      "uploadFailed": "Haikuwezekana kuhifadhi faili hilo. Angalia mtandao wako kisha ujaribu tena.",
+      "removeFailed": "Haikuwezekana kuondoa nakala hiyo. Jaribu tena.",
+      "checkingDevice": "Inakagua kifaa hiki…",
+      "cameraOnlyNote": "Picha ya uso huchukuliwa na kamera pekee. Picha ya galari haikubaliki.",
+      "selfieNotVerifiedNote": "Angalia picha. Kiongozi atailinganisha na kadi yako kwa mkono — hakuna ulinganishaji wa kiotomatiki.",
+      "useThisPhoto": "Tumia picha hii",
+      "captureRequestedAgain": "Kiongozi aliomba nakala mpya ya hii.",
+      "openDocument": "Fungua hati",
+      "uploadedOn": "Ilipakiwa {date}",
+      "fileSize": "KB {size}",
+      "replace": "Badilisha",
+      "savedCaptures": "Nakala zilizohifadhiwa mpaka sasa",
+      "consent": "Ninathibitisha hati hizi ni zangu na ni sahihi, na ninakubali ukaguzi wa mwanaadamu na kiongozi wa SupplyHub.",
+      "reviewWindow": "Ukaguzi wa kiongozi unaweza kuchukua hadi saa 24.",
+      "studioLink": "Fungua studio yako",
+      "summaryTitle": "Kagua kabla ya kutuma",
+      "summaryIntro": "Hivi ndivyo kiongozi atavyoviona. Tuma nakala mpya kutoka hatua za juu ikiwa kuna makosa.",
+      "summaryReady": "Imehifadhiwa",
+      "summaryAbsent": "Inakosekana",
+      "summaryManualNote": "Mtu atalinganisha selfie yako na kadi yako. SupplyHub haitumii utambuzi wa uso wala ukaguzi wa kiotomatiki wa utambulisho.",
+      "handoff": {
+        "title": "Maliza selfie kwenye simu yako",
+        "body": "Kamera ya kombeuta si ushahidi wa kutegemewa wa utambulisho, kwa hivyo picha ya uso huchukuliwa kwenye simu. Scan kode hii, ingia kama muuzaji huyu simu ikiomba, kisha jipige picha.",
+        "show": "Onyesha kode ya QR",
+        "working": "Inatengeneza kode…",
+        "qrAlt": "Kode ya QR inayofungua selfie kwenye simu",
+        "copy": "Nakili kiungo",
+        "copied": "Kiungo kimenakiliwa",
+        "expiresIn": "Kode hii itasimama baada ya {time}.",
+        "expired": "Kode hii imeisha muda wake.",
+        "newLink": "Tengeneza kode mpya",
+        "again": "Kode mpya",
+        "refresh": "Onyesha upya ukurasa huu",
+        "refreshHint": "Nakala unazochukua kwenye simu zinahifadhiwa kwa maombi haya. Onyesha upya ukurasa huu uzione.",
+        "secureNote": "Kode hii inatumika mara moja, inaisha baada ya dakika 10 na haiwingizi mtu yeyote.",
+        "failed": "Haikuwezekana kutengeneza kode ya handoff. Jaribu tena.",
+        "insecureNote": "Anwani hii si https, kwa hivyo kivinjari hapa haiwezi kufungua kamera. Fungua tovuti iliyochapishwa kwenye simu yako.",
+        "claimed": "Handoff imekubaliwa — jipige selfie kwenye kifaa hiki. Hati zilizopakiwa tayari ziko hapa.",
+        "otherAccount": "Kode hiyo ilitengenezwa na akaunti nyingine. Ingia kama muuzaji aliyeomba, kisha i-scan tena.",
+        "invalid": "Kode hiyo imeisha au imeshatumika. tengeneza mpya kutoka kompyuta yako."
+      },
+      "outstandingNote": "Mkaguzi ameomba nakala {count} kati ya hizi zipigwe upya. Weka mpya kabla ya kutuma.",
+      "summaryReplace": "Inahitaji picha mpya"
     },
     "reasonInitial": "Hisa za mwanzo",
     "overviewShopLink": "Mipangilio ya duka",
@@ -1582,7 +1679,22 @@
     "editShop": "Hariri duka",
     "recentlyUpdated": "Bidhaa zilizobadilishwa hivi karibuni",
     "recentlyUpdatedEyebrow": "Katalogi",
-    "recentlyUpdatedEmptyBody": "Ongeza bidhaa yako ya kwanza, itatokea hapa ikiwa na bei na stock yake."
+    "recentlyUpdatedEmptyBody": "Ongeza bidhaa yako ya kwanza, itatokea hapa ikiwa na bei na stock yake.",
+    "reviewResubmit": "Omba nakala mpya",
+    "reviewResubmitBody": "Tuma nakala moja au zaidi kurudi bila kukataa maombi yote. Muuzaji azisahihisha kisha atume tena.",
+    "requestResubmission": "Omba kutuma upya",
+    "resubmitPending": "Inatuma…",
+    "resubmitDocuments": "Ni nakala zipi",
+    "resubmitReason": "Ni nini lazima kirekebishwe",
+    "resubmitReasonPlaceholder": "Kwa mfano: nyuma ya kadi haukitei na selfie ni picha ya skrini.",
+    "reviewInProgressTitle": "Maombi yako yanapitiwa kwenye ukaguzi",
+    "reviewInProgressBody": "Studio yako imebaki kwa ajili ya kusoma maombi yako yakiwa ukaguzini",
+    "reviewInProgressIntro": "Sasa unaweza kuangalia bidhaa, maagizo na mapato yako. Kuchapisha, kuweka bei na kutuma vitazibwa hadi msimamizi atakapothibitisha nyaraka zako.",
+    "resubmissionTitle": "Nakala mpya za nyaraka zimeombwa",
+    "resubmissionBody": "Pakia nakala mpya za picha ambazo mkaguzi wako alitia alama",
+    "readOnlyStudioNote": "Kwa kusoma pekee nyaraka zako zikiwa kwa timu ya ukaguzi. Zana za kuuza zifunguliwe baada ya kuthibitishwa.",
+    "viewReviewStatus": "Tazama hali ya ukaguzi",
+    "publishingLocked": "Kuchapisha kumewazwa hadi msimamizi athibitishe nyaraka zako za uthibitisho."
   },
   "admin": {
     "nav": "Utawala",
@@ -1725,7 +1837,11 @@
       "vendorProfileUnavailable": "Vendor Profile Unavailable",
       "vendorProfileUpdateFailed": "Vendor Profile Update Failed",
       "vendorReviewForbidden": "Huruhusiwi kukagua maombi ya wauzaji.",
-      "noVerificationDocuments": "Huwezi kuidhinisha maombi yasiyo na nyaraka za uhakiki."
+      "noVerificationDocuments": "Huwezi kuidhinisha maombi yasiyo na nyaraka za uhakiki.",
+      "documentsFrozen": "Nakala hizi hazisubiri uamuzi tena.",
+      "notTheReviewer": "Haikuwezekana kupata maombi hayo kwenye foleni yako.",
+      "reviewMissing": "Eleza muuzaji lazima arekebishe nini.",
+      "nothingSelected": "Chagua angalau nakala moja kurudishwa."
     },
     "exportCatalog": "Export Catalog",
     "exportMatches": "Export Matches",
@@ -1928,7 +2044,8 @@
     "decisionHeading": "Uamuzi",
     "decisionIntro": "Kuidhinisha hufungua dashibodi ya muuzaji na huweka kila nyaraka iliyotumwa kama imeidhinishwa. Kukatala huacha dashibodi imefungwa na hutumia sababu yako kwa muuzaji.",
     "appealSubmittedOn": "Rufaa imetumwa {date}",
-    "noticeDocumentReviewed": "Ukaguzi wa nyaraka umehifadhiwa."
+    "noticeDocumentReviewed": "Ukaguzi wa nyaraka umehifadhiwa.",
+    "noticeResubmissionRequested": "Muuzaji ameombwa nakala {count} mpya. Hatua ya uthibitishaji imefunguliwa tena."
   },
   "delivery": {
     "acceptDelivery": "Kubali mtuma",

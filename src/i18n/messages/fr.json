@@ -1054,8 +1054,11 @@
       "onboarding": "En configuration",
       "documentsApproved": "Documents vérifiés",
       "documentsPending": "Documents en attente",
+      "documentsPendingReview": "Documents en cours d'examen",
+      "documentsResubmissionRequired": "Nouvelles copies demandées",
       "documentsSubmitted": "Documents soumis",
-      "documentsRejected": "Documents refusés"
+      "documentsRejected": "Documents refusés",
+      "documentsNotSubmitted": "Documents non soumis"
     },
     "draftsPending": "{count} {objects} pas encore publiés",
     "publishWhenReady": "Publiez-les lorsqu’ils sont prêts.",
@@ -1413,7 +1416,10 @@
         "company": "Société",
         "shop": "Boutique",
         "verification": "Vérification",
-        "review": "Examen"
+        "review": "Examen",
+        "nida": "Carte d'identité",
+        "licence": "Licence",
+        "selfie": "Selfie"
       },
       "stepsAria": "Étapes d'inscription",
       "stepOf": "Étape {current} sur {total} · {step}",
@@ -1433,8 +1439,8 @@
       "shopHandleHint": "Lettres minuscules, chiffres et tirets uniquement. Cela devient votre adresse publique.",
       "shopHandlePreview": "Votre boutique sera disponible sur /{handle}",
       "verificationTitle": "Vérification",
-      "verificationIntro": "Deux documents débloquent le tableau de bord vendeur : une photo de votre visage prise maintenant et votre carte NIDA.",
-      "verificationFormIntro": "Utilisez la caméra de l'appareil pour la photo de visage. Si cet appareil n'a pas de caméra, téléversez plutôt une photo nette.",
+      "verificationIntro": "Trois éléments débloquent la boutique : votre carte NIDA, votre licence commerciale et une photo de votre visage prise maintenant.",
+      "verificationFormIntro": "Téléversez les documents un par un — chacun est enregistré dès son arrivée. La photo du visage est prise par la caméra, jamais choisie dans une galerie.",
       "privacyNote": "Ces images servent uniquement au contrôle d'identité par les administrateurs SupplyHub. Elles ne sont jamais montrées aux acheteurs ni aux autres vendeurs.",
       "submittedDocuments": "Documents que vous avez soumis",
       "resubmissionRequired": "Un administrateur vous demande d'envoyer de nouvelles copies. Lisez la note ci-dessus, puis téléversez de nouveau.",
@@ -1469,10 +1475,10 @@
         "taxCertificate": "Un numéro TIN ou une attestation de décharge fiscale."
       },
       "cameraErrors": {
-        "permissionDenied": "L'accès à la caméra a été bloqué. Autorisez-le dans les réglages du navigateur ou téléversez une photo.",
-        "unavailable": "Aucune caméra trouvée sur cet appareil. Téléversez une photo à la place.",
-        "busy": "Une autre application utilise la caméra. Fermez-la et réessayez, ou téléversez une photo.",
-        "unsupported": "Ce navigateur ne peut pas ouvrir de caméra. Téléversez une photo à la place."
+        "permissionDenied": "L'accès à la caméra a été bloqué. Autorisez-le dans les réglages du navigateur, puis rouvrez la caméra.",
+        "unavailable": "Aucune caméra sur cet appareil. Terminez le selfie sur votre téléphone.",
+        "busy": "Une autre application utilise la caméra. Fermez-la et réessayez.",
+        "unsupported": "Ce navigateur ne peut pas ouvrir de caméra. Terminez le selfie sur votre téléphone."
       },
       "documentTypes": {
         "SELFIE": "Photo de visage",
@@ -1480,18 +1486,26 @@
         "BUSINESS_LICENCE": "Licence commerciale",
         "BUSINESS_REGISTRATION_CERT": "Certificat d'enregistrement",
         "TAX_CERTIFICATE": "Attestation fiscale",
-        "OTHER": "Autre document"
+        "OTHER": "Autre document",
+        "NATIONAL_ID_FRONT": "Recto de la carte NIDA",
+        "NATIONAL_ID_BACK": "Verso de la carte NIDA"
       },
       "errors": {
         "stepClosed": "Terminez d'abord l'étape précédente.",
         "noApplication": "Impossible de trouver votre demande de vendeur. Reconnectez-vous ou contactez l'assistance.",
-        "requiredDocuments": "La photo de visage et la carte NIDA sont toutes deux obligatoires.",
+        "requiredDocuments": "Votre carte NIDA, votre licence et votre photo de visage sont obligatoires.",
         "submitFailed": "Impossible de soumettre vos documents. Réessayez.",
         "invalid_content_type": "Ce type de fichier n'est pas pris en charge. Utilisez une image JPG, PNG ou WebP, ou un PDF.",
         "invalid_file_extension": "L'extension du fichier ne correspond pas à un document accepté.",
         "file_too_large": "L'un des fichiers dépasse la taille autorisée.",
         "empty_file": "L'un des fichiers est vide. Choisissez-le de nouveau.",
-        "invalid_file_signature": "L'un des fichiers est endommagé ou n'est pas une vraie image. Exportez-le de nouveau et réessayez."
+        "invalid_file_signature": "L'un des fichiers est endommagé ou n'est pas une vraie image. Exportez-le de nouveau et réessayez.",
+        "consentRequired": "Confirmez la déclaration avant d'envoyer.",
+        "thisCaptureMissing": "Cet élément manque.",
+        "uploadRateLimited": "Trop de téléversements en une heure. Réessayez plus tard.",
+        "documentsFrozen": "Ces éléments sont déjà auprès de notre équipe de vérification.",
+        "resubmissionOutstanding": "Une de vos captures a été renvoyée pour reprise. Remplacez-la, puis soumettez de nouveau.",
+        "replaceThisCapture": "Cette capture a été renvoyée. Prenez-en une nouvelle avant de soumettre."
       },
       "reviewTitle": "Votre demande est en cours d'examen",
       "reviewIntro": "Merci {shop}. Vos documents sont auprès de notre équipe de vérification.",
@@ -1504,7 +1518,90 @@
       "reviewStep3": "En cas d'approbation, vous recevez une notification et votre studio s'ouvre aussitôt.",
       "reviewLockedTitle": "Le tableau de bord est encore verrouillé",
       "reviewLockedBody": "Vous ne pouvez pas accéder au tableau de bord vendeur ni téléverser de produits tant que la vérification n'est pas terminée. Vous recevrez un e-mail et une notification dès qu'une décision sera prise.",
-      "reviewCheckBack": "Revenez plus tard, ou consultez la section notifications de votre compte."
+      "reviewCheckBack": "Revenez plus tard, ou consultez la section notifications de votre compte.",
+      "stepTitles": {
+        "nida": "Carte d'identité nationale (NIDA)",
+        "licence": "Licence commerciale",
+        "selfie": "Selfie en direct"
+      },
+      "stepHints": {
+        "nida": "Photographiez ou scannez les deux côtés. Tout ce qui est inscrit doit rester lisible.",
+        "licence": "Toute licence commerciale en cours délivrée au nom de l'entreprise.",
+        "selfie": "Prise avec la caméra du téléphone maintenant — pas une photo enregistrée ni un écran photographié."
+      },
+      "slots": {
+        "nidaFront": {
+          "label": "Recto de la carte",
+          "hint": "Le côté avec votre photo, votre nom et votre numéro NIDA."
+        },
+        "nidaBack": {
+          "label": "Verso de la carte",
+          "hint": "À sauter seulement si votre fichier recto est un PDF montrant déjà les deux côtés."
+        },
+        "businessLicence": {
+          "label": "Licence commerciale",
+          "hint": "Photo, scan ou PDF. Le numéro et la date d'expiration doivent être lisibles."
+        },
+        "selfie": {
+          "label": "Selfie en direct",
+          "hint": "Regardez la caméra en pleine lumière. Un seul visage, sans lunettes ni chapeau."
+        }
+      },
+      "required": "Obligatoire",
+      "recommended": "Recommandé",
+      "stepCounter": "Élément {current} sur {total}",
+      "stepOfCaptures": "Vérification · élément {current} sur {total} · {done} terminés",
+      "captureProgressAria": "{done} éléments de vérification sur {total} terminés",
+      "captureStepsAria": "Étapes de vérification",
+      "back": "Retour",
+      "reviewCaptures": "Vérifier les éléments",
+      "saving": "Enregistrement…",
+      "saved": "Enregistré",
+      "saveFailedShort": "Échec du téléversement",
+      "retry": "Réessayer",
+      "uploadFailed": "Impossible d'enregistrer ce fichier. Vérifiez votre connexion, puis réessayez.",
+      "removeFailed": "Impossible de retirer cet élément. Réessayez.",
+      "checkingDevice": "Vérification de cet appareil…",
+      "cameraOnlyNote": "La photo du visage vient de la caméra uniquement. Une image de galerie n'est jamais acceptée.",
+      "selfieNotVerifiedNote": "Examinez la photo. Un administrateur la compare à votre carte, à la main — rien n'est apparié automatiquement.",
+      "useThisPhoto": "Utiliser cette photo",
+      "captureRequestedAgain": "Un administrateur a demandé une nouvelle copie de cet élément.",
+      "openDocument": "Ouvrir le document",
+      "uploadedOn": "Téléversé le {date}",
+      "fileSize": "{size} Ko",
+      "replace": "Remplacer",
+      "savedCaptures": "Éléments enregistrés à ce jour",
+      "consent": "Je confirme que ces documents sont les miens et exacts, et j'accepte une vérification manuelle par un administrateur SupplyHub.",
+      "reviewWindow": "La vérification par un administrateur peut prendre jusqu'à 24 heures.",
+      "studioLink": "Ouvrir ma boutique",
+      "summaryTitle": "Vérifiez avant d'envoyer",
+      "summaryIntro": "C'est exactement ce qu'un administrateur verra. Renvoyez de nouvelles copies depuis les étapes ci-dessus si quelque chose cloche.",
+      "summaryReady": "Enregistré",
+      "summaryAbsent": "Manquant",
+      "summaryManualNote": "Une personne compare votre selfie à votre carte. SupplyHub n'utilise aucune reconnaissance faciale ni vérification automatique d'identité.",
+      "handoff": {
+        "title": "Terminez le selfie sur votre téléphone",
+        "body": "La webcam d'un ordinateur n'est pas une capture d'identité fiable, la photo du visage est donc prise sur votre téléphone. Scannez ce code, connectez-vous en tant que ce vendeur si le téléphone le demande, puis prenez la photo.",
+        "show": "Afficher le code QR",
+        "working": "Création du code…",
+        "qrAlt": "Code QR ouvrant la capture du selfie sur un téléphone",
+        "copy": "Copier le lien",
+        "copied": "Lien copié",
+        "expiresIn": "Ce code cesse de fonctionner dans {time}.",
+        "expired": "Ce code a expiré.",
+        "newLink": "Créer un nouveau code",
+        "again": "Nouveau code",
+        "refresh": "Rafraîchir cette page",
+        "refreshHint": "Les captures prises sur votre téléphone sont enregistrées dans ce dossier. Rafraîchissez cette page pour les voir ici.",
+        "secureNote": "Le code fonctionne une fois, expire au bout de 10 minutes et ne connecte jamais personne.",
+        "insecureNote": "Cette adresse n'est pas en https, un navigateur ne peut donc pas ouvrir la caméra. Ouvrez le site publié sur votre téléphone.",
+        "failed": "Impossible de créer un code. Réessayez.",
+        "claimed": "Transfert accepté — prenez le selfie sur cet appareil. Vos documents déjà téléversés sont ici.",
+        "otherAccount": "Ce code a été créé par un autre compte. Connectez-vous comme le vendeur qui l'a demandé, puis scannez-le à nouveau.",
+        "invalid": "Ce code a expiré ou a déjà été utilisé. Créez-en un nouveau depuis votre ordinateur."
+      },
+      "outstandingNote": "Un vérificateur a demandé {count} de ces captures. Remplacez-les avant de soumettre.",
+      "summaryReplace": "Nouvelle capture requise"
     },
     "reasonInitial": "Stock initial",
     "overviewShopLink": "Réglages de la boutique",
@@ -1582,7 +1679,22 @@
     "editShop": "Modifier la boutique",
     "recentlyUpdated": "Annonces modifiées récemment",
     "recentlyUpdatedEyebrow": "Catalogue",
-    "recentlyUpdatedEmptyBody": "Ajoutez votre premier produit : il apparaîtra ici avec son prix et son stock."
+    "recentlyUpdatedEmptyBody": "Ajoutez votre premier produit : il apparaîtra ici avec son prix et son stock.",
+    "reviewResubmit": "Demander de nouvelles copies",
+    "reviewResubmitBody": "Renvoyer une ou plusieurs captures sans rejeter tout le dossier. Le vendeur corrige puis renvoie.",
+    "requestResubmission": "Demander une nouvelle soumission",
+    "resubmitPending": "Envoi…",
+    "resubmitDocuments": "Quels éléments",
+    "resubmitReason": "Ce qui doit être corrigé",
+    "resubmitReasonPlaceholder": "Par exemple : le verso est flou et le selfie est un écran photographié.",
+    "reviewInProgressTitle": "Votre demande est en cours d'examen",
+    "reviewInProgressBody": "Votre studio reste consultable pendant l'examen",
+    "reviewInProgressIntro": "Vous pouvez consulter vos annonces, vos commandes et vos revenus. La publication, la tarification et l'expédition restent verrouillées jusqu'à ce qu'un administrateur approuve vos documents.",
+    "resubmissionTitle": "Nouvelles copies de documents demandées",
+    "resubmissionBody": "Téléversez de nouvelles copies des clichés signalés par votre examinateur",
+    "readOnlyStudioNote": "Lecture seule tant que vos documents sont avec l'équipe d'examen. Les outils de vente s'ouvrent après approbation.",
+    "viewReviewStatus": "Voir l'état de l'examen",
+    "publishingLocked": "La publication est verrouillée jusqu'à l'approbation de vos documents de vérification par un administrateur."
   },
   "admin": {
     "nav": "Administration",
@@ -1725,7 +1837,11 @@
       "vendorProfileUnavailable": "Vendor Profile Unavailable",
       "vendorProfileUpdateFailed": "Vendor Profile Update Failed",
       "vendorReviewForbidden": "Vous n’êtes pas autorisé à vérifier les demandes de vendeurs.",
-      "noVerificationDocuments": "Vous ne pouvez pas approuver une demande sans documents de vérification."
+      "noVerificationDocuments": "Vous ne pouvez pas approuver une demande sans documents de vérification.",
+      "documentsFrozen": "Ces éléments n'attendent plus de décision.",
+      "notTheReviewer": "Impossible de trouver ce dossier dans votre file.",
+      "reviewMissing": "Expliquez ce que le vendeur doit corriger.",
+      "nothingSelected": "Choisissez au moins un élément à renvoyer."
     },
     "exportCatalog": "Export Catalog",
     "exportMatches": "Export Matches",
@@ -1928,7 +2044,8 @@
     "decisionHeading": "Décision",
     "decisionIntro": "Approuver déverrouille le tableau de bord vendeur et marque chaque document soumis comme approuvé. Rejeter laisse le tableau de bord verrouillé et envoie votre raison au vendeur.",
     "appealSubmittedOn": "Recours soumis le {date}",
-    "noticeDocumentReviewed": "Révision du document enregistrée."
+    "noticeDocumentReviewed": "Révision du document enregistrée.",
+    "noticeResubmissionRequested": "Le vendeur a été invité à fournir {count} nouveau(x) élément(s). L'étape de vérification est rouverte."
   },
   "delivery": {
     "acceptDelivery": "Accepter la livraison",

@@ -10,6 +10,7 @@ import {
   onboardingHref,
   type OnboardingStep,
 } from "@/features/vendors/onboarding";
+import { canReadStudio } from "@/features/vendors/verification";
 
 import type { Actor } from "./actor";
 import {
@@ -27,9 +28,12 @@ export async function requireActor(nextPath = "/account"): Promise<Actor> {
 
   if (!actor) {
     // A social session that has not entered its emailed code is signed out everywhere
-    // except here, where it is sent back to the step that finishes it.
+    // except here, where it is sent back to the step that finishes it. The destination travels
+    // with it: a seller who scanned a verification handoff on a phone that then asked them to sign
+    // in with Google would otherwise arrive back at the studio overview with the one-time code
+    // already burned on a page they never saw.
     if (await getPendingSignIn()) {
-      redirect("/verify-sign-in");
+      redirect(`/verify-sign-in?next=${encodeURIComponent(safeNextPath(nextPath, "/account"))}`);
     }
 
     redirect(`/sign-in?next=${encodeURIComponent(safeNextPath(nextPath, "/account"))}`);
@@ -80,14 +84,56 @@ export async function requireApprovedVendor(
 }
 
 /**
+ * Read access to the seller studio.
+ *
+ * A seller whose pack is with the review team, or who was refused, still has a shop and still has
+ * things to fix — the dashboard is where they see what they sent and what is missing. This opens
+ * that view without opening trading: every action that publishes a listing, prices an item, ships
+ * an order or moves money still calls `requireApprovedVendor()` or `isVerifiedSeller()`, so a
+ * pending seller reading their own numbers cannot turn a read door into a trading one.
+ */
+export async function requireVendorStudioRead(
+  nextPath = "/vendor",
+): Promise<{ actor: Actor; vendorId: string; canTrade: boolean }> {
+  const actor = await requireActor(nextPath);
+
+  if (actor.role === "ADMIN") {
+    redirect("/admin/products");
+  }
+
+  if (!actor.vendor) {
+    redirect(canApplyForVendor(actor) ? "/vendor/onboarding" : "/account?denied=vendor");
+  }
+
+  // A suspended shop keeps nothing, not even the read view. /vendor is where that seller is
+  // told, and it stays the only screen that explains a suspension.
+  if (!canReadStudio(actor.vendor)) {
+    redirect("/vendor");
+  }
+
+  return {
+    actor,
+    vendorId: actor.vendor.id,
+    canTrade: isApprovedVendor(actor) && isVerifiedSeller(actor),
+  };
+}
+
+/**
  * Access rule for the four-step seller onboarding surface, including the in-review page.
  *
  * Skipping is refused from the persisted step timestamps, never from a query string, so a
  * seller cannot reach verification by typing the URL. A shop that is already approved and
  * verified has no reason to be here and is sent to its dashboard.
+ *
+ * `returnTo` is the address the visitor actually asked for, query included. A signed-out phone
+ * that scanned a verification handoff QR only carries its single-use token in `?handoff=`, so a
+ * bare step path would drop it through the sign-in redirect and the code would expire unseen.
  */
-export async function requireOnboardingAccess(step: OnboardingStep) {
-  const actor = await requireActor(`/vendor/onboarding/${step}`);
+export async function requireOnboardingAccess(
+  step: OnboardingStep,
+  returnTo = `/vendor/onboarding/${step}`,
+) {
+  const actor = await requireActor(returnTo);
   const database = getDatabase();
 
   if (actor.role === "ADMIN") {
@@ -103,6 +149,9 @@ export async function requireOnboardingAccess(step: OnboardingStep) {
       companyName: true,
       name: true,
       slug: true,
+      // The note an administrator wrote is part of the gate's answer, not an extra read: step four
+      // has to show a refused seller *why*, and this row is already in flight.
+      reviewNote: true,
       companyCompletedAt: true,
       shopCompletedAt: true,
       verificationSubmittedAt: true,

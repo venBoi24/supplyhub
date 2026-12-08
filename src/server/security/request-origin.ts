@@ -1,5 +1,8 @@
 import "server-only";
 
+import { getServerEnv } from "@/lib/config/env";
+import { isLoopbackHostname, lanAddresses } from "@/lib/security/network-address";
+
 /** The two parts of a request this check reads. Structural, so a route handler passes straight in. */
 interface OriginBearingRequest {
   url: string;
@@ -62,4 +65,110 @@ export function isSameOriginWrite(request: OriginBearingRequest): boolean {
   if (!sent) return false;
 
   return selfHosts(request).has(sent) && secFetchSite !== "cross-site";
+}
+
+/**
+ * The address to put inside a device-hopping link — a QR the seller scans with a phone.
+ *
+ * Three things have to be true at once, and they pull in different directions:
+ *
+ * - **It must be reachable from another device.** `localhost` and `127.0.0.1` are never the answer,
+ *   because a phone resolves them to itself and reports that the server is not available. That is
+ *   the whole class of bug this function exists to prevent.
+ * - **It must still be right after deployment.** The address the seller is looking at is the
+ *   correct one in production, where the app is served from its real domain on every device. In
+ *   development the same rule would print a laptop-only address, so the two cases are ordered
+ *   differently and only development is allowed to name a local network address.
+ * - **It must not be whatever a request claims.** `Host` and `X-Forwarded-Host` are attacker
+ *   content in the general case, and a handoff token is a credential-shaped thing: a QR that
+ *   followed a forged host would mail a live code to someone else's domain. So in production the
+ *   configured public URL outranks every header, and a header is only trusted for the
+ *   *shape* of the address (port) when it agrees with it.
+ *
+ * Order, therefore:
+ *
+ * 1. production: the configured site URL, when it is a real origin and not loopback;
+ * 2. the address this request came to (`X-Forwarded-Host` then `Host`), when it is not loopback —
+ *    which is the normal production path when no URL is configured, and the normal development
+ *    path when the studio is already open at a LAN or tunnel address;
+ * 3. development only: this machine's own network address, on the port the dev server is answering,
+ *    so a QR minted from a `localhost` tab still opens on the phone;
+ * 4. otherwise `null`, and the caller fails closed rather than printing an unscannable code.
+ */
+export function scannableOrigin(input: {
+  headers: Headers;
+  /** Test seam; defaults to the validated server environment. */
+  siteUrl?: string | null;
+  /** Test seam; defaults to `NODE_ENV` from the validated server environment. */
+  production?: boolean;
+  /** Test seam; defaults to this machine's interface table. */
+  lan?: readonly string[];
+}): string | null {
+  const headers = input.headers;
+  // The environment is only read for whatever the caller did not decide. An injected `siteUrl: null`
+  // means "this deployment configured nothing", not "go and look", and these tests prove that
+  // distinction because a rule about addresses should not need a database URL to be checkable.
+  const env =
+    input.siteUrl === undefined || input.production === undefined ? getServerEnv() : undefined;
+  const production = input.production ?? env?.NODE_ENV === "production";
+  const siteUrl = input.siteUrl ?? env?.NEXT_PUBLIC_SITE_URL ?? null;
+  const configured = absoluteOrigin(siteUrl);
+
+  const forwardedHost = hostOf(headers.get("x-forwarded-host")?.split(",")[0]);
+  const host = forwardedHost ?? hostOf(headers.get("host"));
+  const forwardedProto = normalizedProto(headers.get("x-forwarded-proto"));
+
+  // A deployment's own configuration is the authority: it is the domain the seller's phone can
+  // reach from anywhere, and it cannot be changed by the request in front of it.
+  if (production && configured && !isLoopbackHostname(configured.hostname)) {
+    return configured.origin;
+  }
+
+  if (host && !isLoopbackHostname(host)) {
+    // Behind a TLS terminator the forwarded protocol is the public one; a plain local server has
+    // no such header and no certificate, so assuming https there produces a link that fails on the
+    // first tap with a certificate error.
+    const protocol = forwardedProto ?? (production ? "https" : "http");
+    return `${protocol}://${host}`;
+  }
+
+  // The tab is open at a loopback name. In production that means a health check or a probe, and a
+  // LAN address would be both wrong and a leak, so the caller is told there is no link to show.
+  if (production) return null;
+
+  const address = (input.lan ?? lanAddresses())[0];
+  const port = portOf(host);
+  if (!address) return null;
+
+  return `http://${address}${port ? `:${port}` : ""}`;
+}
+
+/** `scheme://host[:port]` plus the bare hostname, or null for a value that is not an absolute URL. */
+function absoluteOrigin(
+  value: string | null | undefined,
+): { origin: string; hostname: string } | null {
+  const trimmed = value?.trim();
+  if (!trimmed) return null;
+
+  try {
+    const url = new URL(trimmed);
+    if (url.protocol !== "http:" && url.protocol !== "https:") return null;
+    return { origin: url.origin, hostname: url.hostname };
+  } catch {
+    return null;
+  }
+}
+
+function normalizedProto(value: string | null | undefined): "http" | "https" | null {
+  const proto = value?.split(",")[0]?.trim().toLowerCase();
+  return proto === "http" || proto === "https" ? proto : null;
+}
+
+/** The `host[:port]` port, or null when the value carries none. Bracketed IPv6 has no port here. */
+function portOf(host: string | null): string | null {
+  if (!host) return null;
+  const index = host.lastIndexOf(":");
+  if (index === -1 || host.indexOf("]", index) !== -1) return null;
+  const port = host.slice(index + 1);
+  return /^\d+$/.test(port) ? port : null;
 }

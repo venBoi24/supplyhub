@@ -13,6 +13,7 @@ import { getDatabase } from "@/server/db/client";
 import { notifyUser } from "@/server/delivery/notifications";
 import {
   decidePendingVendorDocuments,
+  requestVendorResubmission,
   reviewVendorDocument,
   type VendorDocumentDecision,
 } from "@/server/vendors/documents";
@@ -342,4 +343,83 @@ export async function reviewVendorDocumentAction(
 
   revalidatePath("/admin/vendors");
   return { status: "success", message: t("admin.noticeDocumentReviewed") };
+}
+
+/**
+ * Ask the seller for new copies of named captures, without rejecting the application.
+ *
+ * The third answer an administrator needs. Approving a blurry scan is the failure a manual review
+ * exists to prevent, and rejecting the whole studio forces an appeal over one bad photograph, so
+ * this moves only the named rows to `RESUBMISSION_REQUIRED` and reopens the verification step with
+ * the reason attached. A reason is mandatory, the captures are named explicitly, and the seller is
+ * the only other party who can read either.
+ */
+export async function requestVendorResubmissionAction(
+  _previousState: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  const actor = await getSessionActor();
+  const { t } = await getServerI18n();
+
+  if (!actor) {
+    redirect("/sign-in?next=/admin/vendors");
+  }
+
+  if (!canReviewVendorApplication(actor)) {
+    return { status: "error", message: t("admin.errors.vendorReviewForbidden") };
+  }
+
+  const parsed = z
+    .object({
+      vendorId: z.uuid(),
+      reason: z.string().trim().min(5).max(500),
+      documentIds: z.array(z.uuid()).min(1).max(24),
+    })
+    .safeParse({
+      vendorId: formValue(formData, "vendorId"),
+      reason: formValue(formData, "reason"),
+      documentIds: formData
+        .getAll("documentIds")
+        .filter((value): value is string => typeof value === "string"),
+    });
+
+  if (!parsed.success) {
+    return { status: "error", fieldErrors: firstFieldErrors(parsed.error) };
+  }
+
+  const result = await requestVendorResubmission({
+    vendorId: parsed.data.vendorId,
+    reviewerId: actor.id,
+    documentIds: parsed.data.documentIds,
+    reason: parsed.data.reason,
+  });
+
+  if (!result.ok) {
+    return {
+      status: "error",
+      message:
+        result.error === "reason_required"
+          ? t("validation.explainDecisionToVendor")
+          : result.error === "nothing_selected"
+            ? t("admin.errors.nothingSelected")
+            : result.error === "already_decided"
+              ? t("admin.errors.documentsFrozen")
+              : t("admin.errors.notTheReviewer"),
+    };
+  }
+
+  logger.info("vendor.resubmission_requested_by_admin", {
+    actorId: actor.id,
+    vendorId: parsed.data.vendorId,
+    documents: result.documentCount,
+  });
+
+  revalidatePath("/admin/vendors");
+  revalidatePath(`/admin/vendors/${parsed.data.vendorId}`);
+  revalidatePath("/vendor");
+
+  return {
+    status: "success",
+    message: t("admin.noticeResubmissionRequested", { count: String(result.documentCount) }),
+  };
 }

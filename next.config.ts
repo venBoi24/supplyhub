@@ -1,6 +1,35 @@
 import type { NextConfig } from "next";
 
+import { lanAddresses } from "./src/lib/security/network-address";
+
 const isProduction = process.env.NODE_ENV === "production";
+
+/**
+ * Hostnames allowed to load the dev runtime, beyond `localhost` and the name `next dev` started on.
+ *
+ * Next serves its client chunks only for origins listed here, so a phone that opens the studio at a
+ * network address gets HTML that paints and then stops: the page looks half-built and no button
+ * works. Discovering the machine's own addresses at config time is what makes "scan this QR with my
+ * phone" work on any network without editing this file, and it is development-only — the deployed
+ * app serves its own public domain and needs nothing here.
+ *
+ * A DHCP lease that moves the address needs a dev-server restart, because this is read once. For a
+ * tunnel or a fixed host that discovery cannot see, `DEV_ALLOWED_ORIGINS` adds entries (comma or
+ * space separated, hostname only — no scheme, no port).
+ */
+function devAllowedOrigins(): string[] {
+  const configured = (process.env.DEV_ALLOWED_ORIGINS ?? "")
+    .split(/[\s,]+/)
+    .map((entry) =>
+      entry
+        .trim()
+        .replace(/^[a-z]+:\/\//i, "")
+        .replace(/\/.*$/, ""),
+    )
+    .filter(Boolean);
+
+  return [...new Set(["127.0.0.1", ...lanAddresses(), ...configured])];
+}
 
 const contentSecurityPolicy = [
   "default-src 'self'",
@@ -43,13 +72,20 @@ const PERMISSIONS_BASE = "geolocation=(self), microphone=(), payment=(), usb=()"
 const DENY_CAMERA = `camera=(), ${PERMISSIONS_BASE}`;
 const ALLOW_SELF_CAMERA = `camera=(self), ${PERMISSIONS_BASE}`;
 
+/**
+ * Every page whose seller or courier has to point a real camera at themselves. Two captures need
+ * it — the courier identity photo and the seller's live selfie — and nothing else may have it, so
+ * the list is also the negative lookahead that denies camera everywhere below the site root.
+ */
+const CAMERA_ROUTES = ["/courier/identity", "/vendor/onboarding/verification"];
+
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   cacheComponents: true,
   partialPrefetching: true,
-  // Development only: the courier session runs on 127.0.0.1 so it keeps its own cookie
-  // jar, and Next serves the client runtime only for origins listed here.
-  ...(isProduction ? {} : { allowedDevOrigins: ["127.0.0.1"] }),
+  // Development only: the courier session runs on 127.0.0.1 so it keeps its own cookie jar, and
+  // Next serves the client runtime to the phone-class origins the seller handoff points at.
+  ...(isProduction ? {} : { allowedDevOrigins: devAllowedOrigins() }),
   serverExternalPackages: ["nodemailer"],
   experimental: {
     // Product images are validated and capped at 5 MB; leave headroom for multipart overhead.
@@ -64,16 +100,18 @@ const nextConfig: NextConfig = {
     },
   },
   async headers() {
+    const denied = CAMERA_ROUTES.map((route) => `${route.slice(1)}$`).join("|");
+
     return [
       {
-        // Path-scoped so the live selfie is the only route the camera is ever offered on.
-        source: "/((?!courier/identity$).*)",
+        // Path-scoped so the two live captures are the only routes the camera is ever offered on.
+        source: `/((?!${denied}).*)`,
         headers: securityHeaders(DENY_CAMERA),
       },
-      {
-        source: "/courier/identity",
+      ...CAMERA_ROUTES.map((route) => ({
+        source: route,
         headers: securityHeaders(ALLOW_SELF_CAMERA),
-      },
+      })),
       {
         // Always revalidate the worker so a deploy cannot keep serving old chunks.
         source: "/service-worker.js",

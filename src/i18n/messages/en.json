@@ -1054,8 +1054,11 @@
       "onboarding": "Setting up",
       "documentsApproved": "Documents verified",
       "documentsPending": "Documents pending",
+      "documentsPendingReview": "Documents under review",
+      "documentsResubmissionRequired": "New copies requested",
       "documentsSubmitted": "Documents submitted",
-      "documentsRejected": "Documents rejected"
+      "documentsRejected": "Documents rejected",
+      "documentsNotSubmitted": "Documents not submitted"
     },
     "draftsPending": "{count} {objects} not yet published",
     "publishWhenReady": "Publish them when they are ready.",
@@ -1413,7 +1416,10 @@
         "company": "Company",
         "shop": "Shop",
         "verification": "Verification",
-        "review": "Review"
+        "review": "Review",
+        "nida": "National ID",
+        "licence": "Licence",
+        "selfie": "Selfie"
       },
       "stepsAria": "Onboarding steps",
       "stepOf": "Step {current} of {total} · {step}",
@@ -1433,8 +1439,8 @@
       "shopHandleHint": "Lowercase letters, numbers and dashes. This becomes your public address.",
       "shopHandlePreview": "Your storefront will live at /{handle}",
       "verificationTitle": "Verification",
-      "verificationIntro": "Two documents unlock the seller dashboard: a photo of your face taken now, and your NIDA card.",
-      "verificationFormIntro": "Use your device camera for the face photo. If this device has no camera, upload a clear photo instead.",
+      "verificationIntro": "Three captures unlock the studio: your NIDA card, your business licence, and a photo of your face taken now.",
+      "verificationFormIntro": "Upload the documents one at a time — each is saved as soon as it arrives. The face photo is taken with a camera, never picked from a gallery.",
       "privacyNote": "These images are only for identity checks by SupplyHub administrators. They are never shown to buyers or to other sellers.",
       "submittedDocuments": "Documents you have submitted",
       "resubmissionRequired": "An administrator asked you to send new copies. Read the note above, then upload again.",
@@ -1469,10 +1475,10 @@
         "taxCertificate": "A TIN certificate or a tax clearance document."
       },
       "cameraErrors": {
-        "permissionDenied": "Camera access was blocked. Allow it in your browser settings, or upload a photo instead.",
-        "unavailable": "No camera was found on this device. Upload a photo instead.",
-        "busy": "Another app is using the camera. Close it and try again, or upload a photo.",
-        "unsupported": "This browser cannot open a camera. Upload a photo instead."
+        "permissionDenied": "Camera access was blocked. Allow it in your browser settings, then open the camera again.",
+        "unavailable": "No camera was found on this device. Finish the selfie on your phone instead.",
+        "busy": "Another app is using the camera. Close it and try again.",
+        "unsupported": "This browser cannot open a camera. Finish the selfie on your phone instead."
       },
       "documentTypes": {
         "SELFIE": "Face photo",
@@ -1480,18 +1486,26 @@
         "BUSINESS_LICENCE": "Business licence",
         "BUSINESS_REGISTRATION_CERT": "Registration certificate",
         "TAX_CERTIFICATE": "Tax certificate",
-        "OTHER": "Other document"
+        "OTHER": "Other document",
+        "NATIONAL_ID_FRONT": "NIDA card front",
+        "NATIONAL_ID_BACK": "NIDA card back"
       },
       "errors": {
         "stepClosed": "Finish the previous step first.",
         "noApplication": "We could not find your seller application. Sign in again or contact support.",
-        "requiredDocuments": "A face photo and your NIDA card are both required.",
+        "requiredDocuments": "Your NIDA card, your business licence and your face photo are all required.",
         "submitFailed": "We could not submit your documents. Try again.",
         "invalid_content_type": "That file type is not supported. Use a JPG, PNG or WebP image, or a PDF.",
         "invalid_file_extension": "The file extension does not match a document we accept.",
         "file_too_large": "One of the files is larger than the allowed size.",
         "empty_file": "One of the files is empty. Choose it again.",
-        "invalid_file_signature": "One of the files is damaged or is not a real image. Export it again and retry."
+        "invalid_file_signature": "One of the files is damaged or is not a real image. Export it again and retry.",
+        "consentRequired": "Please confirm the declaration before you submit.",
+        "thisCaptureMissing": "This capture is missing.",
+        "uploadRateLimited": "Too many uploads in one hour. Try again a little later.",
+        "documentsFrozen": "These captures are already with our review team.",
+        "resubmissionOutstanding": "One of your captures was sent back for a new one. Replace it, then submit again.",
+        "replaceThisCapture": "This capture was sent back. Take a new one before you submit."
       },
       "reviewTitle": "Your application is under review",
       "reviewIntro": "Thank you, {shop}. Your documents are with our review team.",
@@ -1504,7 +1518,90 @@
       "reviewStep3": "If approved you get a notification, and your studio unlocks straight away.",
       "reviewLockedTitle": "The dashboard is still locked",
       "reviewLockedBody": "You cannot enter the seller dashboard or upload products until verification is complete. You will get an email and a notification as soon as there is a decision.",
-      "reviewCheckBack": "Come back later, or check the notifications section of your account."
+      "reviewCheckBack": "Come back later, or check the notifications section of your account.",
+      "stepTitles": {
+        "nida": "National ID (NIDA) card",
+        "licence": "Business licence",
+        "selfie": "Live selfie"
+      },
+      "stepHints": {
+        "nida": "Photograph or scan both sides. Everything printed on the card must stay readable.",
+        "licence": "Any current trading or business licence issued in the company's name.",
+        "selfie": "Taken with a phone camera right now — not a saved photo and not a picture of a screen."
+      },
+      "slots": {
+        "nidaFront": {
+          "label": "Card front",
+          "hint": "The side with your photo, name and NIDA number."
+        },
+        "nidaBack": {
+          "label": "Card back",
+          "hint": "Skip this only if your front upload is a PDF that already shows both sides."
+        },
+        "businessLicence": {
+          "label": "Business licence",
+          "hint": "A photo, scan or PDF. The licence number and expiry date must be readable."
+        },
+        "selfie": {
+          "label": "Live selfie",
+          "hint": "Look straight at the camera in normal light. One face, no sunglasses and no hat."
+        }
+      },
+      "required": "Required",
+      "recommended": "Recommended",
+      "stepCounter": "Capture {current} of {total}",
+      "stepOfCaptures": "Verification · capture {current} of {total} · {done} complete",
+      "captureProgressAria": "{done} of {total} verification captures complete",
+      "captureStepsAria": "Verification capture steps",
+      "back": "Back",
+      "reviewCaptures": "Review captures",
+      "saving": "Saving…",
+      "saved": "Saved",
+      "saveFailedShort": "Upload failed",
+      "retry": "Retry",
+      "uploadFailed": "We could not save that upload. Check your connection, then retry.",
+      "removeFailed": "We could not remove that capture. Try again.",
+      "checkingDevice": "Checking this device…",
+      "cameraOnlyNote": "The face photo comes from the camera only. A gallery image is never accepted.",
+      "selfieNotVerifiedNote": "Look the photo over. An administrator compares it with your card by hand — nothing is matched automatically.",
+      "useThisPhoto": "Use this photo",
+      "captureRequestedAgain": "An administrator asked for a new copy of this capture.",
+      "openDocument": "Open document",
+      "uploadedOn": "Uploaded {date}",
+      "fileSize": "{size} KB",
+      "replace": "Replace",
+      "savedCaptures": "Captures saved so far",
+      "consent": "I confirm these documents are mine and are accurate, and I agree to a manual review by a SupplyHub administrator.",
+      "reviewWindow": "Admin review may take up to 24 hours.",
+      "studioLink": "Open your studio",
+      "summaryTitle": "Review before you submit",
+      "summaryIntro": "This is exactly what an administrator will see. Send new copies from the steps above if anything is wrong.",
+      "summaryReady": "Saved",
+      "summaryAbsent": "Missing",
+      "summaryManualNote": "A person compares your selfie with your card. SupplyHub runs no face recognition and no automatic identity check.",
+      "handoff": {
+        "title": "Finish the selfie on your phone",
+        "body": "A laptop webcam is not a dependable identity capture, so the face photo is taken on your phone. Scan this code, sign in as this seller if the phone asks, and take the photo there.",
+        "show": "Show QR code",
+        "working": "Creating the code…",
+        "qrAlt": "QR code that opens your selfie capture on a phone",
+        "copy": "Copy link",
+        "copied": "Link copied",
+        "expiresIn": "This code stops working in {time}.",
+        "expired": "This code has expired.",
+        "newLink": "Create a new code",
+        "again": "New code",
+        "refresh": "Refresh this page",
+        "refreshHint": "Captures you take on your phone are saved to this application. Refresh this page to see them here.",
+        "secureNote": "The code works once, expires in 10 minutes and never signs anybody in.",
+        "insecureNote": "This address is not https, so a browser here cannot open a camera. Open the published site on your phone to finish the selfie.",
+        "failed": "We could not create a handoff code. Try again.",
+        "claimed": "Handoff accepted — take the selfie on this device. The documents you already uploaded are here.",
+        "otherAccount": "That code was created by a different account. Sign in as the seller who asked for it, then scan it again.",
+        "invalid": "That code has expired or was already used. Create a new one from your computer."
+      },
+      "outstandingNote": "A reviewer asked for {count} of these captures again. Replace them before you submit.",
+      "summaryReplace": "Needs a new capture"
     },
     "reasonInitial": "Opening stock",
     "overviewShopLink": "Shop settings",
@@ -1582,7 +1679,22 @@
     "editShop": "Edit shop",
     "recentlyUpdated": "Recently updated listings",
     "recentlyUpdatedEyebrow": "Catalogue",
-    "recentlyUpdatedEmptyBody": "Add your first product and it appears here with its price and stock."
+    "recentlyUpdatedEmptyBody": "Add your first product and it appears here with its price and stock.",
+    "reviewResubmit": "Ask for new copies",
+    "reviewResubmitBody": "Send one or more captures back without rejecting the whole application. The seller fixes them and submits again.",
+    "requestResubmission": "Request resubmission",
+    "resubmitPending": "Sending…",
+    "resubmitDocuments": "Which captures",
+    "resubmitReason": "What has to be fixed",
+    "resubmitReasonPlaceholder": "For example: the card back is blurry and the selfie is a screen photo.",
+    "reviewInProgressTitle": "Your application is under review",
+    "reviewInProgressBody": "Your studio stays open for reading while the review is in progress",
+    "reviewInProgressIntro": "You can review your listings, orders and earnings now. Publishing, pricing and shipping stay locked until an administrator approves your documents.",
+    "resubmissionTitle": "New document copies requested",
+    "resubmissionBody": "Upload new copies of the captures your reviewer marked",
+    "readOnlyStudioNote": "Read-only while your documents are with the review team. Selling tools open after approval.",
+    "viewReviewStatus": "View review status",
+    "publishingLocked": "Publishing is locked until an administrator approves your verification documents."
   },
   "admin": {
     "nav": "Administration",
@@ -1725,7 +1837,11 @@
       "vendorProfileUnavailable": "Vendor Profile Unavailable",
       "vendorProfileUpdateFailed": "Vendor Profile Update Failed",
       "vendorReviewForbidden": "You are not allowed to review vendor applications.",
-      "noVerificationDocuments": "You cannot approve an application that has no verification documents."
+      "noVerificationDocuments": "You cannot approve an application that has no verification documents.",
+      "documentsFrozen": "Those captures are no longer waiting for a decision.",
+      "notTheReviewer": "We could not find that application in your queue.",
+      "reviewMissing": "Explain what the seller has to fix.",
+      "nothingSelected": "Choose at least one capture to send back."
     },
     "exportCatalog": "Export Catalog",
     "exportMatches": "Export Matches",
@@ -1928,7 +2044,8 @@
     "decisionHeading": "Decision",
     "decisionIntro": "Approving unlocks the seller dashboard and marks every submitted document as approved. Rejecting keeps the dashboard locked and sends the seller your reason.",
     "appealSubmittedOn": "Appeal submitted on {date}",
-    "noticeDocumentReviewed": "Document review saved."
+    "noticeDocumentReviewed": "Document review saved.",
+    "noticeResubmissionRequested": "The seller was asked for {count} new capture(s). The verification step is open again."
   },
   "delivery": {
     "acceptDelivery": "Accept delivery",

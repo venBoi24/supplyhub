@@ -13,7 +13,7 @@ import { StudioPageHead } from "@/components/vendor/studio-page-head";
 import { formatMoney } from "@/features/catalog/money";
 import { getStudioProductStats, listVendorProducts } from "@/features/catalog/vendor-queries";
 import { getServerI18n } from "@/i18n/server";
-import { requireApprovedVendor } from "@/server/auth/guards";
+import { requireVendorStudioRead } from "@/server/auth/guards";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getServerI18n();
@@ -46,9 +46,9 @@ async function ProductsContent({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const [{ t }, { vendorId }, params] = await Promise.all([
+  const [{ t }, { vendorId, canTrade }, params] = await Promise.all([
     getServerI18n(),
-    requireApprovedVendor("/vendor/products"),
+    requireVendorStudioRead("/vendor/products"),
     searchParams,
   ]);
   const [products, stats] = await Promise.all([
@@ -70,14 +70,22 @@ async function ProductsContent({
           published: stats.published,
         })}
         action={
-          <Button asChild size="sm">
-            <Link href="/vendor/products/new">
-              <Plus className="size-4" aria-hidden="true" />
-              {t("studio.addObject")}
-            </Link>
-          </Button>
+          canTrade ? (
+            <Button asChild size="sm">
+              <Link href="/vendor/products/new">
+                <Plus className="size-4" aria-hidden="true" />
+                {t("studio.addObject")}
+              </Link>
+            </Button>
+          ) : null
         }
       />
+
+      {canTrade ? null : (
+        <Notice tone="warning" className="mb-4">
+          {t("studio.publishingLocked")}
+        </Notice>
+      )}
 
       {published ? (
         <Notice tone="success" className="mb-4">

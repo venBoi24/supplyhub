@@ -34,6 +34,7 @@ import {
 } from "@/features/vendors/overview";
 import { getVendorOverviewSeries } from "@/features/vendors/overview-queries";
 import { getVendorForOwner } from "@/features/vendors/queries";
+import { needsResubmission } from "@/features/vendors/verification";
 import { getServerI18n } from "@/i18n/server";
 import { initialsFor } from "@/lib/utils/initials";
 import { requireActor } from "@/server/auth/guards";
@@ -87,30 +88,44 @@ async function VendorContent({
     redirect("/vendor/onboarding");
   }
 
-  // One in-review page for the whole product, reached from the onboarding router and from here.
-  if (vendor.status === "PENDING") {
-    redirect("/vendor/onboarding/review");
-  }
+  // Approval of the shop and approval of the identity documents are one gate here: an admin
+  // can approve one and not the other, and neither alone is enough to trade. A seller whose pack is
+  // in review, or who was asked for a clearer capture, still gets the studio — read-only, because
+  // every action behind these pages checks the approval again on the server.
+  const canTrade = vendor.status === "APPROVED" && vendor.verificationStatus === "APPROVED";
 
   const submitted = searchParamValue(params.submitted) === "1";
   const appealRequested = searchParamValue(params.appeal) === "1";
 
-  // Approval of the shop and approval of the identity documents are one gate here: an admin
-  // can approve one and not the other, and neither alone is enough to open the dashboard.
-  if (vendor.status !== "APPROVED" || vendor.verificationStatus !== "APPROVED") {
+  if (!canTrade) {
     const awaitingVerification = vendor.status === "APPROVED";
+    const resubmission = needsResubmission(vendor);
+    const awaitingReview = vendor.status === "PENDING";
+    // Everything that is still moving through review — including a refusal the seller is appealing —
+    // keeps its read-only studio, because the seller's own listings and orders are theirs to look at.
+    // A suspended shop is the one exception: the suspension is the only thing that must be read
+    // first, and its studio pages refuse the read too, so linking to them would be a dead end.
+    const readOnlyStudio = vendor.status !== "SUSPENDED";
 
     return (
       <>
         <StudioPageHead
           title={
-            awaitingVerification
-              ? t("studio.verificationRequiredTitle")
-              : vendor.status === "REJECTED"
-                ? t("studio.applicationNotApproved")
-                : t("studio.studioSuspended")
+            awaitingReview
+              ? t("studio.reviewInProgressTitle")
+              : resubmission
+                ? t("studio.resubmissionTitle")
+                : awaitingVerification
+                  ? t("studio.verificationRequiredTitle")
+                  : vendor.status === "REJECTED"
+                    ? t("studio.applicationNotApproved")
+                    : t("studio.studioSuspended")
           }
-          description={t("studio.applicationStatusDescription")}
+          description={
+            awaitingReview || resubmission
+              ? t("studio.readOnlyStudioNote")
+              : t("studio.applicationStatusDescription")
+          }
           action={<VendorStatusBadge status={vendor.status} className="rounded-full" />}
         />
 
@@ -124,6 +139,43 @@ async function VendorContent({
           <Notice tone="info" className="mb-4">
             {t("studio.appealNotice")}
           </Notice>
+        ) : null}
+
+        {awaitingReview || resubmission ? (
+          <section className="mb-6 rounded-xl border border-border bg-surface p-6 sm:p-8">
+            <h2 className="font-display text-xl font-medium tracking-[-0.02em]">
+              {resubmission ? t("studio.resubmissionBody") : t("studio.reviewInProgressBody")}
+            </h2>
+            <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
+              {resubmission
+                ? t("studio.onboarding.resubmissionRequired")
+                : t("studio.reviewInProgressIntro")}
+            </p>
+            {vendor.reviewNote ? (
+              <div className="mt-6 border-t border-border pt-6">
+                <p className="eyebrow text-muted-foreground">{t("studio.reviewerNote")}</p>
+                <p className="mt-2 max-w-2xl text-sm leading-6 whitespace-pre-line">
+                  {vendor.reviewNote}
+                </p>
+              </div>
+            ) : null}
+            <div className="mt-6 flex flex-wrap gap-3 border-t border-border pt-6">
+              <Link
+                href={
+                  resubmission ? "/vendor/onboarding/verification" : "/vendor/onboarding/review"
+                }
+                className="text-accent-ink hover:bg-accent-strong inline-flex h-10 items-center justify-center rounded-md bg-accent px-4 text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none"
+              >
+                {resubmission ? t("studio.verificationRequiredCta") : t("studio.viewReviewStatus")}
+              </Link>
+              <Link
+                href="/vendor/settings"
+                className="inline-flex h-10 items-center justify-center rounded-md border border-border px-4 text-sm font-medium transition-colors hover:bg-surface-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none"
+              >
+                {t("studio.overviewShopLink")}
+              </Link>
+            </div>
+          </section>
         ) : null}
 
         {awaitingVerification ? (
@@ -203,16 +255,34 @@ async function VendorContent({
           </section>
         ) : null}
 
-        <p className="mt-8 border-t border-border pt-5 text-xs text-muted-foreground">
-          {t("studio.accountSettingsBefore")}{" "}
-          <Link
-            href="/account"
-            className="rounded-sm font-medium text-accent underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none"
-          >
-            {t("studio.accountPageLink")}
-          </Link>
-          .
-        </p>
+        {/* The studio a seller who cannot trade yet is allowed to look at: their own listings,
+            their own orders, nothing they can change. */}
+        {readOnlyStudio ? (
+          <VendorDashboard
+            vendor={vendor}
+            window={parseTrendWindow(searchParamValue(params.window))}
+            canTrade={false}
+            t={t}
+            formatDate={formatDate}
+            formatNumber={formatNumber}
+            formatCurrency={formatCurrency}
+          />
+        ) : null}
+
+        {/* The read-only dashboard below already ends with this line; a suspended shop, which sees
+            no dashboard at all, still needs it. */}
+        {readOnlyStudio ? null : (
+          <p className="mt-8 border-t border-border pt-5 text-xs text-muted-foreground">
+            {t("studio.accountSettingsBefore")}{" "}
+            <Link
+              href="/account"
+              className="rounded-sm font-medium text-accent underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none"
+            >
+              {t("studio.accountPageLink")}
+            </Link>
+            .
+          </p>
+        )}
       </>
     );
   }
@@ -221,6 +291,7 @@ async function VendorContent({
     <VendorDashboard
       vendor={vendor}
       window={parseTrendWindow(searchParamValue(params.window))}
+      canTrade
       t={t}
       formatDate={formatDate}
       formatNumber={formatNumber}
@@ -239,6 +310,7 @@ async function VendorContent({
 async function VendorDashboard({
   vendor,
   window: trendWindow,
+  canTrade,
   t,
   formatDate,
   formatNumber,
@@ -246,6 +318,8 @@ async function VendorDashboard({
 }: {
   vendor: VendorRecord;
   window: ReturnType<typeof parseTrendWindow>;
+  /** False while a seller is waiting on a decision: the numbers are theirs, the actions are not. */
+  canTrade: boolean;
   t: Awaited<ReturnType<typeof getServerI18n>>["t"];
   formatDate: Awaited<ReturnType<typeof getServerI18n>>["formatDate"];
   formatNumber: Awaited<ReturnType<typeof getServerI18n>>["formatNumber"];
@@ -325,26 +399,34 @@ async function VendorDashboard({
 
   return (
     <>
-      <StudioPageHead
-        title={t("studio.overview")}
-        description={t("studio.overviewDescription")}
-        action={
-          <>
-            <Link
-              href="/vendor/settings"
-              className="inline-flex h-10 items-center gap-1.5 rounded-md border border-border bg-surface px-3.5 text-sm font-medium transition-colors hover:border-border-strong hover:bg-surface-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none"
-            >
-              {t("studio.overviewShopLink")}
-            </Link>
-            <Link
-              href="/vendor/products/new"
-              className="inline-flex h-10 items-center gap-1.5 rounded-md bg-accent px-4 text-sm font-medium transition-colors hover:bg-accent/90 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none"
-            >
-              {t("studio.addObject")}
-            </Link>
-          </>
-        }
-      />
+      {canTrade ? (
+        <StudioPageHead
+          title={t("studio.overview")}
+          description={t("studio.overviewDescription")}
+          action={
+            <>
+              <Link
+                href="/vendor/settings"
+                className="inline-flex h-10 items-center gap-1.5 rounded-md border border-border bg-surface px-3.5 text-sm font-medium transition-colors hover:border-border-strong hover:bg-surface-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none"
+              >
+                {t("studio.overviewShopLink")}
+              </Link>
+              <Link
+                href="/vendor/products/new"
+                className="inline-flex h-10 items-center gap-1.5 rounded-md bg-accent px-4 text-sm font-medium transition-colors hover:bg-accent/90 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none"
+              >
+                {t("studio.addObject")}
+              </Link>
+            </>
+          }
+        />
+      ) : null}
+
+      {canTrade ? null : (
+        <Notice tone="warning" className="mb-4">
+          {t("studio.publishingLocked")}
+        </Notice>
+      )}
 
       <StudioSetupPanel
         hasCompany={Boolean(vendor.companyName)}

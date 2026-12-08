@@ -10,6 +10,7 @@ import { Notice } from "@/components/ui/notice";
 import { Button } from "@/components/ui/button";
 import { cancelSignInOtpAction, resendSignInOtpAction } from "@/features/identity/actions";
 import { getServerI18n } from "@/i18n/server";
+import { safeNextPath } from "@/lib/security/safe-redirect";
 import { getPendingSignIn } from "@/server/auth/session";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -67,6 +68,11 @@ async function VerifySignInContent({
 
   const sent = queryValue(params.sent) === "1";
   const error = queryValue(params.error);
+  // Where the visitor was heading before the provider asked for a code. `safeNextPath` keeps it a
+  // path on this site, and it travels in the form rather than in a cookie because this render is the
+  // only place that knows it.
+  const requested = queryValue(params.next);
+  const next = requested ? safeNextPath(requested, "/account") : undefined;
 
   return (
     <>
@@ -94,14 +100,10 @@ async function VerifySignInContent({
         </Notice>
       ) : null}
 
-      <OtpForm />
+      <OtpForm next={next} />
 
       <form action={resendSignInOtpAction} className="mt-4">
-        <SubmitButton
-          variant="secondary"
-          className="w-full"
-          pendingLabel={t("auth.resendingCode")}
-        >
+        <SubmitButton variant="secondary" className="w-full" pendingLabel={t("auth.resendingCode")}>
           {t("auth.resendCode")}
         </SubmitButton>
       </form>

@@ -11,6 +11,12 @@ const VERIFICATION: Record<VendorVerificationStatus, { labelKey: string; tone: s
     labelKey: "studio.status.documentsApproved",
     tone: "border-success/25 bg-success/10 text-success",
   },
+  // The state a fresh vendor row carries: the seller has not been asked for anything yet, so the
+  // chip is deliberately quieter than `PENDING`, which now only means a legacy row.
+  NOT_SUBMITTED: {
+    labelKey: "studio.status.documentsNotSubmitted",
+    tone: "border-border bg-surface-muted text-muted-foreground",
+  },
   PENDING: {
     labelKey: "studio.status.documentsPending",
     tone: "border-border bg-surface-muted text-muted-foreground",
@@ -18,6 +24,17 @@ const VERIFICATION: Record<VendorVerificationStatus, { labelKey: string; tone: s
   SUBMITTED: {
     labelKey: "studio.status.documentsSubmitted",
     tone: "border-warning/30 bg-warning/10 text-warning",
+  },
+  // The pack is with the review team. Same colour family as the legacy `SUBMITTED` label so a
+  // queue that predates the explicit state still reads the same way on screen.
+  PENDING_REVIEW: {
+    labelKey: "studio.status.documentsPendingReview",
+    tone: "border-warning/30 bg-warning/10 text-warning",
+  },
+  // Not a rejection: an administrator named specific captures and the seller can fix them.
+  RESUBMISSION_REQUIRED: {
+    labelKey: "studio.status.documentsResubmissionRequired",
+    tone: "border-clay/40 bg-clay-soft text-clay",
   },
   REJECTED: {
     labelKey: "studio.status.documentsRejected",

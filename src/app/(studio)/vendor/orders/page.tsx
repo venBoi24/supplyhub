@@ -12,7 +12,7 @@ import { StudioPageHead } from "@/components/vendor/studio-page-head";
 import { decimalToCents, formatMoney } from "@/features/catalog/money";
 import { listVendorOrders } from "@/features/checkout/vendor-operations";
 import { formatDate } from "@/lib/utils/format-date";
-import { requireApprovedVendor } from "@/server/auth/guards";
+import { requireVendorStudioRead } from "@/server/auth/guards";
 import { getServerI18n } from "@/i18n/server";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -35,7 +35,7 @@ export default function VendorOrdersPage() {
 async function VendorOrdersContent() {
   const [{ t }, { vendorId }] = await Promise.all([
     getServerI18n(),
-    requireApprovedVendor("/vendor/orders"),
+    requireVendorStudioRead("/vendor/orders"),
   ]);
   const orders = await listVendorOrders(vendorId);
 

@@ -27,6 +27,15 @@ export const AUTH_RATE_LIMITS = {
   // The limit is still per account and still an order of magnitude below a hammer.
   onboardingDraftByUser: { limit: 300, windowMs: 60 * 60 * 1000 },
   documentUploadByUser: { limit: 20, windowMs: 60 * 60 * 1000 },
+  // Seller verification saves one capture per request, so a seller who re-takes a blurry card
+  // photo a handful of times is normal traffic, not a hammer. Still bounded per account.
+  verificationUploadByUser: { limit: 40, windowMs: 60 * 60 * 1000 },
+  // Each mint throws away the previous handoff link, so the budget only has to outpace somebody
+  // who keeps tapping "continue on phone" while the phone is out of reach.
+  verificationHandoffByUser: { limit: 10, windowMs: 60 * 60 * 1000 },
+  // One scanned link may be asked about a handful of times per window — a phone that reloads the
+  // page, a tablet and a phone both opening the same QR — before the row stops answering.
+  verificationHandoffRedeemByToken: { limit: 12, windowMs: 10 * 60 * 1000 },
   identitySubmitByUser: { limit: 6, windowMs: 60 * 60 * 1000 },
   checkoutByUser: { limit: 10, windowMs: 10 * 60 * 1000 },
   paymentByUser: { limit: 12, windowMs: 10 * 60 * 1000 },

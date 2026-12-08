@@ -240,4 +240,37 @@ describe("requireOnboardingAccess", () => {
     await expectRedirect(() => requireOnboardingAccess("company"), "/admin/vendors");
     expect(findUniqueMock).not.toHaveBeenCalled();
   });
+
+  /**
+   * A handoff link is opened on a phone that is usually signed out, and its token is single-use
+   * with a ten-minute life. Sending that visitor to sign-in with only the step path spent the code
+   * on a page it could never reach, so the query has to survive the round trip.
+   */
+  it("carries a handoff token through the sign-in redirect", async () => {
+    getSessionActorMock.mockResolvedValue(null);
+
+    await expectRedirect(
+      () =>
+        requireOnboardingAccess("verification", "/vendor/onboarding/verification?handoff=t-123"),
+      "/sign-in?next=%2Fvendor%2Fonboarding%2Fverification%3Fhandoff%3Dt-123",
+    );
+  });
+
+  it("falls back to the plain step path when no return address is given", async () => {
+    getSessionActorMock.mockResolvedValue(null);
+
+    await expectRedirect(
+      () => requireOnboardingAccess("verification"),
+      "/sign-in?next=%2Fvendor%2Fonboarding%2Fverification",
+    );
+  });
+
+  it("refuses an off-site return address", async () => {
+    getSessionActorMock.mockResolvedValue(null);
+
+    await expectRedirect(
+      () => requireOnboardingAccess("verification", "https://evil.example/steal"),
+      "/sign-in?next=%2Faccount",
+    );
+  });
 });

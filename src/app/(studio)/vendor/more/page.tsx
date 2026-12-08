@@ -7,7 +7,7 @@ import { StudioPageHead } from "@/components/vendor/studio-page-head";
 import { studioOverflowTabs } from "@/components/vendor/studio-tabs";
 import { signOutAction } from "@/features/identity/actions";
 import { getVendorForOwner } from "@/features/vendors/queries";
-import { requireApprovedVendor } from "@/server/auth/guards";
+import { requireVendorStudioRead } from "@/server/auth/guards";
 import { getServerI18n } from "@/i18n/server";
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -36,7 +36,7 @@ export default function StudioMorePage() {
 async function MoreContent() {
   const [{ t }, { actor }] = await Promise.all([
     getServerI18n(),
-    requireApprovedVendor("/vendor/more"),
+    requireVendorStudioRead("/vendor/more"),
   ]);
   const vendor = await getVendorForOwner(actor.id);
 

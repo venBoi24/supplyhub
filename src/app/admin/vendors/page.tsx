@@ -217,7 +217,10 @@ async function AdminVendorsContent({
                   </p>
 
                   {application.status === "PENDING" ? (
-                    <VendorReviewActions vendorId={application.id} />
+                    <VendorReviewActions
+                      vendorId={application.id}
+                      documents={application.documents}
+                    />
                   ) : (
                     <div className="mt-5 border-t border-border pt-4 text-sm">
                       <p className="text-muted-foreground">

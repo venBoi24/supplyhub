@@ -70,6 +70,39 @@ export async function getVendorForOwner(userId: string) {
   });
 }
 
+/**
+ * The verification wizard's own read: the state machine's columns plus the live captures.
+ *
+ * `getVendorForOwner` returns the whole public shop profile — story, coordinates, department names,
+ * appeal history — because the dashboard and the shop page need it. Step four needs six columns and
+ * one list, and it is the page a seller opens on a phone that has just walked away from a desk, so it
+ * asks for what it draws. Two round trips instead of the summary's nested four.
+ */
+export async function getVendorVerificationPack(userId: string) {
+  return getDatabase().vendor.findUnique({
+    where: { ownerId: userId },
+    select: {
+      id: true,
+      status: true,
+      verificationStatus: true,
+      verificationSubmittedAt: true,
+      documents: {
+        select: {
+          id: true,
+          type: true,
+          contentType: true,
+          byteSize: true,
+          status: true,
+          reviewNote: true,
+          createdAt: true,
+        },
+        where: { deletedAt: null },
+        orderBy: { createdAt: "asc" },
+      },
+    },
+  });
+}
+
 /** One row of the verification list an administrator (or the seller) reviews. */
 export type VendorDocumentSummary = {
   id: string;
@@ -142,6 +175,14 @@ export async function listVendorApplications(input: {
     select: {
       ...vendorSummarySelect,
       owner: { select: { id: true, name: true, email: true } },
+      // The review panel on this page can ask for one capture to be re-shot, so it needs the
+      // pending ids by name. A decided or deleted upload is not offered: only a row the seller can
+      // still replace belongs in that list.
+      documents: {
+        where: { deletedAt: null, status: "PENDING" },
+        select: { id: true, type: true },
+        orderBy: { createdAt: "asc" },
+      },
     },
     orderBy: [{ status: "asc" }, { createdAt: "desc" }],
     skip: pageOffset(page),
