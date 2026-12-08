@@ -8,6 +8,7 @@ import {
   canPublishProducts,
   canReadStudio,
   currentVerificationDocuments,
+  evaluateApprovalReadiness,
   evaluateVerificationProgress,
   isDraftDocument,
   isUnderReview,
@@ -375,3 +376,148 @@ describe("qr rendering", () => {
 
 const old = new Date("2026-12-01T07:00:00.000Z");
 const recent = new Date("2026-12-08T07:00:00.000Z");
+
+/**
+ * The rule the shop-level Approve button is built on.
+ *
+ * An application used to be approvable only while it still had an undecided capture, so a reviewer
+ * who ticked each photograph "Approve" on its own card emptied the set the gate counted and the
+ * studio became impossible to open — while the seller, whose uploads freeze under review, could not
+ * add anything either. These cases hold the fix in place, including the exact pack that deadlocked.
+ */
+describe("evaluateApprovalReadiness", () => {
+  it("approves a pack whose captures were each decided Approve first, which is the deadlock case", () => {
+    const review = evaluateApprovalReadiness([
+      capture({ id: "front", type: "NATIONAL_ID_FRONT", status: "APPROVED" }),
+      capture({ id: "back", type: "NATIONAL_ID_BACK", status: "APPROVED" }),
+      capture({ id: "licence", type: "BUSINESS_LICENCE", status: "APPROVED" }),
+      capture({ id: "face", type: "SELFIE", status: "APPROVED" }),
+    ]);
+
+    expect(review).toMatchObject({ canApprove: true, reason: "ready" });
+    expect(review.missing).toEqual([]);
+    expect(review.unusable).toEqual([]);
+    // Nothing is left to decide, and the panel still shows all four rather than "no documents".
+    expect(review.awaitingDecision).toEqual([]);
+    expect(review.onFile.map((document) => document.id)).toEqual([
+      "front",
+      "back",
+      "licence",
+      "face",
+    ]);
+  });
+
+  it("approves a pack that is still waiting for its first decision", () => {
+    const review = evaluateApprovalReadiness([
+      capture({ id: "front", type: "NATIONAL_ID_FRONT" }),
+      capture({ id: "back", type: "NATIONAL_ID_BACK" }),
+      capture({ id: "licence", type: "BUSINESS_LICENCE" }),
+      capture({ id: "face", type: "SELFIE" }),
+    ]);
+
+    expect(review.canApprove).toBe(true);
+    expect(review.awaitingDecision.map((document) => document.id)).toHaveLength(4);
+  });
+
+  it("says an application with nothing on file has no documents at all", () => {
+    const review = evaluateApprovalReadiness([]);
+
+    expect(review).toMatchObject({ canApprove: false, reason: "no_documents" });
+    expect(review.onFile).toEqual([]);
+  });
+
+  it("refuses a pack with a mandatory slot missing and names the slot", () => {
+    const review = evaluateApprovalReadiness([
+      capture({ id: "front", type: "NATIONAL_ID_FRONT", status: "APPROVED" }),
+      capture({ id: "back", type: "NATIONAL_ID_BACK", status: "APPROVED" }),
+      capture({ id: "licence", type: "BUSINESS_LICENCE", status: "APPROVED" }),
+    ]);
+
+    expect(review).toMatchObject({ canApprove: false, reason: "incomplete" });
+    expect(review.missing).toEqual(["selfie"]);
+  });
+
+  it("refuses a pack whose newest capture was refused, sent back or expired", () => {
+    const review = evaluateApprovalReadiness([
+      capture({ id: "front", type: "NATIONAL_ID_FRONT", status: "APPROVED" }),
+      capture({ id: "back", type: "NATIONAL_ID_BACK", status: "APPROVED" }),
+      capture({ id: "licence", type: "BUSINESS_LICENCE", status: "APPROVED" }),
+      capture({ id: "face", type: "SELFIE", status: "EXPIRED" }),
+    ]);
+
+    expect(review).toMatchObject({ canApprove: false, reason: "needs_attention" });
+    expect(review.unusable).toEqual(["selfie"]);
+    // The capture is still on the pack list an administrator reads, decided or not.
+    expect(review.onFile.map((document) => document.id)).toContain("face");
+  });
+
+  it("does not owe the card back when the front is a two-page PDF scan", () => {
+    const review = evaluateApprovalReadiness([
+      capture({
+        id: "scan",
+        type: "NATIONAL_ID_FRONT",
+        contentType: "application/pdf",
+        status: "APPROVED",
+      }),
+      capture({ id: "licence", type: "BUSINESS_LICENCE", status: "APPROVED" }),
+      capture({ id: "face", type: "SELFIE", status: "APPROVED" }),
+    ]);
+
+    expect(review).toMatchObject({ canApprove: true, reason: "ready" });
+
+    // The same three rows with a photographed front do owe the back.
+    const imageFront = evaluateApprovalReadiness([
+      capture({ id: "front", type: "NATIONAL_ID_FRONT", status: "APPROVED" }),
+      capture({ id: "licence", type: "BUSINESS_LICENCE", status: "APPROVED" }),
+      capture({ id: "face", type: "SELFIE", status: "APPROVED" }),
+    ]);
+    expect(imageFront).toMatchObject({ canApprove: false, reason: "incomplete" });
+    expect(imageFront.missing).toEqual(["nidaBack"]);
+  });
+
+  it("answers the front slot with a legacy single-file NIDA card", () => {
+    const legacyOnly = evaluateApprovalReadiness([
+      capture({ id: "legacy", type: "NIDA_CARD", status: "APPROVED" }),
+      capture({ id: "licence", type: "BUSINESS_LICENCE", status: "APPROVED" }),
+      capture({ id: "face", type: "SELFIE", status: "APPROVED" }),
+    ]);
+
+    // The gate reads a flat card the way the wizard does: it fills the front, and a photographed
+    // front still owes its back.
+    expect(legacyOnly.missing).toEqual(["nidaBack"]);
+    expect(legacyOnly.reason).toBe("incomplete");
+
+    const withBack = evaluateApprovalReadiness([
+      capture({ id: "legacy", type: "NIDA_CARD", status: "APPROVED" }),
+      capture({ id: "back", type: "NATIONAL_ID_BACK", status: "APPROVED" }),
+      capture({ id: "licence", type: "BUSINESS_LICENCE", status: "APPROVED" }),
+      capture({ id: "face", type: "SELFIE", status: "APPROVED" }),
+    ]);
+
+    expect(withBack).toMatchObject({ canApprove: true, reason: "ready" });
+  });
+
+  it("judges a slot by its newest row, so a replaced scan neither blocks nor unblocks it", () => {
+    const replaced = evaluateApprovalReadiness([
+      capture({ id: "blurry", type: "SELFIE", status: "REJECTED", createdAt: old }),
+      capture({ id: "fresh", type: "SELFIE", status: "APPROVED", createdAt: recent }),
+      capture({ id: "front", type: "NATIONAL_ID_FRONT", status: "APPROVED", createdAt: old }),
+      capture({ id: "back", type: "NATIONAL_ID_BACK", status: "APPROVED", createdAt: old }),
+      capture({ id: "licence", type: "BUSINESS_LICENCE", status: "APPROVED", createdAt: old }),
+    ]);
+
+    expect(replaced).toMatchObject({ canApprove: true, reason: "ready" });
+    expect(replaced.unusable).toEqual([]);
+
+    const refusedLast = evaluateApprovalReadiness([
+      capture({ id: "good", type: "SELFIE", status: "APPROVED", createdAt: old }),
+      capture({ id: "refused", type: "SELFIE", status: "REJECTED", createdAt: recent }),
+      capture({ id: "front", type: "NATIONAL_ID_FRONT", status: "APPROVED", createdAt: old }),
+      capture({ id: "back", type: "NATIONAL_ID_BACK", status: "APPROVED", createdAt: old }),
+      capture({ id: "licence", type: "BUSINESS_LICENCE", status: "APPROVED", createdAt: old }),
+    ]);
+
+    expect(refusedLast).toMatchObject({ canApprove: false, reason: "needs_attention" });
+    expect(refusedLast.unusable).toEqual(["selfie"]);
+  });
+});

@@ -17,11 +17,23 @@ import { VendorStatusBadge } from "@/components/vendors/vendor-status-badge";
 import { DOCUMENT_STATUS_LABEL_KEYS, documentStatusTone } from "@/features/delivery/status";
 import { reviewVendorDocumentAction } from "@/features/vendors/actions";
 import { getVendorById } from "@/features/vendors/queries";
+import {
+  evaluateApprovalReadiness,
+  type ApprovalReadinessReason,
+} from "@/features/vendors/verification";
 import { Badge } from "@/components/ui/badge";
 import { searchParamValue } from "@/features/admin/filters";
 import { getServerI18n } from "@/i18n/server";
 import { requireAdmin } from "@/server/auth/guards";
 import type { VendorDocumentSummary } from "@/features/vendors/queries";
+
+/** What the shop decision is waiting on, said the way the approve action refuses. */
+const APPROVAL_NOTICE_KEYS = {
+  ready: "admin.approvalReadyNotice",
+  no_documents: "admin.noVerificationDocuments",
+  incomplete: "admin.errors.approvalSetIncomplete",
+  needs_attention: "admin.errors.approvalSetNeedsAttention",
+} as const satisfies Record<ApprovalReadinessReason, string>;
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getServerI18n();
@@ -63,7 +75,12 @@ async function ReviewContent({
   if (!vendor) notFound();
 
   const reviewed = searchParamValue(query.reviewed);
-  const pendingDocuments = vendor.documents.filter((document) => document.status === "PENDING");
+  const review = evaluateApprovalReadiness(vendor.documents);
+  const awaitingDecision = review.awaitingDecision;
+  // A complete pack that is simply still with the reviewer needs no banner. A pack that is fully
+  // decided, or that cannot be approved at all, needs the reviewer told which of the two it is.
+  const noticeReason =
+    review.reason === "ready" && awaitingDecision.length > 0 ? null : review.reason;
 
   return (
     <PageShell className="pt-8 sm:pt-12">
@@ -114,9 +131,9 @@ async function ReviewContent({
         </Notice>
       ) : null}
 
-      {vendor.status === "PENDING" && pendingDocuments.length === 0 ? (
-        <Notice tone="warning" className="mt-7">
-          {t("admin.noVerificationDocuments")}
+      {vendor.status === "PENDING" && noticeReason ? (
+        <Notice tone={review.canApprove ? "success" : "warning"} className="mt-7">
+          {t(APPROVAL_NOTICE_KEYS[noticeReason])}
         </Notice>
       ) : null}
 
@@ -172,7 +189,7 @@ async function ReviewContent({
           </h2>
           <p className="text-xs text-muted-foreground">
             {t("admin.documentsWaiting", {
-              pending: String(pendingDocuments.length),
+              pending: String(awaitingDecision.length),
               total: String(vendor.documents.length),
             })}
           </p>
@@ -214,10 +231,8 @@ async function ReviewContent({
           </p>
           <VendorReviewActions
             vendorId={vendor.id}
-            documents={pendingDocuments.map((document) => ({
-              id: document.id,
-              type: document.type,
-            }))}
+            documents={review.onFile}
+            approvalBlocked={review.canApprove ? null : review.reason}
           />
         </section>
       ) : (

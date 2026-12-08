@@ -15,6 +15,10 @@ import { VendorReviewActions } from "@/components/vendors/vendor-review-actions"
 import { VendorAppealReviewActions } from "@/components/vendors/vendor-appeal-review-actions";
 import { VendorStatusBadge } from "@/components/vendors/vendor-status-badge";
 import { listVendorApplications } from "@/features/vendors/queries";
+import {
+  evaluateApprovalReadiness,
+  type ApprovalDocumentLike,
+} from "@/features/vendors/verification";
 import type { VendorStatus } from "@/generated/prisma/enums";
 import { parseEnumParam, parseSearchTerm, searchParamValue } from "@/features/admin/filters";
 import { pageCount, parsePage } from "@/lib/utils/pagination";
@@ -217,10 +221,7 @@ async function AdminVendorsContent({
                   </p>
 
                   {application.status === "PENDING" ? (
-                    <VendorReviewActions
-                      vendorId={application.id}
-                      documents={application.documents}
-                    />
+                    <ApplicationReview application={application} />
                   ) : (
                     <div className="mt-5 border-t border-border pt-4 text-sm">
                       <p className="text-muted-foreground">
@@ -272,6 +273,29 @@ async function AdminVendorsContent({
         label={t("common.pagination")}
       />
     </PageShell>
+  );
+}
+
+/**
+ * The decision controls for one queued application.
+ *
+ * The queue runs the same readiness rule the approve action does, so a panel never advertises an
+ * answer the server is about to refuse — which is what happened when both counted only undecided
+ * rows and an administrator had already approved each capture on its own card.
+ */
+function ApplicationReview({
+  application,
+}: {
+  application: { id: string; documents: ApprovalDocumentLike[] };
+}) {
+  const review = evaluateApprovalReadiness(application.documents);
+
+  return (
+    <VendorReviewActions
+      vendorId={application.id}
+      documents={review.onFile}
+      approvalBlocked={review.canApprove ? null : review.reason}
+    />
   );
 }
 

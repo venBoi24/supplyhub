@@ -262,12 +262,12 @@ export function verificationDocuments<T extends { deletedAt?: Date | null }>(
  * slot stay in the table for the audit trail but are invisible here, the same way
  * `supersededIdentityDocumentIds` hides them for couriers.
  */
-export function currentVerificationDocuments(
-  documents: readonly VerificationDocumentLike[],
-): Record<VerificationSlotField, VerificationDocumentLike | null> {
+export function currentVerificationDocuments<
+  T extends { type: DeliveryDocumentType; createdAt: Date },
+>(documents: readonly T[]): Record<VerificationSlotField, T | null> {
   const current = Object.fromEntries(SLOT_FIELDS.map((field) => [field, null])) as Record<
     VerificationSlotField,
-    VerificationDocumentLike | null
+    T | null
   >;
 
   for (const document of [...documents].sort(
@@ -376,6 +376,103 @@ export function evaluateVerificationProgress(
 export function slotRequirementLabel(slot: VerificationSlotDescriptor): string {
   if (slot.field === "nidaBack") return "studio.onboarding.recommended";
   return slot.required ? "studio.onboarding.required" : "studio.onboarding.optional";
+}
+
+// ---------------------------------------------------------------------------
+// The approval set: what an administrator is allowed to answer "yes" to.
+//
+// The shop-level approve used to ask for one thing — that a live row was still `PENDING` — and
+// that collided with the per-capture decisions on the same screen. An administrator who ticked
+// every capture "Approve", which is the careful way to read a pack, emptied the pending set and
+// then found the studio unapprovable: the panel claimed the seller had uploaded nothing, and the
+// action refused with "no verification documents". Four approved documents cannot be a weaker
+// answer than one undecided one, so readiness is now derived from the same slot rules the wizard
+// uses and shared by the action, the review panel and the queue, instead of each counting pending
+// rows its own way.
+// ---------------------------------------------------------------------------
+
+/** Statuses that leave a capture usable for the shop decision: on file and not refused. */
+const APPROVABLE_DOCUMENT_STATUSES: readonly DeliveryDocumentStatus[] = ["PENDING", "APPROVED"];
+
+export type ApprovalReadinessReason =
+  | /** Every mandatory slot has a live capture that has not been refused. */ "ready"
+    /** No live capture at all, which is the original refusal. */
+  | "no_documents"
+  /** A mandatory capture was never taken. */
+  | "incomplete"
+  /** A mandatory capture is on file but an administrator refused it, sent it back, or it expired. */
+  | "needs_attention";
+
+/** The columns the approval set reads, which is a subset of what the review queries already select. */
+export interface ApprovalDocumentLike {
+  id: string;
+  type: DeliveryDocumentType;
+  contentType: string;
+  status: DeliveryDocumentStatus;
+  createdAt: Date;
+}
+
+export interface ApprovalReadiness {
+  canApprove: boolean;
+  reason: ApprovalReadinessReason;
+  /** Mandatory slots with no live capture. */
+  missing: VerificationSlotField[];
+  /** Mandatory slots whose newest capture was refused, sent back or expired. */
+  unusable: VerificationSlotField[];
+  /** Live captures still awaiting a decision, newest row per slot. */
+  awaitingDecision: ApprovalDocumentLike[];
+  /** One live row per filled slot, in the order the wizard asks for them — what a panel lists. */
+  onFile: ApprovalDocumentLike[];
+}
+
+/**
+ * Whether this pack can be answered with an approval, and if not, what is standing in the way.
+ *
+ * A two-page PDF in the front slot answers the whole card here exactly as it does in the wizard, so
+ * the conditional back slot never blocks an approval. Rows are taken newest-per-slot, which is what
+ * stops a replaced scan from holding a decision hostage.
+ */
+export function evaluateApprovalReadiness(
+  documents: readonly ApprovalDocumentLike[],
+): ApprovalReadiness {
+  const current = currentVerificationDocuments(documents);
+  const front = current.nidaFront;
+  const backRequired = front !== null && front.contentType !== "application/pdf";
+
+  const missing: VerificationSlotField[] = [];
+  const unusable: VerificationSlotField[] = [];
+  const awaitingDecision: ApprovalDocumentLike[] = [];
+
+  for (const field of SLOT_FIELDS) {
+    const document = current[field];
+    if (document?.status === "PENDING") awaitingDecision.push(document);
+
+    const mandatory = field === "nidaBack" ? backRequired : VERIFICATION_SLOTS[field].required;
+    if (!mandatory) continue;
+
+    if (!document) missing.push(field);
+    else if (!APPROVABLE_DOCUMENT_STATUSES.includes(document.status)) unusable.push(field);
+  }
+
+  const reason: ApprovalReadinessReason =
+    documents.length === 0
+      ? "no_documents"
+      : unusable.length > 0
+        ? "needs_attention"
+        : missing.length > 0
+          ? "incomplete"
+          : "ready";
+
+  return {
+    canApprove: reason === "ready",
+    reason,
+    missing,
+    unusable,
+    awaitingDecision,
+    onFile: SLOT_FIELDS.map((field) => current[field]).filter(
+      (document): document is ApprovalDocumentLike => document !== null,
+    ),
+  };
 }
 
 // ---------------------------------------------------------------------------

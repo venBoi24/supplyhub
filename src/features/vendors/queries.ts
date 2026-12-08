@@ -175,14 +175,10 @@ export async function listVendorApplications(input: {
     select: {
       ...vendorSummarySelect,
       owner: { select: { id: true, name: true, email: true } },
-      // The review panel on this page can ask for one capture to be re-shot, so it needs the
-      // pending ids by name. A decided or deleted upload is not offered: only a row the seller can
-      // still replace belongs in that list.
-      documents: {
-        where: { deletedAt: null, status: "PENDING" },
-        select: { id: true, type: true },
-        orderBy: { createdAt: "asc" },
-      },
+      // The review panel on this page names captures to send back, so it needs the live rows by id
+      // and status rather than a pending count. `vendorSummarySelect` already carries exactly that —
+      // every row an administrator has not retired — and a fully decided pack stays visible, which
+      // is what used to make an approved application look like one with no documents at all.
     },
     orderBy: [{ status: "asc" }, { createdAt: "desc" }],
     skip: pageOffset(page),

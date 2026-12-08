@@ -1,9 +1,18 @@
 // @vitest-environment jsdom
 
 import { screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import en from "@/i18n/messages/en.json";
+
+/**
+ * What the page is handed for one application. A pack whose captures were each approved used to read
+ * as an empty application here, which is the half of the bug the reviewer sees.
+ */
+const reviewState = vi.hoisted(() => ({
+  status: "ONBOARDING" as string,
+  documents: [] as unknown[],
+}));
 
 /** The dotted-key lookup the server translator performs, without pulling in the cookie reader. */
 function translate(key: string) {
@@ -84,7 +93,7 @@ const vendor = {
 };
 
 vi.mock("@/features/vendors/queries", () => ({
-  getVendorById: async () => vendor,
+  getVendorById: async () => ({ ...vendor, ...reviewState }),
 }));
 
 // The decision controls and the per-document form are covered by their own tests; they need a
@@ -142,6 +151,11 @@ async function renderReview() {
   document.body.appendChild(host);
 }
 
+beforeEach(() => {
+  reviewState.status = "ONBOARDING";
+  reviewState.documents = [];
+});
+
 afterEach(() => {
   document.body.replaceChildren();
 });
@@ -186,9 +200,85 @@ describe("admin vendor review", () => {
   });
 
   it("says no document has been uploaded instead of inventing one", async () => {
+    reviewState.status = "PENDING";
     await renderReview();
 
     expect(screen.getByText("No documents uploaded yet.")).toBeInTheDocument();
     expect(screen.queryByRole("img")).not.toBeInTheDocument();
+  });
+
+  it("lists captures a reviewer already decided, rather than calling the pack empty", async () => {
+    reviewState.status = "PENDING";
+    reviewState.documents = [
+      {
+        id: "doc-front",
+        type: "NATIONAL_ID_FRONT",
+        contentType: "image/jpeg",
+        byteSize: 220_000,
+        status: "APPROVED",
+        reviewNote: "Clear",
+        reviewedAt: new Date("2026-12-08T18:37:56.000Z"),
+        createdAt: new Date("2026-12-08T18:30:00.000Z"),
+      },
+      {
+        id: "doc-selfie",
+        type: "SELFIE",
+        contentType: "image/jpeg",
+        byteSize: 180_000,
+        status: "APPROVED",
+        reviewNote: null,
+        reviewedAt: new Date("2026-12-08T18:38:07.000Z"),
+        createdAt: new Date("2026-12-08T18:34:00.000Z"),
+      },
+    ];
+    await renderReview();
+
+    expect(screen.queryByText("No documents uploaded yet.")).not.toBeInTheDocument();
+    expect(screen.getByText("NIDA card front")).toBeInTheDocument();
+    expect(screen.getByText("Face photo")).toBeInTheDocument();
+  });
+
+  it("tells a reviewer a complete approved pack is ready to open", async () => {
+    reviewState.status = "PENDING";
+    reviewState.documents = [
+      {
+        id: "doc-front",
+        type: "NATIONAL_ID_FRONT",
+        contentType: "application/pdf",
+        byteSize: 400_000,
+        status: "APPROVED",
+        reviewNote: null,
+        reviewedAt: new Date("2026-12-08T18:37:56.000Z"),
+        createdAt: new Date("2026-12-08T18:30:00.000Z"),
+      },
+      {
+        id: "doc-licence",
+        type: "BUSINESS_LICENCE",
+        contentType: "image/jpeg",
+        byteSize: 260_000,
+        status: "APPROVED",
+        reviewNote: null,
+        reviewedAt: new Date("2026-12-08T18:38:01.000Z"),
+        createdAt: new Date("2026-12-08T18:31:00.000Z"),
+      },
+      {
+        id: "doc-selfie",
+        type: "SELFIE",
+        contentType: "image/jpeg",
+        byteSize: 180_000,
+        status: "APPROVED",
+        reviewNote: null,
+        reviewedAt: new Date("2026-12-08T18:38:07.000Z"),
+        createdAt: new Date("2026-12-08T18:34:00.000Z"),
+      },
+    ];
+    await renderReview();
+
+    // A PDF in the front slot answers the whole card, so this pack is complete and approvable.
+    expect(screen.getByText("Open PDF")).toBeInTheDocument();
+    expect(
+      screen.getByText("Every required capture has been approved. You can approve the studio."),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/cannot be approved yet/)).not.toBeInTheDocument();
   });
 });

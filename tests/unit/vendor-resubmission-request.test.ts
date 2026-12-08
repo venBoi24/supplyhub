@@ -287,7 +287,7 @@ describe("requestVendorResubmission", () => {
     ).resolves.toEqual({ ok: false, error: "not_found" });
   });
 
-  it("marks only the live, undecided captures of this shop that the administrator named", async () => {
+  it("marks every live capture of this shop that the administrator named, decided or not", async () => {
     const outcome = await requestVendorResubmission({
       vendorId: "vendor-1",
       reviewerId: REVIEWER,
@@ -295,7 +295,7 @@ describe("requestVendorResubmission", () => {
       reason: "The face photo is too blurry to read.",
     });
 
-    expect(outcome).toEqual({ ok: true, documentCount: 1, ownerId: SELLER });
+    expect(outcome).toEqual({ ok: true, documentCount: 2, ownerId: SELLER });
 
     const selfie = doc("doc-selfie");
     expect(selfie.status).toBe("RESUBMISSION_REQUIRED");
@@ -303,16 +303,18 @@ describe("requestVendorResubmission", () => {
     expect(selfie.reviewedById).toBe(REVIEWER);
     expect(selfie.reviewedAt).toBeInstanceOf(Date);
 
-    // The rest of the pack stays exactly as the review team left it.
+    // A capture another reviewer already approved is askable too, and now carries this request's note.
+    expect(doc("doc-decided")).toMatchObject({
+      status: "RESUBMISSION_REQUIRED",
+      reviewNote: "The face photo is too blurry to read.",
+      reviewedById: REVIEWER,
+    });
+
+    // Everything outside this shop's live pack stays exactly where it was.
     expect(doc("doc-licence").status).toBe("PENDING");
     expect(doc("doc-front").status).toBe("PENDING");
     expect(doc("doc-other").status).toBe("PENDING");
     expect(doc("doc-retired").status).toBe("PENDING");
-    expect(doc("doc-decided")).toMatchObject({
-      status: "APPROVED",
-      reviewedById: "admin-2",
-      reviewNote: "Clear",
-    });
   });
 
   it("reopens the step so the seller can send the named capture again", async () => {
@@ -387,17 +389,39 @@ describe("requestVendorResubmission", () => {
     expect(data.notifications).toHaveLength(0);
   });
 
-  it("changes nothing when every named capture has already been decided", async () => {
+  it("sends an already-approved capture back without approving the shop around it", async () => {
+    const outcome = await requestVendorResubmission({
+      vendorId: "vendor-1",
+      reviewerId: REVIEWER,
+      documentIds: ["doc-decided"],
+      reason: "This scan was ticked too quickly; please photograph it again.",
+    });
+
+    expect(outcome).toEqual({ ok: true, documentCount: 1, ownerId: SELLER });
+    expect(doc("doc-decided")).toMatchObject({
+      status: "RESUBMISSION_REQUIRED",
+      reviewedById: REVIEWER,
+    });
+    // The pack was fully decided, and asking again reopens the step. It never opens the studio.
+    expect(vendor()).toMatchObject({
+      status: "ONBOARDING",
+      verificationStatus: "RESUBMISSION_REQUIRED",
+    });
+  });
+
+  it("changes nothing when every named capture has been retired", async () => {
     await expect(
       requestVendorResubmission({
         vendorId: "vendor-1",
         reviewerId: REVIEWER,
-        documentIds: ["doc-decided"],
-        reason: "This one was already approved.",
+        documentIds: ["doc-retired"],
+        reason: "This copy was replaced before the pack was submitted.",
       }),
     ).resolves.toEqual({ ok: false, error: "nothing_selected" });
 
+    expect(doc("doc-retired").status).toBe("PENDING");
     expect(vendor()).toMatchObject({ status: "PENDING", verificationStatus: "PENDING_REVIEW" });
     expect(data.audit).toHaveLength(0);
+    expect(data.notifications).toHaveLength(0);
   });
 });

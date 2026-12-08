@@ -10,13 +10,23 @@ import {
   requestVendorResubmissionAction,
   reviewVendorApplicationAction,
 } from "@/features/vendors/actions";
+import type { ApprovalReadinessReason } from "@/features/vendors/verification";
 import { useT } from "@/i18n/client";
 
-/** One capture an administrator can single out instead of rejecting the whole application. */
-export interface PendingVendorDocument {
+/** One live capture an administrator can name, whatever their decision on it was. */
+export interface ReviewableVendorDocument {
   id: string;
   type: string;
+  status: string;
 }
+
+/** Why the shop answer is blocked, said in the same words the action refuses with. */
+const BLOCK_MESSAGE_KEYS = {
+  ready: "",
+  no_documents: "admin.noVerificationDocuments",
+  incomplete: "admin.errors.approvalSetIncomplete",
+  needs_attention: "admin.errors.approvalSetNeedsAttention",
+} as const satisfies Record<ApprovalReadinessReason, string>;
 
 /**
  * The three answers a review has: open the studio, send specific captures back, or reject.
@@ -25,13 +35,19 @@ export interface PendingVendorDocument {
  * whose card back is blurry should not lose the application over it, and should not have to guess
  * which file an administrator meant — so the captures are ticked by name and the note is mandatory.
  * Every decision is written by the action to the audit log with the admin's own id.
+ *
+ * The list is every live capture, each with the decision already recorded on it, and the approve
+ * column says out loud when the shop cannot be opened yet. `approvalBlocked` comes from the same
+ * `evaluateApprovalReadiness` the action runs, so the button is never contradicted by the page.
  */
 export function VendorReviewActions({
   vendorId,
   documents,
+  approvalBlocked = null,
 }: {
   vendorId: string;
-  documents: PendingVendorDocument[];
+  documents: ReviewableVendorDocument[];
+  approvalBlocked?: ApprovalReadinessReason | null;
 }) {
   const t = useT();
   const [approveState, approveAction] = useActionState(
@@ -65,6 +81,9 @@ export function VendorReviewActions({
             {t("studio.approveStudio")}
           </SubmitButton>
         </form>
+        {approvalBlocked ? (
+          <p className="text-sm leading-5 text-warning">{t(BLOCK_MESSAGE_KEYS[approvalBlocked])}</p>
+        ) : null}
       </div>
 
       <div className="space-y-3">
@@ -95,6 +114,9 @@ export function VendorReviewActions({
                   />
                   <span className="min-w-0">
                     {t(`studio.onboarding.documentTypes.${document.type}`)}
+                    <span className="ml-1.5 text-xs whitespace-nowrap text-muted-foreground">
+                      · {t(`delivery.statuses.document.${document.status}`)}
+                    </span>
                   </span>
                 </label>
               ))}

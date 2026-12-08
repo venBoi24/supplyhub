@@ -242,8 +242,8 @@ export async function reviewVendorDocument(
  * verification step reopens with the reason on screen. The submission timestamp is cleared because there is no longer a
  * submission awaiting a decision — the audit trail and the notification keep the history.
  *
- * Only rows that are still live and still pending can be sent back, and they are selected by the
- * vendor's own id, so a request naming another shop's document simply matches nothing.
+ * Only rows that are still live can be sent back, and they are selected by the vendor's own id, so
+ * a request naming another shop's document simply matches nothing.
  */
 export async function requestVendorResubmission(input: {
   vendorId: string;
@@ -275,7 +275,10 @@ export async function requestVendorResubmission(input: {
   try {
     await database.$transaction(async (transaction) => {
       const marked = await transaction.vendorDocument.updateMany({
-        where: { vendorId: vendor.id, id: { in: documentIds }, deletedAt: null, status: "PENDING" },
+        // Any live capture of this shop can be sent back, including one already approved: a scan an
+        // administrator ticked too quickly is the case where asking for a fresh copy is the whole
+        // remedy, and refusing it here is what left a fully decided pack with no way forward.
+        where: { vendorId: vendor.id, id: { in: documentIds }, deletedAt: null },
         data: {
           status: "RESUBMISSION_REQUIRED",
           reviewNote: reason,

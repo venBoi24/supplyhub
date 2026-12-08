@@ -24,6 +24,21 @@ import {
   createVendorAppealSchema,
   createVendorReviewSchema,
 } from "@/features/identity/validation";
+import {
+  evaluateApprovalReadiness,
+  type ApprovalReadinessReason,
+} from "@/features/vendors/verification";
+
+/**
+ * Why the shop decision was refused, in the words an administrator sees. `ready` never reaches it;
+ * it is there so a new reason cannot silently fall back to the wrong sentence.
+ */
+const APPROVAL_BLOCK_MESSAGE_KEYS = {
+  ready: "admin.errors.noVerificationDocuments",
+  no_documents: "admin.errors.noVerificationDocuments",
+  incomplete: "admin.errors.approvalSetIncomplete",
+  needs_attention: "admin.errors.approvalSetNeedsAttention",
+} as const satisfies Record<ApprovalReadinessReason, string>;
 
 /**
  * The single administrator decision that opens a shop.
@@ -32,6 +47,11 @@ import {
  * so approving must move the vendor row, its verification record, every pending upload and
  * the owner's role together. Splitting that across two pages would let an admin approve a
  * shop whose face photo nobody looked at.
+ *
+ * What makes a pack approvable is `evaluateApprovalReadiness`, not a count of undecided rows: a
+ * capture that is on file and has not been refused answers for the shop, whether the admin is
+ * looking at it for the first time or already ticked it "Approve" on its own card. The approval
+ * still belongs to this button — no per-document decision opens the studio by itself.
  */
 export async function reviewVendorApplicationAction(
   _previousState: FormState,
@@ -64,7 +84,14 @@ export async function reviewVendorApplicationAction(
       id: true,
       ownerId: true,
       status: true,
-      _count: { select: { documents: { where: { deletedAt: null, status: "PENDING" } } } },
+      // The pack is read as a set, not counted. Every live capture of every mandatory slot has to be
+      // on file and undecided-by-refusal for the answer to be "approve", which is the same slot rule
+      // the wizard enforces before it lets a seller submit.
+      documents: {
+        where: { deletedAt: null },
+        select: { id: true, type: true, contentType: true, status: true, createdAt: true },
+        orderBy: { createdAt: "asc" },
+      },
     },
   });
 
@@ -82,8 +109,12 @@ export async function reviewVendorApplicationAction(
   const approving = parsed.data.decision === "approve";
   const note = parsed.data.note || null;
 
-  if (approving && vendor._count.documents === 0) {
-    return { status: "error", message: t("admin.errors.noVerificationDocuments") };
+  if (approving) {
+    const readiness = evaluateApprovalReadiness(vendor.documents);
+
+    if (!readiness.canApprove) {
+      return { status: "error", message: t(APPROVAL_BLOCK_MESSAGE_KEYS[readiness.reason]) };
+    }
   }
 
   const now = new Date();

@@ -36,6 +36,16 @@ phase requirements live in `docs/`. Read `docs/07-development-phases.md` and
   `20261208*` migrations are **applied to the live database** (2026-12-08, `prisma migrate status`
   clean), so the QR panel issues real links. Their file headers still say "NOT APPLIED" — that is the
   state at authoring time, and applied migrations are never edited, so leave them.
+- Whether a shop may be opened is one rule, not two: `evaluateApprovalReadiness()` in
+  `src/features/vendors/verification.ts` is what `reviewVendorApplicationAction` enforces **and** what
+  both admin screens (`/admin/vendors`, `/admin/vendors/[vendorId]`) hand to `VendorReviewActions` as
+  `documents` / `approvalBlocked`. A pack is approvable when every mandatory slot — front, licence,
+  face, plus the back when the front is an image — holds a live (`deletedAt: null`) capture that is
+  `PENDING` **or** `APPROVED`, newest row per slot. Counting only undecided rows used to make a pack
+  an administrator had already ticked through look document-less and unapprovable, with the seller's
+  uploads frozen and resubmission filtered to `PENDING` rows; so `requestVendorResubmission` may send
+  back any live capture of the shop, and no per-document decision opens the studio by itself. Never
+  reintroduce a second readiness calculation in a page or an action.
 - A handoff QR never carries the host a request happened to name. `scannableOrigin()` in
   `src/server/security/request-origin.ts` resolves it: in production the configured
   `NEXT_PUBLIC_SITE_URL` outranks every header (a forged `Host` must not mail a live code to an
