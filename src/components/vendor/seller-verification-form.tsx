@@ -27,6 +27,8 @@ import { Button } from "@/components/ui/button";
 import { SubmitButton } from "@/components/forms/submit-button";
 import { FormMessage } from "@/components/ui/form-message";
 import { QrCode } from "@/components/ui/qr-code";
+import { useSelfieWatch, type SelfieWatchState } from "@/components/vendor/use-selfie-watch";
+import type { ReceivedCapture } from "@/features/vendors/capture-watch";
 import { initialFormState, type FormState } from "@/features/identity/form-state";
 import {
   createVerificationHandoffAction,
@@ -62,6 +64,13 @@ import { cn } from "@/lib/utils/cn";
  * who is in front of it, so a coarse pointer (a finger) plus a secure context plus the camera API
  * decides which interface the seller gets — never a user-agent string — and everything else is
  * handed off to the seller's own phone through a single-use QR.
+ *
+ * The desktop then watches for the result instead of waiting to be told. The phone writes the
+ * capture to the server, the server is the only copy that counts, and `useSelfieWatch` re-reads that
+ * answer on a backing-off schedule until the photo appears — at which point the waiting panel is
+ * replaced by the photo itself, without the seller touching a button. Nothing about the wait is
+ * trusted to memory in the browser: reload the page, come back from another tab, or hand the laptop
+ * off to a colleague, and the same saved rows produce the same screen.
  */
 
 type SlotField = VerificationSlotField;
@@ -486,6 +495,42 @@ export function SellerVerificationForm({
   }, [handoff]);
 
   // ---------------------------------------------------------------------------
+  // The wait, watched
+  // ---------------------------------------------------------------------------
+
+  const selfieSaved = progress.slots.some((entry) => entry.field === "selfie" && entry.document);
+  const [phoneReceived, setPhoneReceived] = useState(false);
+
+  const receivePhoneSelfie = useCallback(
+    (capture: ReceivedCapture) => {
+      applyDocument("selfie", {
+        id: capture.id,
+        // Both come from our own validation on the upload route, so they are inside the enum domain.
+        type: capture.type as VerificationDocumentLike["type"],
+        contentType: capture.contentType,
+        byteSize: capture.byteSize,
+        status: "PENDING",
+        reviewNote: null,
+        createdAt: new Date(capture.createdAt),
+      });
+      setPhoneReceived(true);
+
+      // Then the authoritative re-read, so the preview, the step counters and the submit gate are all
+      // the server's answer rather than anything this tab guessed. The waiting panel is replaced in
+      // place by the capture itself, so the seller is never moved somewhere they did not ask to go.
+      router.refresh();
+    },
+    [applyDocument, router],
+  );
+
+  const watch = useSelfieWatch({
+    enabled: selfieRoute === "handoff" && !frozen && handoff !== null && !selfieSaved,
+    // A new code means a new waiting window, and the clock restarts with it.
+    resumeKey: handoff?.expiresAt ?? 0,
+    onCaptured: receivePhoneSelfie,
+  });
+
+  // ---------------------------------------------------------------------------
   // Rendering
   // ---------------------------------------------------------------------------
 
@@ -557,6 +602,8 @@ export function SellerVerificationForm({
               handoffState={handoffState}
               handoffCopied={copied}
               handoffRemaining={remaining}
+              watch={watch}
+              phoneReceived={slot.field === "selfie" ? phoneReceived : false}
               formatDate={formatDate}
               onPick={(file) => {
                 if (!file) return;
@@ -801,6 +848,10 @@ interface CaptureSlotProps {
   handoffState: "idle" | "working" | "failed";
   handoffCopied: boolean;
   handoffRemaining: number;
+  /** Live state of the desktop's wait for the phone's selfie. */
+  watch: SelfieWatchState;
+  /** Set when the photo reached this screen on its own, without a reload. */
+  phoneReceived: boolean;
   formatDate: (value: Date | string | number) => string;
   onPick: (file: File | null) => void;
   onRetry: (file: File) => void;
@@ -892,7 +943,15 @@ function CaptureSlot(props: CaptureSlotProps) {
           formatDate={props.formatDate}
           frozen={frozen}
           busy={busy}
-          onReplace={() => inputRef.current?.click()}
+          onReplace={() =>
+            // A face capture never comes from a gallery, so "replace" has to re-open the way it was
+            // taken: the camera on a phone, a fresh code on the desktop that handed the job over.
+            isSelfie
+              ? props.selfieRoute === "camera"
+                ? props.onOpenCamera()
+                : props.onRequestHandoff()
+              : inputRef.current?.click()
+          }
           onRemove={() => props.onRemove(stored.id)}
         />
       ) : null}
@@ -1096,6 +1155,40 @@ function SelfieControls(props: CaptureSlotProps & { hasSaved: boolean }) {
     );
   }
 
+  // The desktop's wait is over once the phone's photo is on file. Saying so, in place, is the whole
+  // point: a seller who walked back from the phone should find the picture on the screen they left,
+  // not a code that still invites them to scan it again.
+  if (hasSaved && !props.needsAttention) {
+    return (
+      <div className="mt-3 space-y-2 rounded-lg border border-accent/25 bg-accent-soft p-3.5">
+        <p
+          className="flex items-start gap-2 text-xs leading-5 font-medium text-accent"
+          role="status"
+        >
+          <Check className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+          {t(
+            props.phoneReceived
+              ? "studio.onboarding.handoff.justReceived"
+              : "studio.onboarding.handoff.received",
+          )}
+        </p>
+        <p className="text-[0.6875rem] leading-5 text-muted-foreground">
+          {t("studio.onboarding.handoff.receivedNote")}
+        </p>
+        <Button
+          type="button"
+          size="md"
+          variant="ghost"
+          className="px-2 text-xs"
+          onClick={props.onRequestHandoff}
+        >
+          <Camera className="size-3.5" aria-hidden="true" />
+          {t("studio.onboarding.handoff.retakeOnPhone")}
+        </Button>
+      </div>
+    );
+  }
+
   return <HandoffPanel {...props} />;
 }
 
@@ -1172,7 +1265,14 @@ function HandoffPanel(props: CaptureSlotProps & { hasSaved: boolean }) {
             <p className="text-[0.6875rem] leading-5 text-muted-foreground">
               {t("studio.onboarding.handoff.refreshHint")}
             </p>
-            <Button type="button" size="md" variant="ghost" onClick={props.onRefresh}>
+            <WatchStatus watch={props.watch} />
+            <Button
+              type="button"
+              size="md"
+              variant="ghost"
+              className="px-2 text-xs"
+              onClick={props.onRefresh}
+            >
               {t("studio.onboarding.handoff.refresh")}
             </Button>
           </div>
@@ -1203,6 +1303,59 @@ function HandoffPanel(props: CaptureSlotProps & { hasSaved: boolean }) {
           </Button>
         </div>
       )}
+    </div>
+  );
+}
+
+/**
+ * The one place the wait is described.
+ *
+ * Each phase says what this screen is doing about it — checking, waiting longer because the network
+ * is thin, parked because the tab is hidden — so a seller never has to decide whether the phone
+ * failed or the laptop did. None of the copy asks them to reload: the page reloads itself when there
+ * is something to see, and the manual button below stays only as the fallback for a browser that
+ * will not run scripts.
+ */
+function WatchStatus({ watch }: { watch: SelfieWatchState }) {
+  const t = useT();
+  const finished = watch.phase === "frozen" || watch.phase === "expired";
+  const copyKey =
+    watch.phase === "slow"
+      ? "studio.onboarding.handoff.watchSlow"
+      : watch.phase === "paused"
+        ? "studio.onboarding.handoff.watchPaused"
+        : watch.phase === "frozen"
+          ? "studio.onboarding.handoff.watchFrozen"
+          : watch.phase === "expired"
+            ? "studio.onboarding.handoff.watchStopped"
+            : "studio.onboarding.handoff.watchWaiting";
+
+  return (
+    <div className="space-y-1.5 rounded-lg bg-surface-muted p-2.5">
+      <p
+        className="flex items-start gap-2 text-[0.6875rem] leading-5 text-foreground"
+        role="status"
+        aria-live="polite"
+      >
+        {finished ? (
+          <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-clay" aria-hidden="true" />
+        ) : (
+          <Loader2
+            className="mt-0.5 size-3.5 shrink-0 animate-spin text-accent"
+            aria-hidden="true"
+          />
+        )}
+        <span>{t(copyKey, { seconds: String(watch.retryIn) })}</span>
+      </p>
+
+      {/* A code that opened is worth saying out loud: it rules out the one failure a seller can fix
+          themselves, which is a link that never reached the phone. */}
+      {watch.phoneOpened && !finished ? (
+        <p className="flex items-start gap-2 text-[0.6875rem] leading-5 text-muted-foreground">
+          <Check className="mt-0.5 size-3.5 shrink-0 text-success" aria-hidden="true" />
+          {t("studio.onboarding.handoff.watchPhoneOpened")}
+        </p>
+      ) : null}
     </div>
   );
 }
