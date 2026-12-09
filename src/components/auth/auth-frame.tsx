@@ -10,12 +10,11 @@ import { LanguageSwitcher } from "@/i18n/language-switcher";
 export interface AuthFrameProps {
   children: ReactNode;
   registry: ReactNode;
-  bottomNav: ReactNode;
   /** Brand destination: `/account` for someone already signed in, the landing page for guests. */
   homeHref?: string;
 }
 
-export function AuthFrame({ children, registry, bottomNav, homeHref = "/" }: AuthFrameProps) {
+export function AuthFrame({ children, registry, homeHref = "/" }: AuthFrameProps) {
   const { t } = useI18n();
 
   return (
@@ -50,7 +49,11 @@ export function AuthFrame({ children, registry, bottomNav, homeHref = "/" }: Aut
         </div>
       </aside>
 
-      <div className="bottom-nav-clearance flex min-h-dvh flex-col">
+      {/* No marketplace bottom bar here: a fixed bar over a form the shopper is typing into is the one
+          place it gets in the way, and with the keyboard up it can cover the field in focus. The frame
+          carries its own brand, language switcher and "Back to shop" link, so nothing is lost, and with
+          no bar there is no clearance to reserve. */}
+      <div className="flex min-h-dvh flex-col">
         <header className="flex flex-wrap items-center justify-between gap-3 px-4 py-5 sm:gap-4 sm:px-8">
           <Link
             href={homeHref}
@@ -71,15 +74,16 @@ export function AuthFrame({ children, registry, bottomNav, homeHref = "/" }: Aut
           </div>
         </header>
 
-        <main id="main" className="flex flex-1 items-center justify-center px-4 py-10 sm:px-8">
+        <main
+          id="main"
+          className="mobile-fields flex flex-1 items-center justify-center px-4 py-10 sm:px-8"
+        >
           <div className="w-full max-w-md">{children}</div>
         </main>
 
         <footer className="px-4 pb-8 text-center text-xs text-muted-foreground sm:px-8">
           {t("auth.sessionNote")}
         </footer>
-
-        {bottomNav}
       </div>
     </div>
   );

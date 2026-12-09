@@ -12,6 +12,8 @@ import {
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
+import { MobileDock, MobileDockTab } from "@/components/mobile/mobile-chrome";
+import { useScrollTuck } from "@/components/mobile/use-scroll-tuck";
 import { useT } from "@/i18n/client";
 import { cn } from "@/lib/utils/cn";
 
@@ -84,57 +86,9 @@ export function AccountNav({
   const items =
     variant === "bottom" ? ACCOUNT_NAV_ITEMS.filter((item) => item.bottomBar) : ACCOUNT_NAV_ITEMS;
 
+  // Its own component so the desktop rail does not subscribe to a scroll it can never answer for.
   if (variant === "bottom") {
-    return (
-      <nav
-        data-account-bar
-        aria-label={t("account.menu")}
-        className={cn(
-          "fixed inset-x-0 bottom-0 z-40 border-t border-border bg-background/95 backdrop-blur-md supports-[backdrop-filter]:bg-background/85",
-          // The bar sits over the home indicator, so its own padding keeps the icons clear.
-          "pb-[env(safe-area-inset-bottom)] lg:hidden",
-          className,
-        )}
-      >
-        {/* Five equal columns: at 320px each target is 64px wide, and the row is 64px tall. */}
-        <div className="mx-auto grid h-16 w-full max-w-lg grid-cols-5 items-stretch">
-          {items.map((item) => {
-            const active = isActive(pathname, item);
-            const Icon = item.icon;
-
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                aria-current={active ? "page" : undefined}
-                className="group flex flex-col items-center justify-center gap-1 rounded-md focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none"
-              >
-                <span
-                  className={cn(
-                    "grid h-7 w-12 place-items-center rounded-full transition-colors",
-                    active
-                      ? "bg-accent-soft text-accent"
-                      : "text-muted-foreground group-hover:bg-surface-muted group-hover:text-foreground",
-                  )}
-                >
-                  <Icon className="size-5" aria-hidden="true" />
-                </span>
-                <span
-                  className={cn(
-                    "w-full truncate px-1 text-center text-[0.625rem] leading-none tracking-[0.01em]",
-                    active
-                      ? "font-semibold text-accent"
-                      : "font-medium text-muted-foreground group-hover:text-foreground",
-                  )}
-                >
-                  {t(item.labelKey)}
-                </span>
-              </Link>
-            );
-          })}
-        </div>
-      </nav>
-    );
+    return <AccountBottomDock items={items} unreadCount={unreadCount} />;
   }
 
   return (
@@ -168,5 +122,38 @@ export function AccountNav({
         );
       })}
     </nav>
+  );
+}
+
+/**
+ * The buyer's bar while they are inside their account, where it replaces the marketplace one. It slides
+ * away when the buyer scrolls back up through a long list of orders and is there again when they go down,
+ * exactly as every other dock in the app does — a buyer bar that only knew how to do that outside the
+ * account would read as two different apps.
+ */
+function AccountBottomDock({
+  items,
+  unreadCount,
+}: {
+  items: readonly AccountNavItem[];
+  unreadCount: number;
+}) {
+  const pathname = usePathname();
+  const t = useT();
+  const tucked = useScrollTuck();
+
+  return (
+    <MobileDock dockName="account" label={t("account.menu")} tucked={tucked}>
+      {items.map((item) => (
+        <MobileDockTab
+          key={item.href}
+          href={item.href}
+          label={t(item.labelKey)}
+          icon={item.icon}
+          active={isActive(pathname, item)}
+          badge={item.href === "/account/notifications" ? unreadCount : 0}
+        />
+      ))}
+    </MobileDock>
   );
 }

@@ -15,21 +15,18 @@ export default async function AdminLayout({ children }: { children: ReactNode })
   }
 
   return (
-    // Below `lg` both admin bars are pinned to the viewport with `position: fixed`, so they take up no
-    // space of their own in this flow. `.admin-shell` puts the top bar's height back above the content
-    // (see the clearance block in `globals.css`); at `lg` it stops applying, because the desktop header
-    // is sticky and reserves its own room by being in the flow.
-    <div className="admin-shell min-h-dvh bg-background">
+    // Below `lg` the admin top bar is a floating panel in the page's own flow, so it reserves its height
+    // the way the storefront and studio rows do; only the bottom dock is pinned, and `bottom-nav-clearance`
+    // is the shared number for it — the bar's 4.5rem plus the 0.75rem it keeps off the bottom edge, plus
+    // the device's home indicator. At `lg` the clearance stops applying and the desktop layout is exactly
+    // what it was.
+    <div className="min-h-dvh bg-background">
       <AdminHeader adminName={actor.name} adminEmail={actor.email} />
 
       <div className="lg:flex">
         <AdminSidebar />
         <div className="min-w-0 flex-1">
-          {/* The floating bottom bar is lifted by the device's own safe-area inset, so the content has
-              to be cleared by the same amount or the last row hides under the glass. */}
-          <main className="min-w-0 pb-[calc(7rem+env(safe-area-inset-bottom))] lg:pb-0">
-            {children}
-          </main>
+          <main className="bottom-nav-clearance min-w-0">{children}</main>
         </div>
       </div>
 

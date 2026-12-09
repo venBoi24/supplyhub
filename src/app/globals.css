@@ -260,38 +260,61 @@
     background-color: var(--muted-foreground);
   }
 
-  /* Clearance so page content is never hidden behind the fixed mobile bottom nav.
-     The marketplace bar is fixed up to the lg breakpoint — phones, tablets and the
-     in-app mobile preview all sit below lg — so its clearance matches the bar. */
+  /* Clearance so page content is never hidden behind the floating mobile dock.
+     Every role's bar — marketplace, buyer account, studio, courier, admin — is the same 4.5rem panel
+     pinned 0.75rem off the bottom edge below `lg`, so the room it reserves is one number for all of
+     them, plus the device's home indicator. Each role names the class it uses so the intent still
+     reads at the call site. On account routes the account bar replaces the marketplace bar, whose
+     clearance the storefront main would otherwise add and lift the page twice. */
   @media (width < 64rem) {
-    .bottom-nav-clearance {
-      padding-bottom: calc(4rem + env(safe-area-inset-bottom));
+    :is(
+      .bottom-nav-clearance,
+      .account-bar-clearance,
+      .studio-bottom-nav-clearance,
+      .courier-bottom-nav-clearance
+    ) {
+      padding-bottom: calc(5.25rem + env(safe-area-inset-bottom));
     }
-  }
 
-  /* The studio bottom nav stays visible up to the lg breakpoint (phones, tablets and
-     the in-app mobile preview sit below lg), so its clearance spans the same range as
-     the storefront bar. */
-  @media (width < 64rem) {
-    .studio-bottom-nav-clearance {
-      padding-bottom: calc(4rem + env(safe-area-inset-bottom));
-    }
-  }
-
-  /* The buyer account bar is fixed up to the lg breakpoint, so the account shell reserves
-     the room for it across that whole range. On account routes it replaces the marketplace
-     bar, whose clearance the storefront main would otherwise add below md and lift the page
-     twice, so that padding stands down here instead. */
-  @media (width < 64rem) {
-    .account-bar-clearance {
-      padding-bottom: calc(4rem + env(safe-area-inset-bottom));
-    }
-  }
-
-  @media (width < 64rem) {
     html[data-account-view="1"] .bottom-nav-clearance {
       padding-bottom: 0;
     }
+  }
+}
+
+/*
+ * The floating mobile navbar, below `lg` — one rule for every role.
+ *
+ * The panel is painted navy, so the ink tokens it hands down to its children are flipped here rather
+ * than in each control: the menu trigger, wordmark, search link, language switcher, bell, account, cart
+ * and the dock's icons and captions keep the classes they have always had, and at `lg` — where this block
+ * does not apply — the row reads the page tokens again. `--surface` and `--border` are deliberately left
+ * alone so a search field and its result list stay light surfaces sitting on the navy bar instead of
+ * sinking into it, and `--background` is set to the panel's own navy so a focused control's ring offset
+ * does not paint a pale halo across the glass.
+ */
+@media (width < 64rem) {
+  .mobile-chrome-panel {
+    --foreground: var(--primary-foreground);
+    --muted-foreground: rgb(246 248 255 / 0.72);
+    --surface-muted: rgb(255 255 255 / 0.12);
+    --background: var(--primary);
+    color: var(--primary-foreground);
+  }
+}
+
+/*
+ * Mobile text fields.
+ *
+ * iOS zooms the page when a focused field computes to less than 16px, which is what made the sign-in and
+ * sign-up screens lurch sideways on a phone. The shared `Input` primitive stays at `text-sm` for the
+ * dashboards; inside a marked container — the auth frame, the catalog search pages — the fields are
+ * lifted to 16px below `lg`. Nothing here touches the viewport scale, so a shopper can still pinch-zoom
+ * the form.
+ */
+@media (width < 64rem) {
+  .mobile-fields :is(input, select, textarea) {
+    font-size: 1rem;
   }
 }
 
@@ -519,103 +542,11 @@ html[data-account-view="1"] [data-notifications-bell] {
 }
 
 /*
- * The chrome stepping aside.
+ * The mobile admin top bar is no longer pinned and no longer steps aside. It floats in the page's own
+ * flow, exactly like the storefront, studio and courier bars, so it scrolls away with the content — which
+ * is why nothing reserves its height here: an element in the flow takes its own room, and the scroll
+ * listener that used to hide it has been deleted along with the rules that moved it.
  *
- * Away from the top of the page both pinned bars leave the viewport, so a scrolled dashboard gets the
- * screen to itself instead of spending a quarter of it on chrome. The move is a `translate` on the panel
- * inside each bar, never on the pinned box: the box keeps its `fixed` geometry and its own size in either
- * state, which is what makes this a slide rather than a reflow. Each end travels the distance it was inset
- * by, plus the display's own safe area, so nothing is left peeking out from behind a notch or a home band,
- * and `opacity` is what makes the gesture read as one move instead of a cut.
- *
- * `visibility` closes behind the slide on a delay so an off-screen search field or dock cell cannot be
- * tabbed into while it is out of view, and opens without one on the way back so the bar is visible from
- * the first frame of its entrance rather than at the end of it.
- *
- * The clearance in `.admin-shell` and on `main` deliberately does not follow this state. Collapsing a
- * reservation when the chrome leaves would shove the content the administrator is reading by exactly the
- * height of the bar — the layout jump this whole file is built to avoid — and on a page only slightly
- * taller than the viewport it feeds itself: the document shortens, the browser clamps the offset back
- * toward the top, the chrome returns, and the bars flicker from the page height alone with no gesture
- * behind any of it. A pinned bar reserving its own space is the trade already struck here; only the
- * paint moves.
+ * The dock below it is still `fixed`, and it now stays put: the bottom bar of every role remains visible
+ * while the page scrolls in either direction, and `main` reserves its height plus the 0.75rem gap.
  */
-.admin-chrome-panel {
-  transition:
-    translate 240ms cubic-bezier(0.22, 1, 0.36, 1),
-    opacity 200ms ease-out,
-    visibility 0s;
-}
-
-@media (width < 64rem) {
-  .admin-top-chrome[data-chrome="hidden"] .admin-chrome-panel,
-  .admin-bottom-chrome[data-chrome="hidden"] .admin-chrome-panel {
-    opacity: 0;
-    visibility: hidden;
-    transition:
-      translate 240ms cubic-bezier(0.22, 1, 0.36, 1),
-      opacity 200ms ease-out,
-      visibility 0s linear 240ms;
-  }
-
-  /* The top bar keeps 12px of air above the panel, so the trip out is its height plus that gap. */
-  .admin-top-chrome[data-chrome="hidden"] .admin-chrome-panel {
-    translate: 0 calc(-100% - 0.75rem - env(safe-area-inset-top));
-  }
-
-  /* The dock sits 12px off the bottom edge and past the home indicator; both clear on the way out. */
-  .admin-bottom-chrome[data-chrome="hidden"] .admin-chrome-panel {
-    translate: 0 calc(100% + 0.75rem + env(safe-area-inset-bottom));
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .admin-chrome-panel,
-  .admin-top-chrome[data-chrome="hidden"] .admin-chrome-panel,
-  .admin-bottom-chrome[data-chrome="hidden"] .admin-chrome-panel {
-    transition: none;
-  }
-}
-
-/*
- * Clearance for the pinned mobile admin chrome.
- *
- * Below `lg` the top bar and the dock are both `position: fixed`, which takes them out of the flow:
- * they cover the page rather than pushing it down, so nothing would reserve their height and the first
- * rows of the dashboard would sit under the glass. `.admin-shell` gives that room back on the element
- * the whole admin area lives in, and `main` already carries the dock's own clearance at the bottom.
- *
- * Three numbers because the top bar changes shape with the viewport, each one measured in a browser:
- * between 380px and `md`, the menu trigger, the wordmark and the identity cluster share one line with
- * the search field beneath them and the panel is 120px tall; below 380px the cluster cannot fit and is
- * wrapped onto a line of its own, which costs another 52px; from `md` the search field rejoins the first
- * line and the panel drops to 72px. Each reservation adds the measured bar height plus the same 12px of
- * air the bar keeps from the screen edge, so content never starts flush against the glass. All of them
- * are `rem` rather than `px` so a larger system text size grows the bar and its clearance together, and
- * `env(safe-area-inset-top)` is added because the pinned bar starts below a notch, which the content
- * has to clear as well. The order of the three blocks is the cascade: later branches win over earlier
- * ones at the widths they share.
- *
- * Nothing here reaches `lg`. The desktop header is sticky and in the flow, which is what reserved its
- * own space before the dock existed, and the rail is a column of its own.
- */
-@media (width < 64rem) {
-  .admin-shell {
-    padding-top: calc(8.25rem + env(safe-area-inset-top));
-  }
-}
-
-/* Below this the identity cluster no longer shares the brand's line, so the bar carries a third row. */
-@media (width < 23.75rem) {
-  .admin-shell {
-    padding-top: calc(11.5rem + env(safe-area-inset-top));
-  }
-}
-
-/* From `md` the search field rejoins the first row, which leaves the bar one row tall. Bounded at `lg`
-   like every other branch here, because above it the header is sticky and reserves its own space. */
-@media (width >= 48rem) and (width < 64rem) {
-  .admin-shell {
-    padding-top: calc(5.25rem + env(safe-area-inset-top));
-  }
-}

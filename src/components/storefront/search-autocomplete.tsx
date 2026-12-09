@@ -152,7 +152,7 @@ export function SearchAutocomplete({
   const departmentOffset = data.products.length + data.studios.length;
 
   return (
-    <div ref={boxRef} className={cn("relative", className)}>
+    <div ref={boxRef} className={cn("mobile-fields relative", className)}>
       <form role="search" action="/search" method="get" onSubmit={submit} className="relative">
         <label htmlFor={id} className="sr-only">
           {t("common.searchObjectsAndStudios")}

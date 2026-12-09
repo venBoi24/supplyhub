@@ -26,8 +26,15 @@ import {
   SheetTrigger,
 } from "@/components/ui/sheet";
 import { SignOutButton } from "@/components/auth/sign-out-button";
+import {
+  DockGlyph,
+  DockLabel,
+  MOBILE_DOCK_CELL,
+  MobileDock,
+  MobileDockTab,
+} from "@/components/mobile/mobile-chrome";
+import { useScrollTuck } from "@/components/mobile/use-scroll-tuck";
 import { useI18n } from "@/i18n/client";
-import { cn } from "@/lib/utils/cn";
 
 export interface BottomNavViewProps {
   cartCount: number;
@@ -51,6 +58,10 @@ interface NavTab {
  * under a single More sheet so the row stays five comfortable targets even at 320px.
  * The catalog itself is reachable from Home and the header menu, which is why the old
  * "Shop" tab gave up its slot.
+ *
+ * Like every other dock it follows the way the shopper moves through the page, and it stands that down
+ * while the More sheet is open: closing the sheet hands focus back to the cell that opened it, and a bar
+ * tucked away would be an inert one to hand it back to.
  */
 export function BottomNavView({
   cartCount,
@@ -61,6 +72,7 @@ export function BottomNavView({
   const pathname = usePathname();
   const { t } = useI18n();
   const [moreOpen, setMoreOpen] = useState(false);
+  const tucked = useScrollTuck();
 
   // Account routes bring their own bar (Home, Wishlist, Orders, Cart, Settings), so the
   // marketplace tabs stand down instead of stacking two fixed bars on a phone.
@@ -121,31 +133,24 @@ export function BottomNavView({
   ];
 
   return (
-    <nav
-      aria-label={t("bottomNav.quick")}
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md supports-[backdrop-filter]:bg-background/85 lg:hidden"
-    >
-      <div className="mx-auto flex h-16 max-w-lg items-stretch justify-between px-2">
+    <>
+      <MobileDock dockName="storefront" label={t("bottomNav.quick")} tucked={tucked && !moreOpen}>
         {tabs.map((tab) => (
-          <Link
+          <MobileDockTab
             key={tab.href}
             href={tab.href}
-            aria-current={tab.active ? "page" : undefined}
-            className="group flex flex-1 flex-col items-center justify-center gap-1 rounded-md focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none"
-          >
-            <TabIcon icon={tab.icon} active={tab.active} badge={tab.badge} />
-            <TabLabel label={tab.label} active={tab.active} />
-          </Link>
+            label={tab.label}
+            icon={tab.icon}
+            active={tab.active}
+            badge={tab.badge}
+          />
         ))}
 
         <Sheet open={moreOpen} onOpenChange={setMoreOpen}>
           <SheetTrigger asChild>
-            <button
-              type="button"
-              className="group flex flex-1 flex-col items-center justify-center gap-1 rounded-md focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none"
-            >
-              <TabIcon icon={Ellipsis} active={moreOpen} badge={0} />
-              <TabLabel label={t("bottomNav.more")} active={moreOpen} />
+            <button type="button" className={MOBILE_DOCK_CELL}>
+              <DockGlyph icon={Ellipsis} active={moreOpen} badge={0} />
+              <DockLabel label={t("bottomNav.more")} active={moreOpen} />
             </button>
           </SheetTrigger>
           <SheetContent side="bottom" className="gap-0 p-0">
@@ -213,51 +218,7 @@ export function BottomNavView({
             </div>
           </SheetContent>
         </Sheet>
-      </div>
-    </nav>
-  );
-}
-
-function TabIcon({
-  icon: Icon,
-  active,
-  badge,
-}: {
-  icon: LucideIcon;
-  active: boolean;
-  badge: number;
-}) {
-  return (
-    <span
-      className={cn(
-        "relative grid h-7 w-12 place-items-center rounded-full transition-colors",
-        active
-          ? "bg-accent-soft text-accent"
-          : "text-muted-foreground group-hover:bg-surface-muted group-hover:text-foreground",
-      )}
-    >
-      <Icon className="size-5" aria-hidden="true" />
-      {badge > 0 ? (
-        <span
-          aria-hidden="true"
-          className="absolute -top-1 right-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-accent px-1 font-mono text-[0.5625rem] leading-none text-accent-foreground"
-        >
-          {badge > 99 ? "99+" : badge}
-        </span>
-      ) : null}
-    </span>
-  );
-}
-
-function TabLabel({ label, active }: { label: string; active: boolean }) {
-  return (
-    <span
-      className={cn(
-        "w-full truncate px-1 text-center text-[0.625rem] leading-none tracking-[0.01em]",
-        active ? "font-semibold text-accent" : "font-medium text-muted-foreground",
-      )}
-    >
-      {label}
-    </span>
+      </MobileDock>
+    </>
   );
 }

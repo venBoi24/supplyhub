@@ -1,8 +1,6 @@
 import { Suspense, type ReactNode } from "react";
 
 import { AuthFrame } from "@/components/auth/auth-frame";
-import { BottomNav } from "@/components/storefront/bottom-nav";
-import { BottomNavSkeleton } from "@/components/storefront/skeletons";
 import { SkipLink } from "@/components/storefront/skip-link";
 import { listVendorSummaries } from "@/features/catalog/queries";
 import { brandHref } from "@/lib/navigation/brand-href";
@@ -21,11 +19,6 @@ export default async function AuthLayout({ children }: { children: ReactNode }) 
         registry={
           <Suspense fallback={<div className="h-[6.5rem]" aria-hidden="true" />}>
             <RegistryVendors />
-          </Suspense>
-        }
-        bottomNav={
-          <Suspense fallback={<BottomNavSkeleton />}>
-            <BottomNav />
           </Suspense>
         }
       >

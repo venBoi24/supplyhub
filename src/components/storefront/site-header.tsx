@@ -6,8 +6,14 @@ import { listCategorySummaries, listVendorSummaries } from "@/features/catalog/q
 import { SearchAutocomplete } from "@/components/storefront/search-autocomplete";
 import { LanguageSwitcher } from "@/i18n/language-switcher";
 import { brandHref } from "@/lib/navigation/brand-href";
+import {
+  MOBILE_PANEL,
+  MOBILE_PANEL_DESKTOP_RESET,
+  MOBILE_TOP_INSET,
+} from "@/components/mobile/mobile-chrome";
 import { getServerI18n } from "@/i18n/server";
 import { getSessionActor } from "@/server/auth/session";
+import { cn } from "@/lib/utils/cn";
 
 import { AnnouncementBar } from "./announcement-bar";
 import { AccountMenu } from "./account-menu";
@@ -31,47 +37,59 @@ export async function SiteHeader() {
   const homeHref = brandHref(actor);
 
   return (
-    <header className="sticky top-0 z-40 border-b border-border bg-background/90 backdrop-blur-md supports-[backdrop-filter]:bg-background/75">
+    // Below `lg` the row is a floating panel: inset from the screen edges, rounded, navy glass, and
+    // left in the document flow so it scrolls away with the page instead of following the shopper.
+    // At `lg` every one of those decorations is switched off and the header goes back to being the
+    // sticky, bordered, blurred bar it has always been — the desktop row is untouched.
+    <header className="relative z-40 lg:sticky lg:top-0 lg:border-b lg:border-border lg:bg-background/90 lg:backdrop-blur-md lg:supports-[backdrop-filter]:bg-background/75">
       <AnnouncementBar />
-      <PageShell className="flex h-18 items-center gap-3 sm:gap-4">
-        <MobileNav categories={categories} vendors={vendors} homeHref={homeHref} />
-
-        <Link
-          href={homeHref}
-          aria-label={t("nav.homeAria")}
-          className="mr-1 inline-flex shrink-0 rounded-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none"
+      <div className={MOBILE_TOP_INSET}>
+        <PageShell
+          className={cn(
+            MOBILE_PANEL,
+            "flex h-18 items-center gap-3 px-2 sm:gap-4 sm:px-2 lg:px-8",
+            MOBILE_PANEL_DESKTOP_RESET,
+          )}
         >
-          <Wordmark compact iconOnly className="sm:hidden" />
-          <Wordmark className="hidden sm:inline-flex" />
-        </Link>
+          <MobileNav categories={categories} vendors={vendors} homeHref={homeHref} />
 
-        <nav aria-label={t("nav.primary")} className="ml-4 hidden items-center gap-1 xl:flex">
-          <Button asChild variant="ghost" size="sm" className="px-3 font-normal">
-            <Link href="/products">{t("nav.shopAll")}</Link>
-          </Button>
-          <DepartmentMenu categories={categories} />
-          <Button asChild variant="ghost" size="sm" className="px-3 font-normal">
-            <Link href="/vendors">{t("nav.studios")}</Link>
-          </Button>
-        </nav>
-
-        <div className="ml-auto flex min-w-0 items-center gap-1 sm:gap-2">
-          <div className="hidden min-w-0 flex-1 justify-center md:flex">
-            <SearchAutocomplete inputId="header-catalog-search" className="w-full max-w-xl" />
-          </div>
           <Link
-            href="/search"
-            aria-label={t("nav.searchCatalog")}
-            className="grid size-11 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-surface-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none md:hidden"
+            href={homeHref}
+            aria-label={t("nav.homeAria")}
+            className="mr-1 inline-flex shrink-0 rounded-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none"
           >
-            <Search className="size-5" aria-hidden="true" />
+            <Wordmark compact iconOnly className="sm:hidden" />
+            <Wordmark className="hidden sm:inline-flex" />
           </Link>
-          <LanguageSwitcher compact />
-          <NotificationsBell />
-          <AccountMenu />
-          <CartLink />
-        </div>
-      </PageShell>
+
+          <nav aria-label={t("nav.primary")} className="ml-4 hidden items-center gap-1 xl:flex">
+            <Button asChild variant="ghost" size="sm" className="px-3 font-normal">
+              <Link href="/products">{t("nav.shopAll")}</Link>
+            </Button>
+            <DepartmentMenu categories={categories} />
+            <Button asChild variant="ghost" size="sm" className="px-3 font-normal">
+              <Link href="/vendors">{t("nav.studios")}</Link>
+            </Button>
+          </nav>
+
+          <div className="ml-auto flex min-w-0 items-center gap-1 sm:gap-2">
+            <div className="hidden min-w-0 flex-1 justify-center md:flex">
+              <SearchAutocomplete inputId="header-catalog-search" className="w-full max-w-xl" />
+            </div>
+            <Link
+              href="/search"
+              aria-label={t("nav.searchCatalog")}
+              className="grid size-11 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-surface-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none md:hidden"
+            >
+              <Search className="size-5" aria-hidden="true" />
+            </Link>
+            <LanguageSwitcher compact />
+            <NotificationsBell />
+            <AccountMenu />
+            <CartLink />
+          </div>
+        </PageShell>
+      </div>
     </header>
   );
 }

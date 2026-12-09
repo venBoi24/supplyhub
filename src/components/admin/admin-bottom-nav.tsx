@@ -5,9 +5,9 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
 
-import { ADMIN_NAV_GLASS, ADMIN_NAV_GLASS_HIGHLIGHT } from "@/components/admin/admin-sidebar";
 import { AdminNavDrawer } from "@/components/admin/admin-top-nav";
-import { useScrollChromeHidden } from "@/components/admin/use-scroll-chrome";
+import { MobileDock } from "@/components/mobile/mobile-chrome";
+import { useScrollTuck } from "@/components/mobile/use-scroll-tuck";
 import { useI18n } from "@/i18n/client";
 import { cn } from "@/lib/utils/cn";
 
@@ -52,8 +52,9 @@ function activeCell(pathname: string) {
 }
 
 /**
- * The mobile admin dock: four destinations and a More cell, floating clear of the screen edge in the
- * same glass as the desktop rail and the top bar.
+ * The mobile admin dock: four destinations and a More cell, on the same floating navy panel as the buyer,
+ * seller and courier bars, pinned to the bottom edge and clearing the table when the administrator scrolls
+ * back up through it, exactly as those bars do.
  *
  * Only the cell you are standing in shows its name. The others stay icons, which is what keeps five
  * destinations readable at 320px — the widest phone this has to fit is also the narrowest, and five
@@ -64,60 +65,46 @@ function activeCell(pathname: string) {
  * The pill behind the active icon is one element that slides, not five that fade. It works without
  * measuring anything: the cells are equal flex children with no gap between them, so a cell is exactly
  * `1/5` of the row and the pill is the same width, and travelling by whole pill widths lands on a cell
- * centre by arithmetic rather than by luck. The index arrives as a custom property, which is also what
- * makes it testable — and `[dir="rtl"]` reverses the travel, because Arabic lays the same cells out
+ * centre by arithmetic rather than by luck. That arithmetic is why this dock overrides the shared panel's
+ * `px-2` — the cells must divide the full width — and why the index arrives as a custom property, which is
+ * also what makes it testable. `[dir="rtl"]` reverses the travel, because Arabic lays the same cells out
  * from the right edge.
  *
- * More is a button, not a page: it opens the existing glass sheet with every destination, including
+ * More is a button, not a page: it opens the existing sheet with every destination, including
  * View Marketplace. The cell reads as active whenever the administrator is standing in one of those
  * sections, so the bar still says where they are.
  *
- * The `nav` is the only fixed element here, and it carries no transform of its own — the rise is an
- * animation on the panel inside it, and the capsule's slide is on the capsule. A transform on the
- * fixed box is what would make a bar ride the scroll instead of staying nailed to the bottom edge, so
- * the pinned layer and the moving decoration are deliberately kept apart. `bottom` adds the device's
- * own safe-area inset to the 12px gap, and the layout reserves the same distance plus the bar height
- * under the page content.
- *
- * Scrolled away from the top, the dock drops out of the viewport with the top bar rather than staying
- * behind while the header gets out of the way — one bar floating in the middle of a cleared screen
- * reads as a bug and covers the row it was hiding. The move is on the panel, in `translate`, and the
- * rise that brought it is on `transform`, so the entrance animation and the scroll behaviour never
- * cancel each other. It comes back at the top and nowhere else: an upward flick mid-page is a reader
- * going somewhere, not a request for chrome.
+ * The `nav` inside `MobileDock` is the only fixed element here, and it carries no transform of its own:
+ * the rise is an animation on the panel inside it, the capsule's slide is on the capsule, and so is the
+ * tuck that moves the bar out of the way. A transform on the fixed box would do two things — make the bar
+ * ride the scroll instead of staying nailed to the bottom edge, and turn that box into the backdrop root
+ * of the glass inside it, frosting an empty panel instead of the page. `bottom` adds the device's own
+ * safe-area inset to the 12px gap, and the layout reserves the same distance plus the bar height under the
+ * page content.
  */
 export function AdminBottomNav() {
   const pathname = usePathname();
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
-  const chromeHidden = useScrollChromeHidden();
+  const tucked = useScrollTuck();
   const selected = activeCell(pathname);
 
   return (
-    <nav
-      aria-label={t("admin.nav")}
-      data-chrome={chromeHidden ? "hidden" : undefined}
-      className="admin-bottom-chrome fixed inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-40 lg:hidden"
-    >
-      <div
+    <>
+      <MobileDock
+        dockName="admin"
+        label={t("admin.nav")}
         // The panel carries no horizontal padding on purpose: the cells have to divide the full width
         // exactly, and the capsule inside the pill is what leaves the breathing room at the ends.
         // The index is the only thing the CSS needs to know about the selection.
+        className="admin-bar-in items-center px-0"
         style={{ ["--admin-dock-index" as string]: selected }}
-        className="admin-chrome-panel admin-bar-in relative mx-auto flex h-[4.5rem] w-full max-w-[30rem] items-center rounded-[24px]"
+        // A drawer that is open gets the bar it was opened from: closing it returns focus to the More cell,
+        // and a tucked bar would be an inert one to return to.
+        tucked={tucked && !open}
       >
-        {/* Decoration only, exactly as in the top bar: painted behind the cells, never around them,
-            with the highlight as a layer inside the surface so the panel keeps its own radius and the
-            soft shadow that lifts it off the page. */}
-        <span
-          aria-hidden="true"
-          className={cn("pointer-events-none absolute inset-0 -z-10", ADMIN_NAV_GLASS)}
-        >
-          <span className={ADMIN_NAV_GLASS_HIGHLIGHT} />
-        </span>
-
         {/* The travelling pill. It is positioned rather than in flow so it never takes a cell's slot,
-            and it sits between the glass (below) and the icons (above, on `z-10`) so the capsule reads
+            and it sits between the panel (below) and the icons (above, on `z-10`) so the capsule reads
             as a background the icon rests on instead of a sticker laid over it. */}
         <span
           aria-hidden="true"
@@ -178,9 +165,9 @@ export function AdminBottomNav() {
             {t("admin.more")}
           </span>
         </button>
-      </div>
+      </MobileDock>
 
       <AdminNavDrawer open={open} onOpenChange={setOpen} />
-    </nav>
+    </>
   );
 }

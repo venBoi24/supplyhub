@@ -61,7 +61,7 @@ test("the account bar holds five touch targets below the desktop breakpoint", as
   const viewport = page.viewportSize();
   if (!viewport) throw new Error("no viewport");
 
-  const bar = page.locator("[data-account-bar]");
+  const bar = page.locator('[data-mobile-dock="account"]');
 
   if (viewport.width >= 1024) {
     // On desktop the rail carries the destinations and the bar is gone.
@@ -96,7 +96,7 @@ test("the account bar holds five touch targets below the desktop breakpoint", as
   // the clearance may sit on any element of the shell, including inside `main`.
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
   const coverage = await page.evaluate(() => {
-    const bar = document.querySelector("[data-account-bar]");
+    const bar = document.querySelector('[data-mobile-dock="account"]');
     const main = document.querySelector("main");
     if (!bar || !main) return null;
     const barTop = bar.getBoundingClientRect().top;
@@ -104,8 +104,8 @@ test("the account bar holds five touch targets below the desktop breakpoint", as
     let lowestLabel = "";
     for (const el of main.querySelectorAll("*")) {
       if (el.children.length > 0) continue;
-      // The bar is inside `main`, but it is the thing content has to clear.
-      if (el.closest("[data-account-bar]")) continue;
+      // The dock sits over the page, but it is the thing content has to clear.
+      if (el.closest('[data-mobile-dock="account"]')) continue;
       if (!el.textContent?.trim() && !el.querySelector("svg")) continue;
       const style = getComputedStyle(el);
       if (style.position === "fixed" || style.position === "sticky") continue;
@@ -128,9 +128,17 @@ test("the account bar holds five touch targets below the desktop breakpoint", as
     )
     .toBeLessThanOrEqual(coverage!.barTop + 1);
 
-  // The fixed bar itself must respect the device's bottom inset.
-  const barPadding = await bar.evaluate((el) => getComputedStyle(el).paddingBottom);
-  expect(Number.parseFloat(barPadding) >= 0, "the bar measures safe-area padding").toBe(true);
+  // The dock floats off the bottom edge instead of padding itself, so what has to hold is the gap it
+  // keeps — 0.75rem plus whatever the device's home indicator needs — and that it is still pinned there
+  // after the page has been scrolled to its end.
+  const gap = await bar.evaluate((el) => ({
+    fromBottom: window.innerHeight - el.getBoundingClientRect().bottom,
+    position: getComputedStyle(el).position,
+  }));
+  expect(gap.position, "the dock stays pinned to the viewport").toBe("fixed");
+  expect(gap.fromBottom, "the dock keeps its clearance off the bottom edge").toBeGreaterThanOrEqual(
+    11,
+  );
 
   // Only one fixed bar may exist on an account route.
   await expect(page.locator("nav.fixed")).toHaveCount(1);

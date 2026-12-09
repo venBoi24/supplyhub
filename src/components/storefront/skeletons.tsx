@@ -1,6 +1,12 @@
 import { PageShell } from "@/components/storefront/page-shell";
+import {
+  MOBILE_PANEL,
+  MOBILE_PANEL_DESKTOP_RESET,
+  MOBILE_TOP_INSET,
+} from "@/components/mobile/mobile-chrome";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getServerI18n } from "@/i18n/server";
+import { cn } from "@/lib/utils/cn";
 
 function ProductCardSkeleton() {
   return (
@@ -72,19 +78,29 @@ export async function HomePageSkeleton() {
 }
 
 export function SiteHeaderSkeleton() {
+  // Mirrors the real chrome exactly — the same floating panel below `lg`, the same sticky bordered row
+  // at `lg`, and the same 4.5rem height — so the header does not resize or re-shape when the data lands.
   return (
     <div
       aria-hidden="true"
-      className="sticky top-0 z-40 border-b border-border bg-background/90 backdrop-blur-md"
+      className="relative z-40 lg:sticky lg:top-0 lg:border-b lg:border-border lg:bg-background/90 lg:backdrop-blur-md"
     >
       <div className="h-8 bg-primary" />
-      <PageShell className="flex h-16 items-center gap-3">
-        <Skeleton className="h-8 w-32" />
-        <div className="ml-auto flex items-center gap-2">
-          <Skeleton className="hidden h-9 w-64 md:block" />
-          <Skeleton className="size-10" />
-        </div>
-      </PageShell>
+      <div className={MOBILE_TOP_INSET}>
+        <PageShell
+          className={cn(
+            MOBILE_PANEL,
+            "flex h-18 items-center gap-3 px-2 sm:gap-4 sm:px-2 lg:px-8",
+            MOBILE_PANEL_DESKTOP_RESET,
+          )}
+        >
+          <Skeleton className="h-8 w-32" />
+          <div className="ml-auto flex items-center gap-2">
+            <Skeleton className="hidden h-9 w-64 md:block" />
+            <Skeleton className="size-10" />
+          </div>
+        </PageShell>
+      </div>
     </div>
   );
 }
@@ -102,11 +118,18 @@ export function BottomNavSkeleton() {
   return (
     <div
       aria-hidden="true"
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md lg:hidden"
+      className="fixed inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-40 lg:hidden"
     >
-      <div className="mx-auto flex h-16 max-w-lg items-center justify-between px-2">
+      {/* Built from the shared panel constants, and sized like the dock it stands in for, so the row
+          cannot change height when the real navigation replaces it. */}
+      <div
+        className={cn(
+          MOBILE_PANEL,
+          "mx-auto flex h-[4.5rem] w-full max-w-[30rem] items-stretch px-2",
+        )}
+      >
         {Array.from({ length: 5 }, (_, index) => (
-          <div key={index} className="flex flex-1 flex-col items-center gap-1.5">
+          <div key={index} className="flex flex-1 flex-col items-center justify-center gap-1.5">
             <Skeleton className="h-7 w-12 rounded-full" />
             <Skeleton className="h-2 w-8" />
           </div>

@@ -14,6 +14,10 @@ vi.mock("next/navigation", () => ({
 import { StudioBottomNav } from "@/components/vendor/studio-bottom-nav";
 import { I18nProvider } from "@/i18n/client";
 
+// The bar asks the display whether motion is reduced and whether the viewport is still a phone before it
+// moves; `tests/setup.ts` answers both for jsdom, at the width this file never changes. Nothing here tests
+// the tuck — that is `dock-scroll-tuck.test.tsx` — and on a page that never scrolls the bar sits at the top.
+
 function renderNav(ui: ReactElement) {
   return render(<I18nProvider>{ui}</I18nProvider>);
 }

@@ -171,53 +171,74 @@ describe("admin mobile top bar", () => {
   const header = () =>
     renderShell(<AdminHeader adminName="Collins Okoth" adminEmail="admin@example.test" />);
 
-  it("keeps the SupplyHub wordmark and the brand mark in the row", () => {
+  /** `header > div` is the inset wrapper; the panel it floats is the row inside it. */
+  const panelOf = (container: HTMLElement) =>
+    container.querySelector<HTMLElement>("header > div > div");
+
+  it("shows the brand mark with the ADMIN badge and keeps the wordmark for desktop", () => {
     header();
 
     const brand = screen.getByRole("link", { name: /SupplyHub/ });
     expect(brand.getAttribute("href")).toBe("/admin");
-    expect(brand).toHaveTextContent("SupplyHub");
-    expect(brand).toHaveTextContent("S");
+    // The existing mark, unchanged: the same bordered S the desktop row shows.
+    expect(brand.querySelector("span")).toHaveTextContent("S");
+    // Beside it, at every width, the role badge — and the word "SupplyHub" only where there is room.
+    const badge = brand.querySelector("span:last-child");
+    expect(badge).toHaveTextContent("Admin");
+    expect(badge?.getAttribute("class")).not.toContain("hidden");
+    expect(badge?.getAttribute("class")).toContain("bg-accent");
+
+    const word = brand.querySelector("span:nth-child(2)");
+    expect(word).toHaveTextContent("SupplyHub");
+    expect(word?.getAttribute("class")).toContain("hidden");
+    expect(word?.getAttribute("class")).toContain("lg:inline");
   });
 
-  it("draws the floating panel behind the controls as decoration, never around them", () => {
+  it("floats the row in the shared panel and hands the desktop row back at lg", () => {
     const { container } = header();
-
-    const panel = container.querySelector("header > div");
-    expect(panel?.getAttribute("class")).toContain("rounded-[24px]");
-
-    const glass = panel?.querySelector(":scope > span");
-    expect(glass?.getAttribute("aria-hidden")).toBe("true");
-    expect(glass?.getAttribute("class")).toContain("lg:hidden");
-    expect(glass?.getAttribute("class")).toContain("pointer-events-none");
-    // The identical glass string as the rail, so the top bar cannot drift from the navigation surface.
-    for (const token of ADMIN_NAV_GLASS.split(" ")) {
-      expect(glass?.getAttribute("class")).toContain(token);
-    }
-    // The highlight is a layer inside that surface, not a second class list merged onto it — merging
-    // them is what silently dropped the panel's own radius and its drop shadow.
-    expect(glass?.getAttribute("class")).toContain("shadow-[0_22px_60px_-34px");
-    expect(glass?.querySelector("span")?.getAttribute("class")).toContain(
-      "bg-[linear-gradient(152deg",
-    );
-  });
-
-  it("leaves the desktop header row exactly as it was", () => {
-    const { container } = header();
-
     const rail = container.querySelector("header");
+    const panel = panelOf(container);
+    const classes = panel?.getAttribute("class") ?? "";
+
+    // In the document flow below `lg`, sticky at `lg` — the bar scrolls away with the dashboard.
+    expect(rail?.getAttribute("class")).toMatch(/(^|\s)relative(\s|$)/);
+    expect(rail?.getAttribute("class")).not.toMatch(/(^|\s)(sticky|fixed)(\s|$)/);
+    expect(rail?.getAttribute("class")).toContain("lg:sticky");
+    expect(rail?.getAttribute("class")).toContain("lg:top-0");
     expect(rail?.getAttribute("class")).toContain("lg:border-b");
     expect(rail?.getAttribute("class")).toContain("lg:bg-surface/80");
     expect(rail?.getAttribute("class")).toContain("lg:backdrop-blur");
 
-    const panel = container.querySelector("header > div");
-    expect(panel?.getAttribute("class")).toContain("lg:px-8");
-    expect(panel?.getAttribute("class")).toContain("lg:py-3");
-    expect(panel?.getAttribute("class")).toContain("lg:gap-3");
+    // The same panel object every other role uses, not an admin-only interpretation of it.
+    expect(classes).toMatch(/rounded-\[(2[0-6])px\]/);
+    expect(classes).toContain("mobile-chrome-panel");
+    expect(classes).toContain("bg-primary/80");
+    expect(classes).toContain("backdrop-blur-md");
+    expect(classes).toMatch(/border border-primary-foreground\/\d+/);
+    expect(classes).toMatch(/shadow-\[/);
+    for (const reset of [
+      "lg:rounded-none",
+      "lg:border-0",
+      "lg:bg-transparent",
+      "lg:shadow-none",
+      "lg:backdrop-blur-none",
+    ]) {
+      expect(classes, reset).toContain(reset);
+    }
+
+    // …and the desktop row's own geometry, which the panel switched off below `lg`.
+    expect(classes).toContain("lg:px-8");
+    expect(classes).toContain("lg:py-3");
+    expect(classes).toContain("lg:gap-3");
+
+    const inset = container.querySelector("header > div");
+    expect(inset?.getAttribute("class")).toContain("px-3");
+    expect(inset?.getAttribute("class")).toContain("pt-3");
+    expect(inset?.getAttribute("class")).toContain("lg:p-0");
   });
 
   it("fits the existing controls without dropping any of them", () => {
-    header();
+    const { container } = header();
 
     expect(screen.getByRole("button", { name: "Open navigation menu" })).not.toBeNull();
     // The trigger and sign out are both 44px icon targets on a phone, and neither reaches desktop.
@@ -230,16 +251,27 @@ describe("admin mobile top bar", () => {
     // Full-width row of its own below lg, back to sharing the line at md and up.
     expect(search.closest("form")?.getAttribute("class")).toContain("order-3 w-full");
     expect(search.closest("form")?.getAttribute("class")).toContain("md:flex-1");
+    // 16px on a phone, so focusing search does not zoom the dashboard, and a light field on the navy
+    // panel rather than a sunken one.
+    expect(search.closest("form")?.getAttribute("class")).toContain("mobile-fields");
+    expect(search.getAttribute("class")).toContain("bg-surface");
+    expect(search.getAttribute("class")).toContain("lg:bg-background");
 
     expect(screen.getByRole("link", { name: "Audit log" })).not.toBeNull();
     expect(screen.getByRole("button", { name: "Choose language" })).not.toBeNull();
     expect(screen.getByRole("button", { name: "Sign out" })).not.toBeNull();
+
+    const cluster = panelOf(container)?.querySelector(":scope > div:last-child");
+    expect(cluster?.getAttribute("class")).toContain("gap-1");
+    expect(cluster?.getAttribute("class")).toContain("lg:gap-2");
+    // Nothing here may be hidden on a phone; the row is allowed to wrap, never to lose a control.
+    expect(cluster?.getAttribute("class")).not.toContain("hidden lg:");
   });
 
   it("keeps sign out a real form post with a 44px mobile target", () => {
-    const { container } = header();
+    header();
 
-    const form = container.querySelector("form[action='/api/auth/sign-out']");
+    const form = document.querySelector("form[action='/api/auth/sign-out']");
     expect(form?.getAttribute("method")).toBe("post");
     expect(form?.querySelector("input[name='next']")?.getAttribute("value")).toBe("/");
 
@@ -249,26 +281,22 @@ describe("admin mobile top bar", () => {
     // `text-[0]` is not a length Tailwind recognises, so it compiled to nothing and the words
     // "Sign out" were measured running past the edge of the panel. A real 0px is the same intent.
     expect(button.getAttribute("class")).toContain("text-[0px]");
+    // The chip is the desktop secondary surface at every width; only its ink is lifted off the navy
+    // panel below `lg` and given back at `lg`.
+    expect(button.getAttribute("class")).toContain("text-primary");
+    expect(button.getAttribute("class")).toContain("lg:text-foreground");
   });
 
   it("keeps the phone row to one line by spending less on the brand, not on the controls", () => {
-    const { container } = header();
+    header();
 
     const brand = screen.getByRole("link", { name: /SupplyHub/ });
-    // Every object on the line has a floor it cannot go under — 44px targets, the wordmark has to stay
+    // Every object on the line has a floor it cannot go under — 44px targets, the badge has to stay
     // readable — so the only thing left to trim is the brand's own desktop dimensions.
     expect(brand.getAttribute("class")).toContain("shrink-0");
     const mark = brand.querySelector("span");
     expect(mark?.getAttribute("class")).toContain("size-8");
     expect(mark?.getAttribute("class")).toContain("lg:size-9");
-    expect(mark?.nextElementSibling?.getAttribute("class")).toContain("text-[1.05rem]");
-    expect(mark?.nextElementSibling?.getAttribute("class")).toContain("lg:text-[1.2rem]");
-
-    const cluster = container.querySelector("header > div > div:last-child");
-    expect(cluster?.getAttribute("class")).toContain("gap-1");
-    expect(cluster?.getAttribute("class")).toContain("lg:gap-2");
-    // Nothing here may be hidden on a phone; the row is allowed to wrap, never to lose a control.
-    expect(cluster?.getAttribute("class")).not.toContain("hidden lg:");
   });
 });
 
@@ -279,12 +307,13 @@ describe("admin mobile bottom bar", () => {
     return container.querySelector<HTMLElement>("nav > div");
   }
 
-  it("floats in the same glass, inset and safe-area aware, below lg only", () => {
+  it("floats in the shared panel, inset and safe-area aware, below lg only", () => {
     route.path = "/admin";
     const { container } = dock();
 
     const nav = container.querySelector("nav");
     expect(nav?.getAttribute("aria-label")).toBe("Administration");
+    expect(nav?.getAttribute("data-mobile-dock")).toBe("admin");
     expect(nav?.getAttribute("class")).toContain("fixed");
     expect(nav?.getAttribute("class")).toContain("inset-x-3");
     expect(nav?.getAttribute("class")).toContain("lg:hidden");
@@ -292,23 +321,20 @@ describe("admin mobile bottom bar", () => {
     expect(nav?.getAttribute("class")).toContain(
       "bottom-[calc(0.75rem+env(safe-area-inset-bottom))]",
     );
+    // The dock stays put: nothing here is conditioned on scroll any more.
+    expect(nav?.getAttribute("data-chrome")).toBeNull();
 
     const panel = panelOf(container);
-    expect(panel?.getAttribute("class")).toContain("rounded-[24px]");
+    expect(panel?.getAttribute("class")).toMatch(/rounded-\[(2[0-6])px\]/);
+    expect(panel?.getAttribute("class")).toContain("mobile-chrome-panel");
+    expect(panel?.getAttribute("class")).toContain("bg-primary/80");
     expect(panel?.getAttribute("class")).toContain("admin-bar-in");
     // A dock, not a strip: on a tablet-width preview the five cells stay a hand-width bar in the middle
     // of the screen instead of stretching 150px apart.
     expect(panel?.getAttribute("class")).toContain("max-w-[30rem]");
 
-    const glass = panel?.querySelector(":scope > span");
-    expect(glass?.getAttribute("aria-hidden")).toBe("true");
-    for (const token of ADMIN_NAV_GLASS.split(" ")) {
-      expect(glass?.getAttribute("class")).toContain(token);
-    }
-    expect(glass?.getAttribute("class")).toContain("shadow-[0_22px_60px_-34px");
-    expect(glass?.querySelector("span")?.getAttribute("class")).toContain(
-      "bg-[linear-gradient(152deg",
-    );
+    // The panel paints itself, so there is no decoration layer left to keep in sync.
+    expect(panel?.querySelector(":scope > span.admin-dock-band")).not.toBeNull();
   });
 
   it("divides the bar into five equal cells, each a 44px target", () => {
@@ -318,7 +344,8 @@ describe("admin mobile bottom bar", () => {
     // The pill's travel is measured in cell widths, so the cells have to be exact fractions of the
     // row: no padding on the panel, no gap between the cells, and every cell the same flex basis.
     const panel = panelOf(container);
-    expect(panel?.getAttribute("class")).not.toMatch(/(^|\s)px-/);
+    expect(panel?.getAttribute("class")).toContain("px-0");
+    expect(panel?.getAttribute("class")).not.toMatch(/(^|\s)px-[1-9]/);
     expect(panel?.getAttribute("class")).not.toMatch(/(^|\s)gap-/);
 
     const nav = screen.getByRole("navigation", { name: "Administration" });
@@ -474,36 +501,34 @@ describe("admin mobile bottom bar", () => {
 });
 
 /**
- * The bars are pinned, not parked.
+ * What is pinned, and what the page has to make room for.
  *
- * Below `lg` both ends of the admin chrome are viewport-anchored layers that the page scrolls under, so
- * two things have to stay true: nothing about the pinned box may be allowed to move (a transform on a
- * `fixed` element is precisely how a bar ends up riding the scroll), and the page has to be pushed past
- * the space they took out of the flow, or the first and last rows hide under the glass. The clearance
- * lives in plain CSS and on the layout's own classes, which a jsdom render cannot resolve, so those two
- * halves are read from the shipped source — the same way `camera-permission-policy.test.ts` asserts the
- * header split straight out of `next.config.ts`.
+ * Below `lg` only the dock is a viewport-anchored layer; the top bar is in the page's own flow, so it
+ * scrolls away with the dashboard and reserves its height by existing. Two things have to stay true:
+ * nothing about the pinned box may be allowed to move (a transform on a `fixed` element is precisely how
+ * a bar ends up riding the scroll), and the page has to be pushed past the space the dock took out of the
+ * flow, or the last row hides under the panel. The clearance lives in plain CSS and on the layout's own
+ * classes, which a jsdom render cannot resolve, so those halves are read from the shipped source — the
+ * same way `camera-permission-policy.test.ts` asserts the header split straight out of `next.config.ts`.
  */
 describe("pinned mobile bars", () => {
-  it("pins the top bar to the viewport and hands desktop back its sticky row", () => {
+  it("leaves the top bar in the flow and gives desktop back its sticky row", () => {
     const { container } = renderShell(
       <AdminHeader adminName="Collins Okoth" adminEmail="admin@example.test" />,
     );
     const classes = container.querySelector("header")?.getAttribute("class") ?? "";
 
-    expect(classes).toContain("fixed");
-    // The inset a notch creates is the bar's own offset, so the panel is never drawn under it.
-    expect(classes).toContain("top-[env(safe-area-inset-top)]");
-    expect(classes).toContain("left-0");
-    expect(classes).toContain("right-0");
-    // `lg` is the original row again: sticky, in the flow, and with the horizontal offsets cleared,
-    // because on a sticky element they mean something entirely different than on a fixed one.
+    // No bare `fixed` or `sticky`: an admin bar that follows the page down the screen is exactly what
+    // the global standard rules out.
+    expect(classes).not.toMatch(/(^|\s)(sticky|fixed)(\s|$)/);
+    expect(classes).not.toContain("safe-area-inset-top");
     expect(classes).toContain("lg:sticky");
     expect(classes).toContain("lg:top-0");
-    expect(classes).toContain("lg:left-auto");
-    expect(classes).toContain("lg:right-auto");
-    // Nothing on the pinned box translates, animates or hints at a layer of its own.
+    // Nothing on the row translates, animates or hints at a layer of its own.
     expect(classes).not.toMatch(/(^|\s)(-)?(translate|animate|will-change)/);
+    // And the scroll listener that used to hide it is gone, so there is no state to be wrong about.
+    expect(classes).not.toContain("admin-top-chrome");
+    expect(container.querySelector("header")?.getAttribute("data-chrome")).toBeNull();
   });
 
   it("pins the dock to the bottom edge and keeps its motion on the things inside it", () => {
@@ -530,20 +555,17 @@ describe("pinned mobile bars", () => {
   const globals = readFileSync(resolve(root, "src/app/globals.css"), "utf8");
   const layout = readFileSync(resolve(root, "src/app/admin/layout.tsx"), "utf8");
 
+  /** Every `padding-bottom` reservation in the stylesheet, with the media query that owns it. */
   function clearances(): Array<{ media: string; rem: number }> {
-    return [...globals.matchAll(/\.admin-shell\s*\{[^}]*padding-top:\s*calc\(([\d.]+)rem/g)].map(
-      (match) => {
-        const before = globals.slice(0, match.index);
-        const media = [...before.matchAll(/@media([^{]*)\{/g)].pop();
-        return { media: media?.[1]?.trim() ?? "", rem: Number(match[1]) };
-      },
-    );
+    return [...globals.matchAll(/padding-bottom:\s*calc\(([\d.]+)rem/g)].map((match) => {
+      const before = globals.slice(0, match.index);
+      const media = [...before.matchAll(/@media([^{]*)\{/g)].pop();
+      return { media: media?.[1]?.trim() ?? "", rem: Number(match[1]) };
+    });
   }
 
   /** Whether a media query can actually be true on a desktop viewport (1440px = 90rem). */
   function reachesDesktop(media: string): boolean {
-    // Only `and`-joined queries are understood here, which is all the reservations use.
-    expect(media).not.toMatch(/,|\bor\b/);
     const conditions = [...media.matchAll(/\(\s*width\s*(<=?|>=?)\s*([\d.]+)rem\s*\)/g)].map(
       ([, op, value]) => {
         const width = 90;
@@ -561,37 +583,43 @@ describe("pinned mobile bars", () => {
     return conditions.every(Boolean);
   }
 
-  it("reserves the top bar's height on every width and on none above lg", () => {
+  it("reserves the dock once, on one number, and on no width that reaches desktop", () => {
     const found = clearances();
-    // Three shapes for the bar: three rows below 380px, two up to `md`, one from `md` to `lg`.
-    expect(found).toHaveLength(3);
+    expect(found.length).toBeGreaterThan(0);
     for (const rule of found) {
-      // The invariant that matters: no reservation can be true at desktop width, because above `lg` the
-      // header is sticky and reserves itself. A branch that reaches desktop pushes the page down for
-      // nothing — one did, and it was caught by measuring `padding-top` at 1440px.
+      // Above `lg` every bar is in the flow or `lg:hidden`, so a reservation that reaches desktop
+      // pushes the page down for nothing.
       expect(reachesDesktop(rule.media), rule.media).toBe(false);
-      expect(rule.rem).toBeGreaterThan(4);
+      // The dock is 4.5rem and keeps 0.75rem off the bottom edge; anything smaller lets the panel sit
+      // on the last row of content.
+      expect(rule.rem, rule.media).toBeGreaterThanOrEqual(5.25);
     }
-    const byMedia = new Map(found.map((rule) => [rule.media, rule.rem]));
-    const phone = byMedia.get("(width < 64rem)") ?? 0;
-    const small = [...byMedia].find(([media]) => media.includes("23.75rem"))?.[1] ?? 0;
-    const tablet = [...byMedia].find(([media]) => media.includes("48rem"))?.[1] ?? 0;
-    // Narrower phones wrap the identity cluster onto a line of its own, so the taller bar has to be
-    // reserved for; `md` rejoins the search into one row, so it reserves the least.
-    expect(small).toBeGreaterThan(phone);
-    expect(phone).toBeGreaterThan(tablet);
+
+    // One role-specific class per shell, all with the same value: a bar height is one number here.
+    const values = new Set(found.map((rule) => rule.rem));
+    expect([...values]).toEqual([Math.max(...values)]);
+    for (const name of [
+      ".bottom-nav-clearance",
+      ".account-bar-clearance",
+      ".studio-bottom-nav-clearance",
+      ".courier-bottom-nav-clearance",
+    ]) {
+      expect(globals, name).toContain(name);
+    }
   });
 
-  it("adds the safe-area inset to both ends of the reservation", () => {
-    expect(globals).toMatch(/\.admin-shell\s*\{[^}]*env\(safe-area-inset-top\)/);
-    // The layout's own bottom clearance covers the dock for the same reason the shell covers the bar.
-    expect(layout).toContain("pb-[calc(7rem+env(safe-area-inset-bottom))]");
-    expect(layout).toContain("lg:pb-0");
+  it("adds the safe-area inset to the reservation and stops using the old shell", () => {
+    expect(globals).toMatch(/padding-bottom:\s*calc\(5\.25rem \+ env\(safe-area-inset-bottom\)\)/);
+    expect(globals).not.toContain(".admin-shell");
+    expect(globals).not.toContain("data-chrome");
+    expect(layout).toContain("bottom-nav-clearance");
+    expect(layout).not.toContain("admin-shell");
+    expect(layout).not.toContain("pb-[calc(7rem");
   });
 
-  it("puts the reservation on the element that wraps the whole admin area", () => {
-    expect(layout).toContain('className="admin-shell min-h-dvh bg-background"');
+  it("puts the reservation on the element that wraps the admin content", () => {
     expect(layout).toContain("<AdminHeader");
     expect(layout).toContain("<AdminBottomNav");
+    expect(layout).toMatch(/<main className="bottom-nav-clearance/);
   });
 });

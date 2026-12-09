@@ -19,7 +19,14 @@ export function SearchForm({
   const t = useT();
 
   return (
-    <form role="search" action="/search" method="get" className={cn("relative", className)}>
+    <form
+      role="search"
+      action="/search"
+      method="get"
+      // `mobile-fields` keeps the field at 16px below `lg` so a phone does not zoom the catalog page
+      // when a shopper taps into search (see `globals.css`).
+      className={cn("mobile-fields relative", className)}
+    >
       <label htmlFor={inputId} className="sr-only">
         {t("common.searchObjectsAndStudios")}
       </label>

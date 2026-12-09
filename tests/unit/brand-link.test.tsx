@@ -104,7 +104,7 @@ describe("the auth screens", () => {
   function renderFrame(homeHref: string) {
     return render(
       <I18nProvider>
-        <AuthFrame homeHref={homeHref} registry={<div />} bottomNav={<div />}>
+        <AuthFrame homeHref={homeHref} registry={<div />}>
           <div data-testid="form" />
         </AuthFrame>
       </I18nProvider>,
