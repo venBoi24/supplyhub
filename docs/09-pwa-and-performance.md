@@ -25,6 +25,22 @@ prompts and background features vary by browser and operating system.
 -   tests for first load, repeat load, offline fallback and new-version
     activation.
 
+## Mobile web quality
+
+-   The layout reflows rather than shrinks, and no surface introduces
+    horizontal scrolling at any width; the responsive audits in
+    `tests/e2e/responsive/` scan for exactly that.
+-   Below `lg` every role gets one floating dock, painted from
+    `src/components/mobile/`, over controls at least 44px, with the
+    device's safe-area inset reserved. Its behavior on the scroll, the
+    motion rules, and what a change must prove are
+    [docs/11-mobile-navigation-and-responsive-standard.md](11-mobile-navigation-and-responsive-standard.md).
+-   Motion is transform-only and frame-coalesced, so a bar moving out of
+    the way costs no layout and no per-scroll render. The tuck never
+    scrolls the page: scroll-jacking stays out.
+-   Text zoom to 200% keeps content and both bars usable, and reduced
+    motion means a bar that simply stays put.
+
 ## Caching policy
 
 Safe candidates: versioned static assets, fonts, public CSS/JS, and

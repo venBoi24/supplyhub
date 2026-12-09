@@ -8,6 +8,11 @@ Test money calculations, commission rules, state transitions, validation
 schemas, formatting, inventory calculations and authorization policy
 helpers.
 
+Navigation is part of the same gate: `tests/unit/dock-scroll-tuck.test.tsx`
+renders every role's real dock and pins the scroll rule, the hidden-but-harmful
+state, and the fact that a change to one bar did not move the others.
+`tests/unit/mobile-chrome.test.tsx` pins the shared chrome primitives.
+
 ### Integration tests
 
 Test database repositories and services, transaction behavior, vendor
@@ -45,7 +50,9 @@ layout and essential keyboard interactions.
 -   form labels and error announcements;
 -   sufficient color contrast;
 -   reduced-motion behavior;
--   mobile zoom and responsive reflow.
+-   mobile zoom and responsive reflow;
+-   a mobile bar that is tucked away is `inert`, unclickable, and back the
+    moment the page reaches its top.
 
 Automated accessibility checks help but do not replace manual testing.
 

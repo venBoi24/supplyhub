@@ -47,6 +47,11 @@ low-contrast helper text.
     add-to-cart action.
 -   Dashboards: predictable sidebar/topbar, concise KPI cards, readable
     tables, filters, pagination and clear empty states.
+-   Mobile: one floating dock per role, painted from the shared chrome in
+    `src/components/mobile/mobile-chrome.tsx`. A role supplies its
+    destinations and its row layout; the panel, the ink flip and the
+    clearance are the same for all five — see
+    [docs/11-mobile-navigation-and-responsive-standard.md](11-mobile-navigation-and-responsive-standard.md).
 -   Forms: labels, help text, inline validation, disabled/loading states
     and error summaries.
 -   Feedback: toast for brief outcomes; inline errors for recoverable
@@ -60,7 +65,10 @@ Use Motion for React for purposeful, short transitions: - hover/press
 feedback on buttons and product cards; - subtle entrance or stagger on
 selected content sections; - dialog/drawer transitions; - cart count
 updates and add-to-cart feedback; - dashboard panel transitions where
-they aid orientation. Respect `prefers-reduced-motion`. Avoid animating
+they aid orientation. Respect `prefers-reduced-motion`. The mobile dock is
+the deliberate exception to scroll-adjacent motion: it tucks with one CSS
+transform when the direction of the scroll changes — never on every scroll
+event — and stands still entirely when motion is reduced. Avoid animating
 every element, long blocking transitions, scroll hijacking, autoplay
 motion, or animation that delays core tasks.
 

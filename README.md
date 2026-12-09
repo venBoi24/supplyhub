@@ -299,6 +299,25 @@ rawBody))` before parsing, enforces the timestamp tolerance, accepts the previou
   live GPS tracking. No coordinates, courier locations, ETAs, or tracking events are fabricated; a
   fake live-tracking demo that used invented positions was removed rather than relabelled.
 
+## Mobile navigation
+
+Every role's phone bars are painted by one module, `src/components/mobile/mobile-chrome.tsx`, so the
+marketplace, the buyer's account, the seller studio, the courier desk and the admin desk show the same
+floating dock instead of five versions of it. Below `lg` each dock is a 4.5rem navy panel pinned 12px plus
+the device's home indicator off the bottom edge, full width inside that inset and capped at `30rem`, so a
+tablet keeps phone proportions; at `lg` the decorations switch off and each role's own desktop bar or rail
+resumes. Page content reserves `calc(5.25rem + env(safe-area-inset-bottom))` under it, in one CSS rule for
+all four clearance classes.
+
+The dock answers to the scroll: it is back while you move down the page, out of the way when you turn
+around and scroll up to look at something, and always present at the top of a page. The move is one CSS
+transform on the panel — never on the pinned `nav`, which would turn the bar into its own backdrop root and
+blur an empty box — coalesced into a single animation frame, with an 8px jitter band, no re-render unless
+the answer changes, and no subscription at all when motion is reduced or the viewport is not a phone. A
+tucked bar is `pointer-events: none` and `inert`, so it cannot be clicked or tabbed into.
+`docs/11-mobile-navigation-and-responsive-standard.md` is the contract, and
+`tests/unit/dock-scroll-tuck.test.tsx` pins the rule on all five docks through their real components.
+
 ## Requirements
 
 - Node.js 22.12 or newer (CI pins Node 24 via `.nvmrc`)
@@ -475,9 +494,10 @@ src/
   app/                 App Router routes and route groups — (storefront), (studio), (courier),
                        (auth), admin, /media, and the payment, seller, and courier document routes
   components/          ui primitives plus storefront, studio (vendor/), courier, delivery, account,
-                       admin, auth, cart, checkout, payments, and wishlist surfaces. vendor/ holds the
+                       admin, auth, cart, checkout, payments, wishlist, and mobile surfaces. vendor/ holds the
                        studio's own panels; vendors/ holds vendor-domain pieces shared with admin and
-                       the buyer account page (status badge, department picker, review actions)
+                       the buyer account page (status badge, department picker, review actions);
+                       mobile/ holds the one chrome every role's phone bars are painted from
   features/account/    Buyer account queries and profile mutations
   features/admin/      Administrator list, export, and settings actions
   features/cart/       Guest and account carts, pricing summary, and cart actions

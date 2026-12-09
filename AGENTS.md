@@ -91,6 +91,18 @@ phase requirements live in `docs/`. Read `docs/07-development-phases.md` and
 - The storefront home shows new arrivals filtered by today / this week / this month
   (`src/features/catalog/new-arrivals.ts`, calendar windows on `publishedAt`).
 - The studio shell has a Sign out button and renders only studio navigation — no buyer bottom nav.
+- Every mobile bar is painted by `src/components/mobile/mobile-chrome.tsx` (`MobileDock`, `MobileDockTab`,
+  `MOBILE_PANEL*`) and answers the scroll through the single shared `useScrollTuck()` hook in
+  `src/components/mobile/`. The five docks are `storefront`, `account`, `studio`, `courier` and `admin` —
+  no role may hand-roll a fourth bar style, and no role subscribes to scroll on its own. The rule is
+  direction-based: going deeper into the page brings the bar back and it stays, turning around and scrolling
+  up tucks it away until the direction reverses, and the top of a page always shows it. The translate is
+  `100% + 0.75rem + env(safe-area-inset-bottom)` (height *plus* the bottom gap, or a navy sliver stays on
+  screen), it lives on the panel and never on the pinned `nav` (a transformed `fixed` box becomes its own
+  backdrop root), and a hidden dock is both `pointer-events-none` and `inert`. A dock that holds an overlay
+  open passes `tucked={tucked && !open}`. Desktop markup must not change.
+  `docs/11-mobile-navigation-and-responsive-standard.md` is the contract;
+  `tests/unit/dock-scroll-tuck.test.tsx` pins it on all five docks through their real components.
 - The UI ships in five locales (en, sw, ar, zh, fr). Server components use `getServerI18n()`; client
   components use `useI18n()` / `useT()`. The locale persists in a cookie + localStorage with no URL
   routing. `getServerLocale()` resolves cookie → `Accept-Language` → default, and the root layout
@@ -125,6 +137,9 @@ Run `format:check`, `lint`, `typecheck`, `test`, and `build` before reporting wo
 - Keep TypeScript strict. Do not use `any` without a documented reason.
 - Default to server components. Add `"use client"` only where browser APIs or interactivity
   require it.
+- Keep one mobile navigation system: paint every phone bar from `src/components/mobile/` and let
+  `useScrollTuck()` decide when it is away. No dock of its own, no second scroll listener, no scroll-jacking
+  or per-scroll re-render, and no bar that stays interactive while hidden.
 - Enforce authorization on the server for every protected read and mutation. Never trust a role,
   vendor ID, price, status, or total supplied by the client.
 - Validate all untrusted input with Zod at the server boundary.
