@@ -519,6 +519,65 @@ html[data-account-view="1"] [data-notifications-bell] {
 }
 
 /*
+ * The chrome stepping aside.
+ *
+ * Away from the top of the page both pinned bars leave the viewport, so a scrolled dashboard gets the
+ * screen to itself instead of spending a quarter of it on chrome. The move is a `translate` on the panel
+ * inside each bar, never on the pinned box: the box keeps its `fixed` geometry and its own size in either
+ * state, which is what makes this a slide rather than a reflow. Each end travels the distance it was inset
+ * by, plus the display's own safe area, so nothing is left peeking out from behind a notch or a home band,
+ * and `opacity` is what makes the gesture read as one move instead of a cut.
+ *
+ * `visibility` closes behind the slide on a delay so an off-screen search field or dock cell cannot be
+ * tabbed into while it is out of view, and opens without one on the way back so the bar is visible from
+ * the first frame of its entrance rather than at the end of it.
+ *
+ * The clearance in `.admin-shell` and on `main` deliberately does not follow this state. Collapsing a
+ * reservation when the chrome leaves would shove the content the administrator is reading by exactly the
+ * height of the bar — the layout jump this whole file is built to avoid — and on a page only slightly
+ * taller than the viewport it feeds itself: the document shortens, the browser clamps the offset back
+ * toward the top, the chrome returns, and the bars flicker from the page height alone with no gesture
+ * behind any of it. A pinned bar reserving its own space is the trade already struck here; only the
+ * paint moves.
+ */
+.admin-chrome-panel {
+  transition:
+    translate 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 200ms ease-out,
+    visibility 0s;
+}
+
+@media (width < 64rem) {
+  .admin-top-chrome[data-chrome="hidden"] .admin-chrome-panel,
+  .admin-bottom-chrome[data-chrome="hidden"] .admin-chrome-panel {
+    opacity: 0;
+    visibility: hidden;
+    transition:
+      translate 240ms cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 200ms ease-out,
+      visibility 0s linear 240ms;
+  }
+
+  /* The top bar keeps 12px of air above the panel, so the trip out is its height plus that gap. */
+  .admin-top-chrome[data-chrome="hidden"] .admin-chrome-panel {
+    translate: 0 calc(-100% - 0.75rem - env(safe-area-inset-top));
+  }
+
+  /* The dock sits 12px off the bottom edge and past the home indicator; both clear on the way out. */
+  .admin-bottom-chrome[data-chrome="hidden"] .admin-chrome-panel {
+    translate: 0 calc(100% + 0.75rem + env(safe-area-inset-bottom));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .admin-chrome-panel,
+  .admin-top-chrome[data-chrome="hidden"] .admin-chrome-panel,
+  .admin-bottom-chrome[data-chrome="hidden"] .admin-chrome-panel {
+    transition: none;
+  }
+}
+
+/*
  * Clearance for the pinned mobile admin chrome.
  *
  * Below `lg` the top bar and the dock are both `position: fixed`, which takes them out of the flow:

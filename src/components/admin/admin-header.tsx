@@ -5,6 +5,7 @@ import Link from "next/link";
 
 import { ADMIN_NAV_GLASS, ADMIN_NAV_GLASS_HIGHLIGHT } from "@/components/admin/admin-sidebar";
 import { AdminTopNav } from "@/components/admin/admin-top-nav";
+import { useScrollChromeHidden } from "@/components/admin/use-scroll-chrome";
 import { SignOutButton } from "@/components/auth/sign-out-button";
 import { LanguageSwitcher } from "@/i18n/language-switcher";
 import { useI18n } from "@/i18n/client";
@@ -30,20 +31,30 @@ export interface AdminHeaderProps {
  * crowding on a phone was never the brand, it was six controls sharing one 390px line, so the search
  * field takes its own full-width row inside the same panel and sign out becomes a 44px icon target.
  *
- * Below `lg` the bar is pinned with `position: fixed` rather than `sticky`, and nothing about it moves
- * with the page: it is a chrome layer the content scrolls under, not an element that has to be caught
- * on its way out of view. `fixed` takes it out of the flow, so the shell reserves its height through
- * `.admin-shell` in `globals.css`, and `top` carries the display's own safe-area inset so the panel
- * clears a notch instead of sliding under it. At `lg` the positioning reverts to exactly the `sticky`
- * row that was here before, and `left`/`right` go back to `auto` because those offsets mean something
- * different once an element is sticky.
+ * Below `lg` the bar is pinned with `position: fixed` rather than `sticky`, and it does not ride the page:
+ * it is a chrome layer the content scrolls under, not an element that has to be caught on its way out of
+ * view. `fixed` takes it out of the flow, so the shell reserves its height through `.admin-shell` in
+ * `globals.css`, and `top` carries the display's own safe-area inset so the panel clears a notch instead of
+ * sliding under it. At `lg` the positioning reverts to exactly the `sticky` row that was here before, and
+ * `left`/`right` go back to `auto` because those offsets mean something different once an element is sticky.
+ *
+ * Stepping aside is the other half of being pinned. Away from the top of the page the bar is lifted out of
+ * the viewport by `data-chrome="hidden"` (see the chrome block in `globals.css`) so the dashboard gets the
+ * screen to itself; at the top it is back with every control it always had. The move belongs to the panel
+ * and never to the pinned box, and the box keeps its own box in either state — that is what makes it a
+ * slide rather than a reflow. Desktop never asks the question: `useScrollChromeHidden` answers `false` at
+ * `lg` and above, where this row is sticky and in the flow.
  */
 export function AdminHeader({ adminName, adminEmail }: AdminHeaderProps) {
   const { t } = useI18n();
+  const chromeHidden = useScrollChromeHidden();
 
   return (
-    <header className="fixed top-[env(safe-area-inset-top)] right-0 left-0 z-40 px-3 pt-3 lg:sticky lg:top-0 lg:right-auto lg:left-auto lg:border-b lg:bg-surface/80 lg:px-0 lg:pt-0 lg:backdrop-blur">
-      <div className="relative flex w-full flex-wrap items-center gap-2 rounded-[24px] p-2 lg:gap-3 lg:px-8 lg:py-3">
+    <header
+      data-chrome={chromeHidden ? "hidden" : undefined}
+      className="admin-top-chrome fixed top-[env(safe-area-inset-top)] right-0 left-0 z-40 px-3 pt-3 lg:sticky lg:top-0 lg:right-auto lg:left-auto lg:border-b lg:bg-surface/80 lg:px-0 lg:pt-0 lg:backdrop-blur"
+    >
+      <div className="admin-chrome-panel relative flex w-full flex-wrap items-center gap-2 rounded-[24px] p-2 lg:gap-3 lg:px-8 lg:py-3">
         {/*
           The floating panel itself, and it is decoration only: absolutely positioned behind the row
           (`-z-10`, inside the header's own stacking context) and never an ancestor of the controls, so

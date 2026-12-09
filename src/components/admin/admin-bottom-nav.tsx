@@ -7,6 +7,7 @@ import { useState } from "react";
 
 import { ADMIN_NAV_GLASS, ADMIN_NAV_GLASS_HIGHLIGHT } from "@/components/admin/admin-sidebar";
 import { AdminNavDrawer } from "@/components/admin/admin-top-nav";
+import { useScrollChromeHidden } from "@/components/admin/use-scroll-chrome";
 import { useI18n } from "@/i18n/client";
 import { cn } from "@/lib/utils/cn";
 
@@ -77,24 +78,33 @@ function activeCell(pathname: string) {
  * the pinned layer and the moving decoration are deliberately kept apart. `bottom` adds the device's
  * own safe-area inset to the 12px gap, and the layout reserves the same distance plus the bar height
  * under the page content.
+ *
+ * Scrolled away from the top, the dock drops out of the viewport with the top bar rather than staying
+ * behind while the header gets out of the way — one bar floating in the middle of a cleared screen
+ * reads as a bug and covers the row it was hiding. The move is on the panel, in `translate`, and the
+ * rise that brought it is on `transform`, so the entrance animation and the scroll behaviour never
+ * cancel each other. It comes back at the top and nowhere else: an upward flick mid-page is a reader
+ * going somewhere, not a request for chrome.
  */
 export function AdminBottomNav() {
   const pathname = usePathname();
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
+  const chromeHidden = useScrollChromeHidden();
   const selected = activeCell(pathname);
 
   return (
     <nav
       aria-label={t("admin.nav")}
-      className="fixed inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-40 lg:hidden"
+      data-chrome={chromeHidden ? "hidden" : undefined}
+      className="admin-bottom-chrome fixed inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-40 lg:hidden"
     >
       <div
         // The panel carries no horizontal padding on purpose: the cells have to divide the full width
         // exactly, and the capsule inside the pill is what leaves the breathing room at the ends.
         // The index is the only thing the CSS needs to know about the selection.
         style={{ ["--admin-dock-index" as string]: selected }}
-        className="admin-bar-in relative mx-auto flex h-[4.5rem] w-full max-w-[30rem] items-center rounded-[24px]"
+        className="admin-chrome-panel admin-bar-in relative mx-auto flex h-[4.5rem] w-full max-w-[30rem] items-center rounded-[24px]"
       >
         {/* Decoration only, exactly as in the top bar: painted behind the cells, never around them,
             with the highlight as a layer inside the surface so the panel keeps its own radius and the
