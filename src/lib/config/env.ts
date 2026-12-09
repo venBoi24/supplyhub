@@ -56,6 +56,11 @@ const smtpPort = z.preprocess(
 const serverEnvSchema = z
   .object({
     NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
+    // Platform-provided deployment signals. Next.js compiles a Vercel Preview build with
+    // NODE_ENV=production exactly as it compiles Production, so VERCEL_ENV is the only value that
+    // can tell the two apart. Payments rely on that to keep sandbox and live credentials apart.
+    VERCEL: optionalText,
+    VERCEL_ENV: z.enum(["production", "preview", "development"]).optional(),
     DATABASE_URL: postgresUrl,
     NEXT_PUBLIC_SITE_URL: httpUrl.default("http://localhost:3000"),
     AUTH_SECRET: z.string().min(32, "must be at least 32 characters"),

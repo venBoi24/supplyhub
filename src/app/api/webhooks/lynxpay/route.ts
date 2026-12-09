@@ -10,6 +10,7 @@ import {
 } from "@/server/payments/config";
 import { lynxPayPaymentSchema, toGatewayPayment } from "@/server/payments/lynxpay/schema";
 import { verifyLynxPayWebhook, webhookDeliveryId } from "@/server/payments/lynxpay/webhook";
+import type { GatewayPayment } from "@/server/payments/types";
 
 const MAX_BODY_BYTES = 64 * 1024;
 
@@ -79,9 +80,30 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Invalid payment payload." }, { status: 400 });
   }
 
-  const payment = toGatewayPayment(parsed.data);
   const eventType = request.headers.get("x-lynx-event") ?? "payment.updated";
   const deliveryId = webhookDeliveryId(request.headers.get("x-lynx-delivery"), rawBody);
+
+  let payment: GatewayPayment;
+
+  try {
+    payment = toGatewayPayment(parsed.data);
+  } catch (error) {
+    // An unrecognised status means the provider started sending something this build cannot
+    // interpret. Retrying cannot fix that, and a 5xx here would make LynxPay resend the same
+    // delivery until it gives up, so the event is acknowledged and dropped with enough context in
+    // the log to show which status mapping needs extending.
+    logger.warn("payment.webhook_status_unsupported", {
+      eventType,
+      deliveryId,
+      status: parsed.data.status,
+      error,
+    });
+
+    return NextResponse.json(
+      { received: true, ignored: "unsupported_payment_status" },
+      { status: 200 },
+    );
+  }
 
   try {
     const result = await recordAndApplyPaymentEvent(getDatabase(), {
