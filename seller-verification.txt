@@ -1,0 +1,381 @@
+# SUPPLYHUB — COMPLETE SELLER VERIFICATION IMPLEMENTATION
+## Responsive UI, Secure Document Uploads, Live Selfie, Admin Manual Review and Local Testing
+
+Act as a senior full-stack developer and UI/UX engineer.
+
+Implement the complete Seller Verification system in the existing SupplyHub project.
+
+IMPORTANT PROJECT CONTEXT:
+
+- Use the existing SupplyHub codebase and architecture.
+- Use the existing test Seller account that was previously created through the real Seller registration flow.
+- Do not create another Seller account.
+- Do not delete or recreate the existing test Seller account.
+- Preserve its Company Details, Shop Details, vendor record, and all previously saved information.
+- Use the existing local development environment.
+- Do not push, commit, or deploy anything.
+
+The goal is to implement a complete, production-quality Seller Verification experience that works correctly across smartphones, tablets, laptops, and desktop computers.
+
+# PHASE 1 — INSPECT THE EXISTING PROJECT
+
+Before implementation, inspect:
+
+1. Existing Seller onboarding routes and pages.
+2. Existing Seller authentication and authorization.
+3. Existing test Seller account and vendor record.
+4. Existing Company Details and Shop Details implementation.
+5. Existing Prisma models and database relationships.
+6. Existing document upload and file storage architecture.
+7. Existing Admin Dashboard and Seller management pages.
+8. Existing notification system.
+9. Existing product publishing restrictions.
+10. Existing responsive design system and reusable UI components.
+
+Reuse existing functionality wherever possible.
+
+Do not duplicate existing components or create unnecessary routes.
+
+Do not break the completed Seller registration and role-routing implementation.
+
+# PHASE 2 — SELLER VERIFICATION INTERFACE
+
+Create or complete a dedicated Seller Verification page.
+
+The page must have a professional SupplyHub design consistent with the existing dark navy and orange brand colors.
+
+Display a clear three-step verification process:
+
+1. National ID (NIDA).
+2. Business Licence.
+3. Live Selfie Capture.
+
+Include:
+
+- Page title and instructions.
+- Verification progress indicator.
+- Clear document requirements.
+- Upload status indicators.
+- Document previews.
+- Replace and remove controls where appropriate.
+- Save status.
+- Continue and Submit actions.
+- Clear validation messages.
+- Responsive layout.
+
+The Seller must understand which documents are required and which steps are completed.
+
+# PHASE 3 — NIDA DOCUMENT UPLOAD
+
+Implement NIDA document submission.
+
+Requirements:
+
+- Allow front and back image uploads where applicable.
+- Support JPEG, PNG, and other explicitly approved formats.
+- Validate file type and file size on both client and server.
+- Allow smartphone camera capture or gallery selection.
+- Allow desktop file selection.
+- Display previews before submission.
+- Allow replacing an individual document.
+- Preserve other valid documents when one document is replaced.
+- Display upload progress and errors.
+- Save uploaded file references securely.
+
+Do not store sensitive document contents in localStorage or sessionStorage.
+
+# PHASE 4 — BUSINESS LICENCE UPLOAD
+
+Implement Business Licence upload.
+
+Requirements:
+
+- Support smartphone camera capture and gallery selection.
+- Support desktop file selection.
+- Display document preview.
+- Validate file type and size.
+- Allow individual document replacement.
+- Preserve existing valid uploads.
+- Display successful upload status.
+- Save the document securely in private storage.
+
+# PHASE 5 — LIVE SELFIE CAPTURE
+
+Implement actual live selfie capture using the smartphone's front-facing camera.
+
+Requirements:
+
+- Use browser camera APIs such as getUserMedia.
+- Request camera permission.
+- Prefer the front-facing camera.
+- Display a camera preview.
+- Provide a capture button.
+- Display the captured selfie for review.
+- Provide Retake and Confirm actions.
+- Upload the confirmed capture securely.
+- Handle camera permission denial.
+- Handle unsupported browsers and unavailable cameras.
+- Stop camera tracks when the capture interface closes or the component unmounts.
+
+IMPORTANT:
+
+Do not silently use a gallery image as a replacement for the required live selfie.
+
+Do not claim that liveness or identity has been automatically verified.
+
+The Admin will manually inspect the submitted selfie and documents.
+
+# PHASE 6 — DEVICE-SPECIFIC EXPERIENCE
+
+This requirement is critical.
+
+## A. SMARTPHONE EXPERIENCE
+
+When the Seller opens the Verification page directly on a smartphone:
+
+- Show the complete verification interface immediately.
+- Do not display QR scanning instructions.
+- Do not require QR scanning.
+- Allow direct NIDA upload.
+- Allow direct Business Licence upload.
+- Allow live selfie capture using the smartphone camera.
+- Allow the Seller to complete and submit verification entirely on the smartphone.
+
+The mobile interface must be optimized for touch interaction.
+
+## B. TABLET EXPERIENCE
+
+Provide a responsive tablet layout.
+
+- Allow document uploads directly.
+- Allow camera access where supported.
+- Display a clean, appropriately sized layout.
+- Do not force a desktop layout onto tablets.
+
+## C. PC / LAPTOP EXPERIENCE
+
+When the Seller opens Verification on a desktop or laptop:
+
+- Allow NIDA upload from the computer.
+- Allow Business Licence upload from the computer.
+- Do not allow desktop selfie capture, even when a webcam exists.
+- Explain clearly that a smartphone is required for live selfie capture.
+- Provide a secure QR code to continue the same verification session on a smartphone.
+
+### Secure QR Handoff
+
+The QR code must:
+
+- Use a cryptographically secure random token.
+- Be one-time-use.
+- Expire after a short configured period.
+- Be bound to the authenticated Seller and pending verification session.
+- Store only a secure token hash server-side.
+- Never expose NIDA data, documents, passwords, or authentication credentials.
+- Be invalidated after successful use or expiration.
+- Prevent unauthorized users from accessing another Seller's verification session.
+
+When scanned on a smartphone:
+
+- Open the correct verification session.
+- Restore the existing upload progress.
+- Allow the Seller to complete the remaining steps.
+- Do not create another Seller account.
+- Do not create duplicate verification records.
+
+Also allow direct smartphone sign-in using the same Seller account without QR scanning.
+
+Do not rely on user-agent detection alone for security decisions.
+
+# PHASE 7 — RESPONSIVE DESIGN
+
+Responsiveness is mandatory, not optional.
+
+Test and optimize the complete verification experience for:
+
+- Small smartphones: 320px–375px.
+- Standard smartphones: 390px–430px.
+- Large smartphones: 440px and above.
+- Tablets: 768px–1024px.
+- Laptops: 1280px–1440px.
+- Large desktop screens: 1600px and above.
+
+Requirements:
+
+1. No horizontal page overflow.
+2. No hidden form fields or clipped content.
+3. No buttons extending beyond the viewport.
+4. No overlapping navigation or page elements.
+5. Document previews must resize correctly.
+6. Upload areas must work with touch and mouse.
+7. Forms must fit small screens.
+8. Buttons must have comfortable touch targets.
+9. Text must remain readable without unnecessary zooming.
+10. Dialogs and confirmation windows must fit mobile screens.
+11. Camera preview must maintain appropriate aspect ratio.
+12. Progress indicators must remain usable on small screens.
+13. Admin review pages must also be responsive.
+14. Avoid fixed widths that break smaller viewports.
+
+Use the existing responsive CSS conventions and components.
+
+Do not redesign unrelated Marketplace or Seller Dashboard pages.
+
+# PHASE 8 — DRAFT SAVING AND DATA PERSISTENCE
+
+The Seller must not lose verification progress.
+
+Implement:
+
+- Secure persistence of uploaded document references.
+- Restoration of previously uploaded documents.
+- Preservation of progress after refresh.
+- Preservation after logout and subsequent login.
+- Safe individual document replacement.
+- Retry handling for failed uploads.
+- Prevention of duplicate submissions.
+- Clear Saving, Saved, and Failed states.
+
+Never overwrite valid saved documents with empty values because of a failed request.
+
+# PHASE 9 — FINAL SELLER SUBMISSION
+
+Before submission, show a summary of:
+
+- NIDA documents.
+- Business Licence.
+- Live Selfie.
+
+Require the Seller to confirm that submitted information is accurate and consent to manual review.
+
+After successful submission:
+
+- Set verification status to PENDING_REVIEW.
+- Save submission timestamp.
+- Prevent accidental duplicate submissions.
+- Display a success confirmation.
+- Explain that Admin review may take up to 24 hours.
+- Provide a link to the existing Seller Dashboard.
+
+The Seller must be allowed to access the dashboard while waiting for approval.
+
+# PHASE 10 — ADMIN MANUAL VERIFICATION
+
+Implement a dedicated Seller Verification review interface in the existing Admin Dashboard.
+
+Admin must be able to:
+
+- View Seller account details.
+- View Company Details.
+- View Shop Details.
+- View shop location.
+- Preview NIDA documents securely.
+- Preview Business Licence securely.
+- Preview the submitted selfie.
+- View submission date.
+- View current verification status.
+
+Admin actions:
+
+1. APPROVE — approve the Seller after manual inspection.
+2. REJECT — require a mandatory rejection reason.
+3. REQUEST RESUBMISSION — identify the specific document or information requiring correction.
+
+All Admin decisions must be recorded with:
+
+- Admin identity.
+- Timestamp.
+- Decision.
+- Rejection or resubmission reason.
+
+Admin must personally inspect the documents.
+
+Do not implement automated identity verification, AI face recognition, automatic face matching, or third-party identity verification services.
+
+# PHASE 11 — BACKEND AUTHORIZATION AND SELLER PERMISSIONS
+
+Enforce the following rules server-side:
+
+- NOT_SUBMITTED: Seller has not submitted verification.
+- PENDING_REVIEW: Seller can access the dashboard but cannot publish products.
+- APPROVED: Seller can publish products and sell.
+- REJECTED / RESUBMISSION_REQUIRED: Seller can correct and resubmit.
+
+Do not rely only on frontend visibility to restrict product publishing.
+
+Ensure existing Buyer, Delivery Person, and Admin permissions remain unaffected.
+
+# PHASE 12 — LOCAL DEVELOPMENT AND TESTING
+
+Use the existing local development environment.
+
+The local development server must remain running.
+
+Use the existing test Seller account and its existing vendor record.
+
+Do not create a new Seller account.
+
+Test the following:
+
+1. Seller can open Verification.
+2. NIDA upload works.
+3. Business Licence upload works.
+4. Smartphone camera permission works.
+5. Live selfie capture works on a supported smartphone browser.
+6. Desktop correctly displays the smartphone handoff.
+7. QR handoff resumes the same verification session.
+8. QR expiration and one-time-use restrictions work.
+9. Refresh does not erase uploaded documents.
+10. Logout/login restores verification progress.
+11. Failed upload does not erase other valid documents.
+12. Duplicate submission is prevented.
+13. Admin can view all submitted documents.
+14. Admin can approve and reject.
+15. Rejection reason is visible to the Seller.
+16. Pending Seller cannot publish products.
+17. Approved Seller can publish products.
+18. Mobile layouts work without horizontal overflow.
+19. Tablet layouts work correctly.
+20. Desktop layouts work correctly.
+
+Run typecheck, lint, and relevant automated tests.
+
+Fix regressions introduced by this implementation.
+
+# STRICT PROJECT SAFETY RULES
+
+- Use the existing test Seller account only.
+- Preserve its Company Details and Shop Details.
+- Do not create another test Seller account.
+- Do not delete test accounts or vendor records.
+- Do not reset the database.
+- Do not delete existing production data.
+- Do not change Prisma schema or run migrations without my explicit approval.
+- If a schema change is necessary, explain why and wait for approval.
+- Do not modify unrelated Marketplace features.
+- Do not hardcode test credentials or private test data into source code.
+- Do not commit.
+- Do not push to GitHub main.
+- Do not deploy to production.
+- Do not stop the local development server.
+
+# FINAL REPORT
+
+After implementation, report:
+
+1. Features implemented.
+2. Files created or modified.
+3. Database changes, if any.
+4. Test Seller account used (do not expose its password).
+5. Smartphone testing results.
+6. Tablet testing results.
+7. Desktop testing results.
+8. QR handoff testing results.
+9. Admin review testing results.
+10. Product publishing permission results.
+11. Typecheck, lint, and test results.
+12. Remaining issues or limitations.
+
+STOP after local implementation and testing.
+
+Wait for my explicit approval before any Git commit, push, or production deployment.
