@@ -20,11 +20,23 @@ export const createEmailField = (t: Translator) =>
       .max(254, { error: t("validation.emailTooLong") }),
   );
 
+/**
+ * A password has to clear this length before the form lets it through. Both copies of the rule —
+ * the zod field below and the client-side gate in `PasswordInput` — read these numbers so a signup,
+ * a reset link and the settings page cannot drift apart.
+ */
+export const PASSWORD_MIN_LENGTH = 12;
+export const PASSWORD_MAX_LENGTH = 128;
+
 export const createPasswordField = (t: Translator) =>
   z
     .string()
-    .min(12, { error: t("validation.minCharacters", { min: 12 }) })
-    .max(128, { error: t("validation.maxCharacters", { max: 128 }) });
+    .min(PASSWORD_MIN_LENGTH, {
+      error: t("validation.minCharacters", { min: PASSWORD_MIN_LENGTH }),
+    })
+    .max(PASSWORD_MAX_LENGTH, {
+      error: t("validation.maxCharacters", { max: PASSWORD_MAX_LENGTH }),
+    });
 
 export const createPhoneNumberSchema = (t: Translator) =>
   z
@@ -56,7 +68,7 @@ const createOptionalPhoneNumberSchema = (t: Translator) =>
     createPhoneNumberSchema(t).optional(),
   );
 
-const createNameField = (t: Translator) =>
+export const createNameField = (t: Translator) =>
   z
     .string()
     .trim()
@@ -76,7 +88,7 @@ export const createSignInSchema = (t: Translator) =>
     next: z.string().max(512).optional(),
   });
 
-const createOptionalIsoDateField = (t: Translator) =>
+export const createOptionalIsoDateField = (t: Translator) =>
   z.preprocess(
     (value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
     z
@@ -95,7 +107,7 @@ const createOptionalIsoDateField = (t: Translator) =>
       .optional(),
   );
 
-const createOptionalPlateNumberField = (t: Translator) =>
+export const createOptionalPlateNumberField = (t: Translator) =>
   z.preprocess(
     (value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
     z
@@ -106,7 +118,7 @@ const createOptionalPlateNumberField = (t: Translator) =>
       .optional(),
   );
 
-const createVehicleCountryCodeField = (t: Translator) =>
+export const createVehicleCountryCodeField = (t: Translator) =>
   z.preprocess(
     (value) => (typeof value === "string" && value.trim() === "" ? "TZ" : value),
     z
@@ -117,159 +129,17 @@ const createVehicleCountryCodeField = (t: Translator) =>
       .default("TZ"),
   );
 
-const COURIER_VEHICLE_TYPES = ["BICYCLE", "MOTORCYCLE", "CAR", "VAN", "TRUCK", "OTHER"] as const;
-
 export const createSignUpSchema = (t: Translator) =>
   z
     .object({
       name: createNameField(t),
       email: createEmailField(t),
       phone: createOptionalPhoneNumberSchema(t),
-      accountType: z.enum(["BUYER", "SELLER", "COURIER"], {
+      accountType: z.enum(["BUYER", "SELLER"], {
         error: t("validation.chooseAccountType"),
       }),
       password: createPasswordField(t),
       confirmPassword: z.string().max(128),
-      // Courier-only fields. They are ignored for buyer and seller accounts and
-      // become mandatory in the refinement below.
-      legalName: z
-        .string()
-        .trim()
-        .max(160, { error: t("validation.maxCharacters", { max: 160 }) })
-        .optional(),
-      dateOfBirth: createOptionalIsoDateField(t),
-      residentialAddress: z
-        .string()
-        .trim()
-        .max(400, { error: t("validation.maxCharacters", { max: 400 }) })
-        .optional(),
-      region: z
-        .string()
-        .trim()
-        .max(80, { error: t("validation.maxCharacters", { max: 80 }) })
-        .optional(),
-      district: z
-        .string()
-        .trim()
-        .max(80, { error: t("validation.maxCharacters", { max: 80 }) })
-        .optional(),
-      experienceNote: z
-        .string()
-        .trim()
-        .max(1000, { error: t("validation.maxCharacters", { max: 1000 }) })
-        .optional(),
-      drivingLicenceNumber: z
-        .string()
-        .trim()
-        .max(40, { error: t("validation.maxCharacters", { max: 40 }) })
-        .optional(),
-      availabilityPreference: z.preprocess(
-        (value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
-        z
-          .enum(["ANY", "WEEKDAYS", "WEEKENDS", "EVENINGS"], {
-            error: t("validation.chooseAvailabilityPreference"),
-          })
-          .optional(),
-      ),
-      serviceAreas: z
-        .string()
-        .trim()
-        .max(600, { error: t("validation.maxCharacters", { max: 600 }) })
-        .optional(),
-      emergencyContactName: z
-        .string()
-        .trim()
-        .max(160, { error: t("validation.maxCharacters", { max: 160 }) })
-        .optional(),
-      emergencyContactPhone: z
-        .string()
-        .trim()
-        .max(20, { error: t("validation.maxCharacters", { max: 20 }) })
-        .optional(),
-      nationalIdNumber: z
-        .string()
-        .trim()
-        .max(40, { error: t("validation.maxCharacters", { max: 40 }) })
-        .optional(),
-      licenceClass: z
-        .string()
-        .trim()
-        .max(24, { error: t("validation.maxCharacters", { max: 24 }) })
-        .optional(),
-      vehicleCapacityKg: z.preprocess(
-        (value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
-        z.coerce
-          .number({ error: t("validation.numberRequired") })
-          .positive({ error: t("validation.capacityMustBePositive") })
-          .max(100000, { error: t("validation.maxCharacters", { max: 100000 }) })
-          .optional(),
-      ),
-      vehicleType: z
-        .enum(COURIER_VEHICLE_TYPES, { error: t("validation.chooseVehicleType") })
-        .optional(),
-      vehicleMake: z
-        .string()
-        .trim()
-        .max(80, { error: t("validation.maxCharacters", { max: 80 }) })
-        .optional(),
-      vehicleModel: z
-        .string()
-        .trim()
-        .max(80, { error: t("validation.maxCharacters", { max: 80 }) })
-        .optional(),
-      vehiclePlateNumber: createOptionalPlateNumberField(t),
-      vehicleCountryCode: createVehicleCountryCodeField(t),
-    })
-    .superRefine((value, context) => {
-      if (value.accountType !== "COURIER") return;
-
-      if (!value.phone) {
-        context.addIssue({
-          code: "custom",
-          path: ["phone"],
-          message: t("validation.phoneWithCountryCode"),
-        });
-      }
-
-      if (!value.legalName || value.legalName.length < 2) {
-        context.addIssue({
-          code: "custom",
-          path: ["legalName"],
-          message: t("validation.minCharacters", { min: 2 }),
-        });
-      }
-
-      if (!value.residentialAddress || value.residentialAddress.length < 5) {
-        context.addIssue({
-          code: "custom",
-          path: ["residentialAddress"],
-          message: t("validation.residentialAddressRequired"),
-        });
-      }
-
-      if (!value.region || value.region.length < 2) {
-        context.addIssue({
-          code: "custom",
-          path: ["region"],
-          message: t("validation.regionRequired"),
-        });
-      }
-
-      if (!value.district || value.district.length < 2) {
-        context.addIssue({
-          code: "custom",
-          path: ["district"],
-          message: t("validation.districtRequired"),
-        });
-      }
-
-      if (!value.vehicleType) {
-        context.addIssue({
-          code: "custom",
-          path: ["vehicleType"],
-          message: t("validation.chooseVehicleType"),
-        });
-      }
     })
     .refine((value) => value.password === value.confirmPassword, {
       path: ["confirmPassword"],

@@ -1,19 +1,55 @@
 "use client";
 
 import { Eye, EyeOff } from "lucide-react";
-import { useState, type ComponentProps } from "react";
+import { useState, type ComponentProps, type InputEvent } from "react";
 
 import { Input } from "@/components/ui/input";
 import { useT } from "@/i18n/client";
 import { cn } from "@/lib/utils/cn";
 
-export function PasswordInput({ className, ...props }: Omit<ComponentProps<"input">, "type">) {
+export function PasswordInput({
+  className,
+  minLength,
+  onInput,
+  ...props
+}: Omit<ComponentProps<"input">, "type">) {
   const [visible, setVisible] = useState(false);
   const t = useT();
+  const minimum = typeof minLength === "number" ? minLength : null;
+
+  /**
+   * Browsers report a field shorter than its `minlength` as valid, so the length rule has to become
+   * a custom error or no step gate ever sees it. Without this a buyer or seller clears two steps on
+   * an eleven-character password and is only stopped when the server rejects the finished
+   * submission — which throws them back to the details step with both boxes emptied.
+   *
+   * The length error is recomputed before the caller runs, so a stale one cannot survive a later
+   * keystroke that fixed it, and a caller that flags the field — a confirmation mismatch — gets the
+   * more specific last word.
+   */
+  function handleInput(event: InputEvent<HTMLInputElement>) {
+    const field = event.currentTarget;
+
+    if (minimum !== null) {
+      field.setCustomValidity(
+        field.value.length > 0 && field.value.length < minimum
+          ? t("validation.minCharacters", { min: minimum })
+          : "",
+      );
+    }
+
+    onInput?.(event);
+  }
 
   return (
     <div className="relative">
-      <Input {...props} type={visible ? "text" : "password"} className={cn("pr-12", className)} />
+      <Input
+        {...props}
+        minLength={minLength}
+        onInput={handleInput}
+        type={visible ? "text" : "password"}
+        className={cn("pr-12", className)}
+      />
       <button
         type="button"
         onClick={() => setVisible((current) => !current)}

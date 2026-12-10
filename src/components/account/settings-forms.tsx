@@ -3,11 +3,13 @@
 import { useActionState } from "react";
 
 import { SubmitButton } from "@/components/forms/submit-button";
+import { PasswordInput } from "@/components/forms/password-input";
 import { Field } from "@/components/ui/field";
 import { FormMessage } from "@/components/ui/form-message";
 import { Input } from "@/components/ui/input";
 import { changePasswordAction, updateAccountProfileAction } from "@/features/identity/actions";
 import { initialFormState } from "@/features/identity/form-state";
+import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "@/features/identity/validation";
 import { useT } from "@/i18n/client";
 
 /**
@@ -74,6 +76,11 @@ export function ProfileForm({ name, phone }: { name: string; phone: string | nul
 /**
  * Changing a password proves the current one, then invalidates every issued session —
  * including this browser's — which is why the action ends by signing the visitor out.
+ *
+ * The two new-password fields carry the same client-side length gate as sign-up, so a short
+ * password is stopped where it is typed rather than after the round trip. "Current password"
+ * is deliberately left ungated: an account created before the 12-character rule has to be able
+ * to type its old value.
  */
 export function PasswordForm() {
   const t = useT();
@@ -108,13 +115,12 @@ export function PasswordForm() {
         hint={t("account.settings.passwordHint")}
         error={state.fieldErrors?.password}
       >
-        <Input
+        <PasswordInput
           id="account-new-password"
           name="password"
-          type="password"
           autoComplete="new-password"
-          minLength={12}
-          maxLength={128}
+          minLength={PASSWORD_MIN_LENGTH}
+          maxLength={PASSWORD_MAX_LENGTH}
           required
           aria-invalid={state.fieldErrors?.password ? true : undefined}
           aria-describedby={state.fieldErrors?.password ? "account-new-password-error" : undefined}
@@ -126,12 +132,12 @@ export function PasswordForm() {
         htmlFor="account-confirm-password"
         error={state.fieldErrors?.confirmPassword}
       >
-        <Input
+        <PasswordInput
           id="account-confirm-password"
           name="confirmPassword"
-          type="password"
           autoComplete="new-password"
-          maxLength={128}
+          minLength={PASSWORD_MIN_LENGTH}
+          maxLength={PASSWORD_MAX_LENGTH}
           required
           aria-invalid={state.fieldErrors?.confirmPassword ? true : undefined}
           aria-describedby={
