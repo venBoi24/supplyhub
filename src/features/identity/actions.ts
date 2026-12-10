@@ -1,16 +1,11 @@
 "use server";
 
 import { AuthError } from "next-auth";
-import { randomUUID } from "node:crypto";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 
 import { Prisma } from "@/generated/prisma/client";
 import { mergeGuestCartIntoUserCart } from "@/features/cart/service";
-import {
-  SIGNUP_COURIER_DOCUMENT_MAX_BYTES,
-  SIGNUP_COURIER_DOCUMENTS_TOTAL_MAX_BYTES,
-} from "@/features/delivery/document-rules";
 import { logger } from "@/lib/logging/logger";
 import { safeNextPath } from "@/lib/security/safe-redirect";
 import {
@@ -26,15 +21,7 @@ import { findPendingOtpContext, issueSignInOtp, verifySignInOtp } from "@/server
 import { writeSignUpIntentCookie } from "@/server/auth/sign-up-intent";
 import { getPendingSignIn, getSessionActor } from "@/server/auth/session";
 import { getDatabase } from "@/server/db/client";
-import { createCourierAccount, parseCourierServiceAreas } from "@/server/delivery/couriers";
 import { createSellerAccount } from "@/server/vendors/registration";
-import {
-  deletePreparedCourierDocument,
-  prepareCourierDocument,
-  storePreparedCourierDocument,
-  type PreparedCourierDocument,
-} from "@/server/delivery/documents";
-import { notifyUser } from "@/server/delivery/notifications";
 import { deliverAccountEmail } from "@/server/email/account-email";
 import { AUTH_RATE_LIMITS } from "@/server/security/auth-rate-limits";
 import { consumeRateLimits, getClientAddress } from "@/server/security/rate-limit";
@@ -55,82 +42,6 @@ import {
 
 function isUniqueConstraintError(error: unknown): error is Prisma.PrismaClientKnownRequestError {
   return error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002";
-}
-
-const COURIER_SIGNUP_DOCUMENTS = [
-  { field: "nationalId", type: "NATIONAL_ID", required: true },
-  { field: "drivingLicence", type: "DRIVING_LICENCE", required: false },
-  { field: "vehiclePhoto", type: "VEHICLE_PHOTO", required: false },
-  { field: "vehicleRegistration", type: "VEHICLE_REGISTRATION", required: false },
-] as const;
-
-async function removePreparedCourierDocuments(
-  documents: readonly PreparedCourierDocument[],
-): Promise<void> {
-  await Promise.all(documents.map((document) => deletePreparedCourierDocument(document)));
-}
-
-type PreparedCourierSignUpDocuments =
-  | { ok: true; documents: PreparedCourierDocument[] }
-  | { ok: false; fieldErrors: Record<string, string> };
-
-async function prepareCourierSignUpDocuments(
-  formData: FormData,
-  ownerSegment: string,
-  t: (key: string) => string,
-): Promise<PreparedCourierSignUpDocuments> {
-  const documents: PreparedCourierDocument[] = [];
-  let totalBytes = 0;
-
-  for (const spec of COURIER_SIGNUP_DOCUMENTS) {
-    const entry = formData.get(spec.field);
-
-    if (!(entry instanceof File) || entry.size === 0) {
-      if (spec.required) {
-        return {
-          ok: false,
-          fieldErrors: { [spec.field]: t("validation.fileRequired") },
-        };
-      }
-      continue;
-    }
-
-    if (entry.size > SIGNUP_COURIER_DOCUMENT_MAX_BYTES) {
-      return {
-        ok: false,
-        fieldErrors: { [spec.field]: t("delivery.errors.file_too_large") },
-      };
-    }
-
-    totalBytes += entry.size;
-    if (totalBytes > SIGNUP_COURIER_DOCUMENTS_TOTAL_MAX_BYTES) {
-      return {
-        ok: false,
-        fieldErrors: { [spec.field]: t("validation.documentsTooLarge") },
-      };
-    }
-
-    const bytes = new Uint8Array(await entry.arrayBuffer());
-    const prepared = prepareCourierDocument({
-      ownerSegment,
-      type: spec.type,
-      filename: entry.name,
-      bytes,
-      contentType: entry.type,
-      maxBytes: SIGNUP_COURIER_DOCUMENT_MAX_BYTES,
-    });
-
-    if (!prepared.ok) {
-      return {
-        ok: false,
-        fieldErrors: { [spec.field]: t(`delivery.errors.${prepared.error}`) },
-      };
-    }
-
-    documents.push(prepared.document);
-  }
-
-  return { ok: true, documents };
 }
 
 export async function signInAction(
@@ -202,25 +113,6 @@ export async function signUpAction(
     accountType: formValue(formData, "accountType"),
     password: formValue(formData, "password"),
     confirmPassword: formValue(formData, "confirmPassword"),
-    legalName: formValue(formData, "legalName") || undefined,
-    dateOfBirth: formValue(formData, "dateOfBirth") || undefined,
-    residentialAddress: formValue(formData, "residentialAddress") || undefined,
-    region: formValue(formData, "region") || undefined,
-    district: formValue(formData, "district") || undefined,
-    drivingLicenceNumber: formValue(formData, "drivingLicenceNumber") || undefined,
-    availabilityPreference: formValue(formData, "availabilityPreference") || undefined,
-    serviceAreas: formValue(formData, "serviceAreas") || undefined,
-    emergencyContactName: formValue(formData, "emergencyContactName") || undefined,
-    emergencyContactPhone: formValue(formData, "emergencyContactPhone") || undefined,
-    nationalIdNumber: formValue(formData, "nationalIdNumber") || undefined,
-    licenceClass: formValue(formData, "licenceClass") || undefined,
-    vehicleCapacityKg: formValue(formData, "vehicleCapacityKg") || undefined,
-    experienceNote: formValue(formData, "experienceNote") || undefined,
-    vehicleType: formValue(formData, "vehicleType") || undefined,
-    vehicleMake: formValue(formData, "vehicleMake") || undefined,
-    vehicleModel: formValue(formData, "vehicleModel") || undefined,
-    vehiclePlateNumber: formValue(formData, "vehiclePlateNumber") || undefined,
-    vehicleCountryCode: formValue(formData, "vehicleCountryCode"),
   });
 
   if (!parsed.success) {
@@ -244,187 +136,77 @@ export async function signUpAction(
 
   const passwordHash = await hashPassword(parsed.data.password);
 
-  if (parsed.data.accountType !== "COURIER") {
-    const wantsToSell = parsed.data.accountType === "SELLER";
-    let user: { id: string; email: string };
+  const wantsToSell = parsed.data.accountType === "SELLER";
+  let user: { id: string; email: string };
 
-    try {
-      if (wantsToSell) {
-        const account = await createSellerAccount({
+  try {
+    if (wantsToSell) {
+      const account = await createSellerAccount({
+        name: parsed.data.name,
+        email: parsed.data.email,
+        phone: parsed.data.phone ?? null,
+        passwordHash,
+      });
+
+      user = { id: account.userId, email: parsed.data.email };
+    } else {
+      user = await getDatabase().user.create({
+        data: {
           name: parsed.data.name,
           email: parsed.data.email,
-          phone: parsed.data.phone ?? null,
+          phone: parsed.data.phone,
           passwordHash,
-        });
-
-        user = { id: account.userId, email: parsed.data.email };
-      } else {
-        user = await getDatabase().user.create({
-          data: {
-            name: parsed.data.name,
-            email: parsed.data.email,
-            phone: parsed.data.phone,
-            passwordHash,
-          },
-          select: { id: true, email: true },
-        });
-      }
-    } catch (error) {
-      if (isUniqueConstraintError(error)) {
-        return {
-          status: "error",
-          message: t("auth.errors.signUpFailed"),
-        };
-      }
-
-      throw error;
-    }
-
-    try {
-      const token = await issueAccountToken(user.id, "EMAIL_VERIFICATION");
-      await deliverAccountEmail({ purpose: "verification", to: user.email, token });
-    } catch (error) {
-      logger.error("identity.verification_email_failed", { error });
-    }
-
-    await mergeGuestCartIntoUserCart(user.id);
-
-    if (!wantsToSell) {
-      // A buyer has nothing left to fill in, so the password stays theirs to type: sign-up hands
-      // them to /sign-in, where getPostSignInDestination routes each role onward.
-      redirect("/sign-in?created=1");
-    }
-
-    // A seller has two more steps in front of them, so the session they just earned is kept and
-    // the flow continues at /vendor/onboarding, which reads the application row written above and
-    // stops on the unfinished step. Registration and every later sign-in resolve through the same
-    // persisted state, so neither one can land an applicant on the buyer account page.
-    try {
-      await signIn("credentials", {
-        email: parsed.data.email,
-        password: parsed.data.password,
-        redirect: false,
-        redirectTo: "/vendor/onboarding",
+        },
+        select: { id: true, email: true },
       });
-    } catch (error) {
-      if (error instanceof AuthError) {
-        logger.error("identity.seller_auto_sign_in_failed", { error });
-        redirect("/sign-in?created=1");
-      }
-
-      throw error;
-    }
-
-    redirect("/vendor/onboarding");
-  }
-
-  // ---------------- independent courier account ----------------
-  if (
-    !parsed.data.phone ||
-    !parsed.data.legalName ||
-    !parsed.data.residentialAddress ||
-    !parsed.data.region ||
-    !parsed.data.district ||
-    !parsed.data.vehicleType
-  ) {
-    // The schema refinement normally catches these; this keeps the handler safe
-    // if the schema changes and TypeScript needs the narrowed values.
-    return { status: "error", message: t("common.errors.invalidInput") };
-  }
-
-  const parsedAreas = parseCourierServiceAreas(parsed.data.serviceAreas);
-  if (!parsedAreas.ok) {
-    const areaErrorKey =
-      parsedAreas.error === "too_many_areas"
-        ? "validation.courierServiceAreasTooMany"
-        : parsedAreas.error === "region_invalid"
-          ? "validation.courierServiceAreaRegion"
-          : "validation.courierServiceAreaDistrict";
-    return { status: "error", fieldErrors: { serviceAreas: t(areaErrorKey) } };
-  }
-
-  const applicationId = randomUUID();
-  const preparedDocuments = await prepareCourierSignUpDocuments(formData, applicationId, t);
-  if (!preparedDocuments.ok) {
-    return { status: "error", fieldErrors: preparedDocuments.fieldErrors };
-  }
-
-  const storedDocuments: PreparedCourierDocument[] = [];
-  try {
-    for (const document of preparedDocuments.documents) {
-      await storePreparedCourierDocument(document);
-      storedDocuments.push(document);
     }
   } catch (error) {
-    await removePreparedCourierDocuments(storedDocuments);
-    logger.error("identity.courier_document_upload_failed", { error });
-    return { status: "error", message: t("auth.errors.courierDocumentUploadFailed") };
-  }
-
-  let account: { userId: string; applicationId: string };
-  try {
-    account = await createCourierAccount({
-      userId: randomUUID(),
-      applicationId,
-      name: parsed.data.name,
-      email: parsed.data.email,
-      phone: parsed.data.phone,
-      passwordHash,
-      legalName: parsed.data.legalName,
-      dateOfBirth: parsed.data.dateOfBirth ? new Date(parsed.data.dateOfBirth) : null,
-      residentialAddress: parsed.data.residentialAddress ?? "",
-      region: parsed.data.region ?? "",
-      district: parsed.data.district ?? "",
-      experienceNote: parsed.data.experienceNote ?? null,
-      emergencyContactName: parsed.data.emergencyContactName ?? null,
-      emergencyContactPhone: parsed.data.emergencyContactPhone ?? null,
-      nationalIdNumber: parsed.data.nationalIdNumber ?? null,
-      licenceNumber: parsed.data.drivingLicenceNumber ?? null,
-      licenceClass: parsed.data.licenceClass ?? null,
-      availabilityPreference: parsed.data.availabilityPreference ?? null,
-      serviceAreas: parsedAreas.areas,
-      vehicle: {
-        type: parsed.data.vehicleType,
-        make: parsed.data.vehicleMake ?? null,
-        model: parsed.data.vehicleModel ?? null,
-        plateNumber: parsed.data.vehiclePlateNumber ?? null,
-        capacityKg: parsed.data.vehicleCapacityKg ?? null,
-        countryCode: parsed.data.vehicleCountryCode,
-      },
-      documents: storedDocuments,
-    });
-  } catch (error) {
-    await removePreparedCourierDocuments(storedDocuments);
-
     if (isUniqueConstraintError(error)) {
-      return { status: "error", message: t("auth.errors.courierSignUpFailed") };
+      return {
+        status: "error",
+        message: t("auth.errors.signUpFailed"),
+      };
     }
 
-    logger.error("identity.courier_sign_up_failed", { error });
     throw error;
   }
 
   try {
-    const token = await issueAccountToken(account.userId, "EMAIL_VERIFICATION");
-    await deliverAccountEmail({ purpose: "verification", to: parsed.data.email, token });
+    const token = await issueAccountToken(user.id, "EMAIL_VERIFICATION");
+    await deliverAccountEmail({ purpose: "verification", to: user.email, token });
   } catch (error) {
     logger.error("identity.verification_email_failed", { error });
   }
 
-  await notifyUser({
-    userId: account.userId,
-    type: "courier_application_submitted",
-    titleKey: "delivery.notifications.courierApplicationSubmitted.title",
-    bodyKey: "delivery.notifications.courierApplicationSubmitted.body",
-    dedupeKey: `courier-application:${account.applicationId}:submitted`,
-    data: { applicationId: account.applicationId },
-  });
+  await mergeGuestCartIntoUserCart(user.id);
 
-  await mergeGuestCartIntoUserCart(account.userId);
+  if (!wantsToSell) {
+    // A buyer has nothing left to fill in, so the password stays theirs to type: sign-up hands
+    // them to /sign-in, where getPostSignInDestination routes each role onward.
+    redirect("/sign-in?created=1");
+  }
 
-  // Couriers wait for administrator approval, so the sign-in notice is the honest
-  // hand-off: it says the application exists without implying access is granted.
-  redirect("/sign-in?created=1");
+  // A seller has two more steps in front of them, so the session they just earned is kept and
+  // the flow continues at /vendor/onboarding, which reads the application row written above and
+  // stops on the unfinished step. Registration and every later sign-in resolve through the same
+  // persisted state, so neither one can land an applicant on the buyer account page.
+  try {
+    await signIn("credentials", {
+      email: parsed.data.email,
+      password: parsed.data.password,
+      redirect: false,
+      redirectTo: "/vendor/onboarding",
+    });
+  } catch (error) {
+    if (error instanceof AuthError) {
+      logger.error("identity.seller_auto_sign_in_failed", { error });
+      redirect("/sign-in?created=1");
+    }
+
+    throw error;
+  }
+
+  redirect("/vendor/onboarding");
 }
 
 export async function forgotPasswordAction(

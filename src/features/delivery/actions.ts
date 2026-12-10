@@ -40,10 +40,8 @@ import {
   withdrawAssignment,
 } from "@/server/delivery/shipments";
 import {
-  createCourierProfile,
   resubmitCourierApplication,
   setCourierAvailability,
-  submitCourierApplication,
   updateCourierProfile,
 } from "@/server/delivery/couriers";
 import {
@@ -368,47 +366,6 @@ export async function expireAssignmentsAction(
 }
 
 // ---------------------------------------------------------------- courier onboarding
-
-const registerCourierSchema = z.object({
-  legalName: z.string().trim().min(3).max(160),
-  phone: z.string().trim().min(7).max(20),
-  region: z.string().trim().min(2).max(80),
-  district: z.string().trim().min(2).max(80),
-});
-
-export async function registerCourierAction(
-  _previous: FormState,
-  formData: FormData,
-): Promise<FormState> {
-  const actor = await getSessionActor();
-  const { t } = await getServerI18n();
-  if (!actor) return { status: "error", message: t("auth.errors.signInRequired") };
-  if (actor.role !== "CUSTOMER" && actor.role !== "COURIER") {
-    return { status: "error", message: t("delivery.errors.courierRegistrationRequiresCustomer") };
-  }
-
-  const parsed = registerCourierSchema.safeParse({
-    legalName: formData.get("legalName"),
-    phone: formData.get("phone"),
-    region: formData.get("region"),
-    district: formData.get("district"),
-  });
-  if (!parsed.success) return { status: "error", message: t("common.errors.invalidInput") };
-
-  const result = await createCourierProfile({
-    userId: actor.id,
-    ...parsed.data,
-    vendorId: null,
-  });
-  if (!result.ok) return { status: "error", message: message(t, result.error) };
-
-  const db = getDatabase();
-  await db.user.update({ where: { id: actor.id }, data: { role: "COURIER" } });
-  await submitCourierApplication(result.courierId!);
-
-  revalidateDelivery();
-  redirect("/courier");
-}
 
 const courierProfileSchema = z.object({
   legalName: z.string().trim().min(3).max(160),

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { Suspense } from "react";
 
 import { AuthIntro } from "@/components/auth/auth-intro";
@@ -19,7 +20,7 @@ export async function generateMetadata(): Promise<Metadata> {
   };
 }
 
-const ACCOUNT_TYPES = ["BUYER", "SELLER", "COURIER"] as const;
+const ACCOUNT_TYPES = ["BUYER", "SELLER"] as const;
 
 export default function SignUpPage({ searchParams }: PageProps<"/sign-up">) {
   return (
@@ -40,6 +41,13 @@ async function SignUpContent({
   const requested = (Array.isArray(params.accountType) ? params.accountType[0] : params.accountType)
     ?.toUpperCase()
     .trim();
+
+  // Couriers register on their own pages, one URL per step, so an old `?accountType=COURIER` link
+  // joins that flow instead of reopening the shared wizard.
+  if (requested === "COURIER") {
+    redirect("/courier/register/account");
+  }
+
   const initialAccountType = ACCOUNT_TYPES.find((type) => type === requested);
 
   return (

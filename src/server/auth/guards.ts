@@ -11,6 +11,17 @@ import {
   type OnboardingStep,
 } from "@/features/vendors/onboarding";
 import { canReadStudio } from "@/features/vendors/verification";
+import {
+  canOpenCourierStep,
+  courierOnboardingHref,
+  currentCourierOnboardingStep,
+  type CourierOnboardingStep,
+} from "@/features/delivery/courier-onboarding";
+import {
+  courierResumeStep,
+  courierStateOf,
+  loadCourierOnboardingRow,
+} from "@/server/delivery/courier-onboarding-row";
 
 import type { Actor } from "./actor";
 import {
@@ -215,6 +226,78 @@ export async function requireCourier(
   }
 
   return { actor, courierId: courier.id };
+}
+
+/**
+ * The first registration page is the one page an anonymous visitor may open, because creating the
+ * account is what happens there. Everything after it belongs to a signed-in applicant.
+ *
+ * An applicant who already has a courier file is sent onward to the step they are genuinely on, so
+ * the account page cannot be used to open a second application for the same person.
+ */
+export async function requireCourierAccountAccess() {
+  const actor = await getSessionActor();
+
+  if (actor && actor.role !== "CUSTOMER" && actor.role !== "COURIER") {
+    redirect("/account?denied=courier");
+  }
+
+  if (!actor) return { actor: null, row: null };
+
+  const row = await loadCourierOnboardingRow(actor.id);
+  if (row) {
+    redirect(
+      courierOnboardingHref(row.applicationStatus === "DRAFT" ? courierResumeStep(row) : "review"),
+    );
+  }
+
+  return { actor, row: null };
+}
+
+/**
+ * Read the review page for either state it can be in: an applicant still completing DRAFT, or one
+ * whose application has already gone to the review team. Unlike the step pages it must not refuse a
+ * submitted application, because that is exactly what this screen exists to show.
+ */
+export async function requireCourierReviewAccess() {
+  const actor = await requireActor("/courier/register/review");
+
+  if (actor.role !== "CUSTOMER" && actor.role !== "COURIER") {
+    redirect("/account?denied=courier");
+  }
+
+  const row = await loadCourierOnboardingRow(actor.id);
+  if (!row) {
+    redirect("/courier/register/account");
+  }
+
+  return { actor, row };
+}
+
+/**
+ * Read access to the courier registration surface
+ */
+export async function requireCourierOnboardingAccess(step: CourierOnboardingStep) {
+  const actor = await requireActor(`/courier/register/${step}`);
+
+  if (actor.role !== "CUSTOMER" && actor.role !== "COURIER") {
+    redirect("/account?denied=courier");
+  }
+
+  const row = await loadCourierOnboardingRow(actor.id);
+
+  if (row && row.applicationStatus !== "DRAFT") {
+    redirect("/courier/register/review");
+  }
+
+  const state = courierStateOf(row);
+  const resume = currentCourierOnboardingStep(state);
+
+  if (!canOpenCourierStep(step, state)) {
+    redirect(courierOnboardingHref(resume));
+  }
+
+  return { actor, row };
 }
 
 export async function requireApprovedCourier(

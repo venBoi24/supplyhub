@@ -1,7 +1,7 @@
 "use client";
 
-import { useRef, useState } from "react";
-import { useActionState, type ChangeEvent } from "react";
+import { useRef, useState, useActionState } from "react";
+import { useRouter } from "next/navigation";
 import { ShoppingBag, Store, Truck } from "lucide-react";
 
 import {
@@ -10,25 +10,18 @@ import {
 } from "@/components/auth/social-sign-in-buttons";
 import { PasswordInput } from "@/components/forms/password-input";
 import { SubmitButton } from "@/components/forms/submit-button";
-import { Field, Textarea } from "@/components/ui/field";
+import { Field } from "@/components/ui/field";
 import { FormMessage } from "@/components/ui/form-message";
 import { Input } from "@/components/ui/input";
-import { Notice } from "@/components/ui/notice";
-import { Select } from "@/components/ui/select";
 import { signUpAction } from "@/features/identity/actions";
 import { initialFormState } from "@/features/identity/form-state";
+import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "@/features/identity/validation";
 import { useT } from "@/i18n/client";
-
-const COURIER_DOCUMENT_ACCEPT = "image/jpeg,image/png,image/webp,application/pdf";
 
 const NON_RESTORED_FIELDS = new Set(["password", "confirmPassword"]);
 
 const ROLE = "role";
 const BASICS = "basics";
-const PERSONAL = "personal";
-const IDENTITY = "identity";
-const VEHICLE = "vehicle";
-const SERVICE = "service";
 const REVIEW = "review";
 
 /**
@@ -63,49 +56,13 @@ const FIELD_STEP: Record<string, string> = {
   phone: BASICS,
   password: BASICS,
   confirmPassword: BASICS,
-  legalName: PERSONAL,
-  dateOfBirth: PERSONAL,
-  residentialAddress: PERSONAL,
-  nationalId: IDENTITY,
-  drivingLicence: IDENTITY,
-  drivingLicenceNumber: IDENTITY,
-  licenceClass: IDENTITY,
-  nationalIdNumber: IDENTITY,
-  vehicleType: VEHICLE,
-  vehicleMake: VEHICLE,
-  vehicleModel: VEHICLE,
-  vehiclePlateNumber: VEHICLE,
-  vehicleCapacityKg: VEHICLE,
-  vehicleCountryCode: VEHICLE,
-  vehiclePhoto: VEHICLE,
-  vehicleRegistration: VEHICLE,
-  region: SERVICE,
-  district: SERVICE,
-  availabilityPreference: SERVICE,
-  serviceAreas: SERVICE,
-  emergencyContactName: SERVICE,
-  emergencyContactPhone: SERVICE,
-  experienceNote: SERVICE,
 };
 
-const STEP_ORDER_COURIER: readonly string[] = [
-  ROLE,
-  BASICS,
-  PERSONAL,
-  IDENTITY,
-  VEHICLE,
-  SERVICE,
-  REVIEW,
-];
-const STEP_ORDER_ACCOUNT: readonly string[] = [ROLE, BASICS, REVIEW];
+const STEPS: readonly string[] = [ROLE, BASICS, REVIEW];
 
 const STEP_TITLE_KEY: Record<string, string> = {
   [ROLE]: "auth.stepRole",
   [BASICS]: "auth.stepBasics",
-  [PERSONAL]: "auth.courierSectionPersonal",
-  [IDENTITY]: "auth.courierSectionIdentity",
-  [VEHICLE]: "auth.courierSectionVehicle",
-  [SERVICE]: "auth.courierSectionService",
   [REVIEW]: "auth.stepReview",
 };
 
@@ -113,13 +70,6 @@ const ROLE_LABEL_KEY: Record<string, string> = {
   BUYER: "auth.buyProducts",
   SELLER: "auth.sellProducts",
   COURIER: "auth.courierRole",
-};
-
-const DOCUMENT_LABEL_KEY: Record<string, string> = {
-  nationalId: "auth.nationalIdDocument",
-  drivingLicence: "auth.drivingLicenceDocument",
-  vehiclePhoto: "auth.vehiclePhoto",
-  vehicleRegistration: "auth.vehicleRegistrationDocument",
 };
 
 type ReviewRow = { key: string; label: string; value: string };
@@ -147,30 +97,35 @@ export function SignUpForm({
 
   // A validated `?accountType=` deep link may answer step 1 up front; anything
   // else leaves the choice genuinely open instead of pre-filling a guess.
+  // A courier applicant never gets past this component: the page above redirects them, and choosing
+  // the role below pushes them there. Courier registration is one URL per step so that answers
+  // survive a refresh, a browser-back and a sign-out — none of which an in-page step could offer,
+  // and which is what turned a late server error into a jump back to the password field.
   const [accountType, setAccountType] = useState(() =>
     ROLE_OPTIONS.some((option) => option.value === initialAccountType)
       ? (initialAccountType ?? "")
       : "",
   );
+  const router = useRouter();
   const [values, setValues] = useState<Record<string, string>>({});
   const [review, setReview] = useState<Record<string, string>>({});
-  const [docs, setDocs] = useState<Record<string, string>>({});
   const [stepIndex, setStepIndex] = useState(() => (accountType ? 1 : 0));
   const formRef = useRef<HTMLFormElement>(null);
   const errors = state.fieldErrors;
-  const isCourier = accountType === "COURIER";
-  const steps = isCourier ? STEP_ORDER_COURIER : STEP_ORDER_ACCOUNT;
+  const steps = STEPS;
   const step = steps[Math.min(stepIndex, steps.length - 1)] ?? ROLE;
   const stepPosition = steps.indexOf(step);
 
   // Every step stays mounted so uncontrolled answers survive Back/Next, but only
   // the active step is visible and only its inputs are `required`. Marking a
-  // hidden input required would block submission on an unfocusable field.
+  // hidden input required would block submission on an unfocusable field. A phone
+  // number is never required here: the seller and buyer schemas both accept it as
+  // optional, and only the courier steps demand one.
   const onStep = (name: string) => FIELD_STEP[name] === step;
 
   // A failed submission remounts the form so uncontrolled inputs pick up the
-  // submitted values again; without this, a courier loses every typed answer and
-  // the selected role on the first server-side validation error.
+  // submitted values again; without this, an applicant loses every typed answer
+  // and the selected role on the first server-side validation error.
   const formKey =
     state.status === "error"
       ? `error-${state.message ?? ""}-${Object.keys(errors ?? {}).join("-")}`
@@ -182,27 +137,31 @@ export function SignUpForm({
   if (formKey !== handledFormKey) {
     setHandledFormKey(formKey);
 
-    // The remounted inputs are fresh, so every file picker is empty again and the
-    // browser cannot restore it. Forget the names instead of listing ghosts.
-    setDocs({});
-
+    // Only a field this wizard actually owns may move the applicant. Guessing the basics step is how
+    // an unrelated server failure — a duplicate email, a rejected document — presented itself as a
+    // password problem and bounced someone back to a field they had already filled correctly.
     const firstField = Object.keys(errors ?? {})[0];
-    const target = firstField ? steps.indexOf(FIELD_STEP[firstField] ?? BASICS) : -1;
+    const owner = firstField ? FIELD_STEP[firstField] : undefined;
+    const target = owner ? steps.indexOf(owner) : -1;
     if (target >= 0) setStepIndex(target);
   }
 
-  function recordDocument(name: string) {
-    return (event: ChangeEvent<HTMLInputElement>) => {
-      const file = event.target.files?.[0];
+  /**
+   * The server demands at least 12 characters and two identical entries. Enforcing the same rules
+   * here is the actual fix for "finished every step, then thrown back to the password": a weak or
+   * mismatched password now stops on the step that owns it, instead of after four more steps of
+   * typing and four re-attached documents.
+   */
+  function checkPasswordMatch() {
+    const form = formRef.current;
+    if (!form) return;
 
-      setDocs((previous) => {
-        const next = { ...previous };
-        if (file) next[name] = file.name;
-        else delete next[name];
+    const password = form.querySelector<HTMLInputElement>("#sign-up-password");
+    const confirm = form.querySelector<HTMLInputElement>("#sign-up-confirm-password");
+    if (!password || !confirm) return;
 
-        return next;
-      });
-    };
+    const mismatched = confirm.value.length > 0 && confirm.value !== password.value;
+    confirm.setCustomValidity(mismatched ? t("validation.passwordsDoNotMatch") : "");
   }
 
   function goToStep(next: number) {
@@ -216,6 +175,11 @@ export function SignUpForm({
   }
 
   function chooseRole(value: string) {
+    if (value === "COURIER") {
+      router.push("/courier/register/account");
+      return;
+    }
+
     setAccountType(value);
 
     // Choosing is the action on step 1: store the role and open its details form.
@@ -246,7 +210,7 @@ export function SignUpForm({
     setValues(captureTextValues(formData));
 
     const chosen = formData.get("accountType");
-    if (chosen === "BUYER" || chosen === "SELLER" || chosen === "COURIER") setAccountType(chosen);
+    if (chosen === "BUYER" || chosen === "SELLER") setAccountType(chosen);
 
     await action(formData);
   }
@@ -266,39 +230,6 @@ export function SignUpForm({
   addRow("auth.email", "email");
   addRow("auth.phone", "phone");
   addRow("auth.iWantTo", "accountType");
-
-  if (isCourier) {
-    addRow("auth.legalName", "legalName");
-    addRow("auth.dateOfBirth", "dateOfBirth");
-    addRow("auth.residentialAddress", "residentialAddress");
-    addRow("auth.drivingLicenceNumber", "drivingLicenceNumber");
-    addRow("auth.licenceClass", "licenceClass");
-    addRow("auth.nationalIdNumber", "nationalIdNumber");
-    addRow("auth.vehicleType", "vehicleType");
-    addRow("auth.vehicleMake", "vehicleMake");
-    addRow("auth.vehicleModel", "vehicleModel");
-    addRow("auth.vehiclePlateNumber", "vehiclePlateNumber");
-    addRow("auth.vehicleCapacityKg", "vehicleCapacityKg");
-    addRow("auth.vehicleCountryCode", "vehicleCountryCode");
-    addRow("auth.serviceRegion", "region");
-    addRow("auth.serviceDistrict", "district");
-    addRow("auth.availabilityPreference", "availabilityPreference");
-    addRow("auth.courierServiceAreas", "serviceAreas");
-    addRow("auth.emergencyContactName", "emergencyContactName");
-    addRow("auth.emergencyContactPhone", "emergencyContactPhone");
-    addRow("auth.courierExperienceNote", "experienceNote");
-
-    const attached = Object.entries(docs);
-    reviewRows.push({
-      key: "documents",
-      label: t("auth.courierDocumentsSummary"),
-      value: attached.length
-        ? attached
-            .map(([field, fileName]) => `${t(DOCUMENT_LABEL_KEY[field] ?? field)}: ${fileName}`)
-            .join(", ")
-        : t("auth.courierDocumentsNone"),
-    });
-  }
 
   return (
     <form ref={formRef} key={formKey} action={submitSignUp} className="space-y-5">
@@ -444,7 +375,6 @@ export function SignUpForm({
             inputMode="tel"
             placeholder="+255 754 123 456"
             defaultValue={values.phone}
-            required={isCourier && onStep("phone")}
             aria-invalid={errors?.phone ? true : undefined}
             aria-describedby={errors?.phone ? "sign-up-phone-error" : undefined}
           />
@@ -461,6 +391,9 @@ export function SignUpForm({
             name="password"
             autoComplete="new-password"
             required={onStep("password")}
+            minLength={PASSWORD_MIN_LENGTH}
+            maxLength={PASSWORD_MAX_LENGTH}
+            onInput={checkPasswordMatch}
             aria-invalid={errors?.password ? true : undefined}
             aria-describedby={errors?.password ? "sign-up-password-error" : undefined}
           />
@@ -476,6 +409,9 @@ export function SignUpForm({
             name="confirmPassword"
             autoComplete="new-password"
             required={onStep("confirmPassword")}
+            minLength={PASSWORD_MIN_LENGTH}
+            maxLength={PASSWORD_MAX_LENGTH}
+            onInput={checkPasswordMatch}
             aria-invalid={errors?.confirmPassword ? true : undefined}
             aria-describedby={
               errors?.confirmPassword ? "sign-up-confirm-password-error" : undefined
@@ -483,438 +419,6 @@ export function SignUpForm({
           />
         </Field>
       </div>
-
-      {isCourier ? (
-        <>
-          <div hidden={step !== PERSONAL} className="space-y-4">
-            <Notice>{t("auth.courierAccountNote")}</Notice>
-
-            <Field
-              label={t("auth.legalName")}
-              htmlFor="sign-up-legal-name"
-              error={errors?.legalName}
-            >
-              <Input
-                id="sign-up-legal-name"
-                name="legalName"
-                autoComplete="name"
-                defaultValue={values.legalName}
-                required={onStep("legalName")}
-                aria-invalid={errors?.legalName ? true : undefined}
-                aria-describedby={errors?.legalName ? "sign-up-legal-name-error" : undefined}
-              />
-            </Field>
-
-            <Field
-              label={t("auth.dateOfBirth")}
-              htmlFor="sign-up-date-of-birth"
-              hint={t("common.optional")}
-              error={errors?.dateOfBirth}
-            >
-              <Input
-                id="sign-up-date-of-birth"
-                name="dateOfBirth"
-                type="date"
-                autoComplete="bday"
-                defaultValue={values.dateOfBirth}
-                aria-invalid={errors?.dateOfBirth ? true : undefined}
-                aria-describedby={errors?.dateOfBirth ? "sign-up-date-of-birth-error" : undefined}
-              />
-            </Field>
-
-            <Field
-              label={t("auth.residentialAddress")}
-              htmlFor="sign-up-residential-address"
-              error={errors?.residentialAddress}
-            >
-              <Textarea
-                id="sign-up-residential-address"
-                name="residentialAddress"
-                autoComplete="street-address"
-                defaultValue={values.residentialAddress}
-                required={onStep("residentialAddress")}
-                aria-invalid={errors?.residentialAddress ? true : undefined}
-                aria-describedby={
-                  errors?.residentialAddress ? "sign-up-residential-address-error" : undefined
-                }
-              />
-            </Field>
-          </div>
-
-          <div hidden={step !== IDENTITY} className="space-y-4">
-            <p className="text-xs leading-5 text-muted-foreground">
-              {t("auth.courierDocumentsHint")}
-            </p>
-            <p className="text-xs leading-5 text-muted-foreground">
-              {t("auth.documentsReattachNote")}
-            </p>
-
-            <Field
-              label={t("auth.nationalIdDocument")}
-              htmlFor="sign-up-national-id"
-              error={errors?.nationalId}
-            >
-              <Input
-                id="sign-up-national-id"
-                name="nationalId"
-                type="file"
-                onChange={recordDocument("nationalId")}
-                required={onStep("nationalId")}
-                accept={COURIER_DOCUMENT_ACCEPT}
-                aria-invalid={errors?.nationalId ? true : undefined}
-                aria-describedby={errors?.nationalId ? "sign-up-national-id-error" : undefined}
-              />
-            </Field>
-
-            <Field
-              label={t("auth.drivingLicenceDocument")}
-              htmlFor="sign-up-driving-licence"
-              hint={t("common.optional")}
-              error={errors?.drivingLicence}
-            >
-              <Input
-                id="sign-up-driving-licence"
-                name="drivingLicence"
-                type="file"
-                onChange={recordDocument("drivingLicence")}
-                accept={COURIER_DOCUMENT_ACCEPT}
-                aria-invalid={errors?.drivingLicence ? true : undefined}
-                aria-describedby={
-                  errors?.drivingLicence ? "sign-up-driving-licence-error" : undefined
-                }
-              />
-            </Field>
-
-            <Field
-              label={t("auth.drivingLicenceNumber")}
-              htmlFor="sign-up-driving-licence-number"
-              hint={t("common.optional")}
-              error={errors?.drivingLicenceNumber}
-            >
-              <Input
-                id="sign-up-driving-licence-number"
-                name="drivingLicenceNumber"
-                defaultValue={values.drivingLicenceNumber}
-                aria-invalid={errors?.drivingLicenceNumber ? true : undefined}
-                aria-describedby={
-                  errors?.drivingLicenceNumber ? "sign-up-driving-licence-number-error" : undefined
-                }
-              />
-            </Field>
-
-            <Field
-              label={t("auth.licenceClass")}
-              htmlFor="sign-up-licence-class"
-              hint={t("common.optional")}
-              error={errors?.licenceClass}
-            >
-              <Input
-                id="sign-up-licence-class"
-                name="licenceClass"
-                defaultValue={values.licenceClass}
-                aria-invalid={errors?.licenceClass ? true : undefined}
-                aria-describedby={errors?.licenceClass ? "sign-up-licence-class-error" : undefined}
-              />
-            </Field>
-
-            <Field
-              label={t("auth.nationalIdNumber")}
-              htmlFor="sign-up-national-id-number"
-              hint={t("common.optional")}
-              error={errors?.nationalIdNumber}
-            >
-              <Input
-                id="sign-up-national-id-number"
-                name="nationalIdNumber"
-                autoComplete="off"
-                defaultValue={values.nationalIdNumber}
-                aria-invalid={errors?.nationalIdNumber ? true : undefined}
-                aria-describedby={
-                  errors?.nationalIdNumber ? "sign-up-national-id-number-error" : undefined
-                }
-              />
-            </Field>
-          </div>
-
-          <div hidden={step !== VEHICLE} className="space-y-4">
-            <Field
-              label={t("auth.vehicleType")}
-              htmlFor="sign-up-vehicle-type"
-              error={errors?.vehicleType}
-            >
-              <Select
-                id="sign-up-vehicle-type"
-                name="vehicleType"
-                defaultValue={values.vehicleType}
-                required={onStep("vehicleType")}
-                aria-invalid={errors?.vehicleType ? true : undefined}
-                aria-describedby={errors?.vehicleType ? "sign-up-vehicle-type-error" : undefined}
-              >
-                <option value="">{t("auth.chooseVehicleType")}</option>
-                <option value="BICYCLE">{t("delivery.statuses.vehicle.BICYCLE")}</option>
-                <option value="MOTORCYCLE">{t("delivery.statuses.vehicle.MOTORCYCLE")}</option>
-                <option value="CAR">{t("delivery.statuses.vehicle.CAR")}</option>
-                <option value="VAN">{t("delivery.statuses.vehicle.VAN")}</option>
-                <option value="TRUCK">{t("delivery.statuses.vehicle.TRUCK")}</option>
-                <option value="OTHER">{t("delivery.statuses.vehicle.OTHER")}</option>
-              </Select>
-            </Field>
-
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Field
-                label={t("auth.vehicleMake")}
-                htmlFor="sign-up-vehicle-make"
-                hint={t("common.optional")}
-                error={errors?.vehicleMake}
-              >
-                <Input
-                  id="sign-up-vehicle-make"
-                  name="vehicleMake"
-                  defaultValue={values.vehicleMake}
-                  aria-invalid={errors?.vehicleMake ? true : undefined}
-                  aria-describedby={errors?.vehicleMake ? "sign-up-vehicle-make-error" : undefined}
-                />
-              </Field>
-
-              <Field
-                label={t("auth.vehicleModel")}
-                htmlFor="sign-up-vehicle-model"
-                hint={t("common.optional")}
-                error={errors?.vehicleModel}
-              >
-                <Input
-                  id="sign-up-vehicle-model"
-                  name="vehicleModel"
-                  defaultValue={values.vehicleModel}
-                  aria-invalid={errors?.vehicleModel ? true : undefined}
-                  aria-describedby={
-                    errors?.vehicleModel ? "sign-up-vehicle-model-error" : undefined
-                  }
-                />
-              </Field>
-            </div>
-
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Field
-                label={t("auth.vehiclePlateNumber")}
-                htmlFor="sign-up-vehicle-plate"
-                hint={t("common.optional")}
-                error={errors?.vehiclePlateNumber}
-              >
-                <Input
-                  id="sign-up-vehicle-plate"
-                  name="vehiclePlateNumber"
-                  defaultValue={values.vehiclePlateNumber}
-                  aria-invalid={errors?.vehiclePlateNumber ? true : undefined}
-                  aria-describedby={
-                    errors?.vehiclePlateNumber ? "sign-up-vehicle-plate-error" : undefined
-                  }
-                />
-              </Field>
-
-              <Field
-                label={t("auth.vehicleCapacityKg")}
-                htmlFor="sign-up-vehicle-capacity"
-                hint={t("common.optional")}
-                error={errors?.vehicleCapacityKg}
-              >
-                <Input
-                  id="sign-up-vehicle-capacity"
-                  name="vehicleCapacityKg"
-                  inputMode="decimal"
-                  defaultValue={values.vehicleCapacityKg}
-                  aria-invalid={errors?.vehicleCapacityKg ? true : undefined}
-                  aria-describedby={
-                    errors?.vehicleCapacityKg ? "sign-up-vehicle-capacity-error" : undefined
-                  }
-                />
-              </Field>
-
-              <Field
-                label={t("auth.vehicleCountryCode")}
-                htmlFor="sign-up-vehicle-country"
-                error={errors?.vehicleCountryCode}
-              >
-                <Input
-                  id="sign-up-vehicle-country"
-                  name="vehicleCountryCode"
-                  defaultValue={values.vehicleCountryCode ?? "TZ"}
-                  maxLength={2}
-                  autoComplete="country"
-                  aria-invalid={errors?.vehicleCountryCode ? true : undefined}
-                  aria-describedby={
-                    errors?.vehicleCountryCode ? "sign-up-vehicle-country-error" : undefined
-                  }
-                />
-              </Field>
-            </div>
-
-            <Field
-              label={t("auth.vehiclePhoto")}
-              htmlFor="sign-up-vehicle-photo"
-              hint={t("common.optional")}
-              error={errors?.vehiclePhoto}
-            >
-              <Input
-                id="sign-up-vehicle-photo"
-                name="vehiclePhoto"
-                type="file"
-                onChange={recordDocument("vehiclePhoto")}
-                accept={COURIER_DOCUMENT_ACCEPT}
-                aria-invalid={errors?.vehiclePhoto ? true : undefined}
-                aria-describedby={errors?.vehiclePhoto ? "sign-up-vehicle-photo-error" : undefined}
-              />
-            </Field>
-
-            <Field
-              label={t("auth.vehicleRegistrationDocument")}
-              htmlFor="sign-up-vehicle-registration"
-              hint={t("common.optional")}
-              error={errors?.vehicleRegistration}
-            >
-              <Input
-                id="sign-up-vehicle-registration"
-                name="vehicleRegistration"
-                type="file"
-                onChange={recordDocument("vehicleRegistration")}
-                accept={COURIER_DOCUMENT_ACCEPT}
-                aria-invalid={errors?.vehicleRegistration ? true : undefined}
-                aria-describedby={
-                  errors?.vehicleRegistration ? "sign-up-vehicle-registration-error" : undefined
-                }
-              />
-            </Field>
-          </div>
-
-          <div hidden={step !== SERVICE} className="space-y-4">
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Field
-                label={t("auth.serviceRegion")}
-                htmlFor="sign-up-service-region"
-                error={errors?.region}
-              >
-                <Input
-                  id="sign-up-service-region"
-                  name="region"
-                  defaultValue={values.region}
-                  required={onStep("region")}
-                  aria-invalid={errors?.region ? true : undefined}
-                  aria-describedby={errors?.region ? "sign-up-service-region-error" : undefined}
-                />
-              </Field>
-
-              <Field
-                label={t("auth.serviceDistrict")}
-                htmlFor="sign-up-service-district"
-                error={errors?.district}
-              >
-                <Input
-                  id="sign-up-service-district"
-                  name="district"
-                  defaultValue={values.district}
-                  required={onStep("district")}
-                  aria-invalid={errors?.district ? true : undefined}
-                  aria-describedby={errors?.district ? "sign-up-service-district-error" : undefined}
-                />
-              </Field>
-            </div>
-
-            <Field
-              label={t("auth.availabilityPreference")}
-              htmlFor="sign-up-availability-preference"
-              hint={t("common.optional")}
-              error={errors?.availabilityPreference}
-            >
-              <Select
-                id="sign-up-availability-preference"
-                name="availabilityPreference"
-                defaultValue={values.availabilityPreference}
-                aria-invalid={errors?.availabilityPreference ? true : undefined}
-                aria-describedby={
-                  errors?.availabilityPreference
-                    ? "sign-up-availability-preference-error"
-                    : undefined
-                }
-              >
-                <option value="">{t("auth.availabilityAny")}</option>
-                <option value="WEEKDAYS">{t("auth.availabilityWeekdays")}</option>
-                <option value="WEEKENDS">{t("auth.availabilityWeekends")}</option>
-                <option value="EVENINGS">{t("auth.availabilityEvenings")}</option>
-              </Select>
-            </Field>
-
-            <Field
-              label={t("auth.courierServiceAreas")}
-              htmlFor="sign-up-service-areas"
-              hint={t("auth.courierServiceAreasHint")}
-              error={errors?.serviceAreas}
-            >
-              <Textarea
-                id="sign-up-service-areas"
-                name="serviceAreas"
-                rows={3}
-                defaultValue={values.serviceAreas}
-                aria-invalid={errors?.serviceAreas ? true : undefined}
-                aria-describedby={errors?.serviceAreas ? "sign-up-service-areas-error" : undefined}
-              />
-            </Field>
-
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Field
-                label={t("auth.emergencyContactName")}
-                htmlFor="sign-up-emergency-name"
-                hint={t("common.optional")}
-                error={errors?.emergencyContactName}
-              >
-                <Input
-                  id="sign-up-emergency-name"
-                  name="emergencyContactName"
-                  defaultValue={values.emergencyContactName}
-                  aria-invalid={errors?.emergencyContactName ? true : undefined}
-                  aria-describedby={
-                    errors?.emergencyContactName ? "sign-up-emergency-name-error" : undefined
-                  }
-                />
-              </Field>
-
-              <Field
-                label={t("auth.emergencyContactPhone")}
-                htmlFor="sign-up-emergency-phone"
-                hint={t("common.optional")}
-                error={errors?.emergencyContactPhone}
-              >
-                <Input
-                  id="sign-up-emergency-phone"
-                  name="emergencyContactPhone"
-                  inputMode="tel"
-                  defaultValue={values.emergencyContactPhone}
-                  aria-invalid={errors?.emergencyContactPhone ? true : undefined}
-                  aria-describedby={
-                    errors?.emergencyContactPhone ? "sign-up-emergency-phone-error" : undefined
-                  }
-                />
-              </Field>
-            </div>
-
-            <Field
-              label={t("auth.courierExperienceNote")}
-              htmlFor="sign-up-experience-note"
-              hint={t("common.optional")}
-              error={errors?.experienceNote}
-            >
-              <Textarea
-                id="sign-up-experience-note"
-                name="experienceNote"
-                defaultValue={values.experienceNote}
-                aria-invalid={errors?.experienceNote ? true : undefined}
-                aria-describedby={
-                  errors?.experienceNote ? "sign-up-experience-note-error" : undefined
-                }
-              />
-            </Field>
-          </div>
-        </>
-      ) : null}
 
       {step === REVIEW ? (
         <dl className="space-y-2 rounded-xl border border-border p-4 text-sm">
@@ -945,11 +449,7 @@ export function SignUpForm({
           ) : null}
 
           {step === REVIEW ? (
-            <SubmitButton
-              pendingLabel={
-                isCourier ? t("auth.uploadingAndCreatingAccount") : t("auth.creatingAccount")
-              }
-            >
+            <SubmitButton pendingLabel={t("auth.creatingAccount")}>
               {t("auth.createAnAccount")}
             </SubmitButton>
           ) : (

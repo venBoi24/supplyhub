@@ -19,12 +19,11 @@ export type DocumentFileExtension = "jpg" | "png" | "webp" | "pdf";
 export const COURIER_DOCUMENT_MAX_BYTES = 15 * 1024 * 1024;
 
 /**
- * Sign-up uploads share one server-action request, so they need a smaller cap
- * than the standalone document uploader. Larger scans can be added later from
- * the courier dashboard.
+ * A step uploads its documents inside the same server-action request as its answers, so it needs a
+ * smaller cap than the standalone document uploader. Larger scans can be added later from the
+ * courier dashboard.
  */
 export const SIGNUP_COURIER_DOCUMENT_MAX_BYTES = 1_500_000;
-export const SIGNUP_COURIER_DOCUMENTS_TOTAL_MAX_BYTES = 4_500_000;
 
 /**
  * Identity verification sends all three captures in one server-action request,
