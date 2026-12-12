@@ -3,6 +3,8 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { Prisma } from "@/generated/prisma/client";
+
 const state = vi.hoisted(() => ({
   db: {} as any,
   tx: {} as any,
@@ -77,8 +79,10 @@ vi.mock("@/server/delivery/courier-onboarding-row", async (importOriginal) => {
 
 import {
   courierAccountStepAction,
+  courierLicenceDetailsAction,
   courierReviewStepAction,
   courierServiceStepAction,
+  courierVehicleStepAction,
 } from "@/features/delivery/courier-onboarding-actions";
 
 /**
@@ -115,8 +119,26 @@ function draftRow(overrides: Record<string, unknown> = {}) {
     district: "Ilala",
     residentialAddress: "1422 Morogoro Road, Ilala",
     applicationStatus: "DRAFT",
-    documentTypes: ["NATIONAL_ID"],
+    licenceNumber: "TZ-88991",
+    licenceClass: "A",
+    documentTypes: [
+      "NATIONAL_ID",
+      "SELFIE",
+      "DRIVING_LICENCE",
+      "VEHICLE_PHOTO",
+      "VEHICLE_REGISTRATION",
+    ],
     vehicleCount: 1,
+    vehicle: {
+      type: "MOTORCYCLE",
+      make: "Honda",
+      model: "CB500F",
+      plateNumber: "TQ123ABC",
+      capacityKg: "80",
+      countryCode: "TZ",
+      ownerType: "SELF",
+      ownerName: null,
+    },
     serviceAreaCount: 0,
     serviceAreas: [],
     ...overrides,
@@ -164,6 +186,11 @@ beforeEach(() => {
     courierServiceArea: {
       deleteMany: vi.fn(async () => ({ count: 0 })),
       createMany: vi.fn(async () => ({ count: 0 })),
+    },
+    deliveryVehicle: {
+      findFirst: vi.fn(async () => null),
+      create: vi.fn(async () => ({ id: "vehicle-1" })),
+      update: vi.fn(async () => ({})),
     },
   };
 });
@@ -265,6 +292,183 @@ describe("courierServiceStepAction", () => {
   });
 });
 
+describe("courierLicenceDetailsAction", () => {
+  function licenceForm(overrides: Record<string, string> = {}) {
+    const formData = new FormData();
+    formData.set("nationalIdNumber", "1234567890");
+    formData.set("drivingLicenceNumber", "TZ-88991");
+    formData.set("licenceClass", "A");
+    for (const [key, value] of Object.entries(overrides)) formData.set(key, value);
+    return formData;
+  }
+
+  it("stores the licence pair on the profile row, never on the application", async () => {
+    await expect(courierLicenceDetailsAction({ status: "idle" }, licenceForm())).rejects.toThrow(
+      "redirect:/courier/register/verification?saved=1",
+    );
+
+    expect(state.db.courierProfile.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { userId: "user-1" },
+        data: expect.objectContaining({
+          nationalIdNumber: "1234567890",
+          licenceNumber: "TZ-88991",
+          licenceClass: "A",
+        }),
+      }),
+    );
+    expect(state.uploadDocument).not.toHaveBeenCalled();
+  });
+
+  it("keeps an over-long licence answer out of the row", async () => {
+    const result = await courierLicenceDetailsAction(
+      { status: "idle" },
+      licenceForm({ licenceClass: "C".repeat(40) }),
+    );
+
+    expect(result.status).toBe("error");
+    expect(result.fieldErrors?.licenceClass).toBe("validation.maxCharacters");
+    expect(state.db.courierProfile.update).not.toHaveBeenCalled();
+  });
+
+  it("clears an answer the courier deliberately removed", async () => {
+    await expect(
+      courierLicenceDetailsAction(
+        { status: "idle" },
+        licenceForm({ nationalIdNumber: "", drivingLicenceNumber: "", licenceClass: "" }),
+      ),
+    ).rejects.toThrow("redirect:/courier/register/verification?saved=1");
+
+    expect(state.db.courierProfile.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          nationalIdNumber: null,
+          licenceNumber: null,
+          licenceClass: null,
+        }),
+      }),
+    );
+  });
+});
+
+describe("courierVehicleStepAction", () => {
+  function vehicleForm(overrides: Record<string, string> = {}) {
+    const formData = new FormData();
+    formData.set("vehicleType", "MOTORCYCLE");
+    formData.set("vehicleMake", "Honda");
+    formData.set("vehicleModel", "CB500F");
+    formData.set("vehiclePlateNumber", "tq123abc");
+    formData.set("vehicleCountryCode", "TZ");
+    formData.set("vehicleCapacityKg", "80");
+    formData.set("vehicleOwnerType", "SELF");
+    for (const [key, value] of Object.entries(overrides)) formData.set(key, value);
+    return formData;
+  }
+
+  it("stops a blank make or plate at the field before touching the vehicle row", async () => {
+    const result = await courierVehicleStepAction(
+      { status: "idle" },
+      vehicleForm({ vehicleMake: "", vehiclePlateNumber: "" }),
+    );
+
+    expect(result.status).toBe("error");
+    expect(result.fieldErrors?.vehicleMake).toBe("validation.minCharacters");
+    expect(result.fieldErrors?.vehiclePlateNumber).toBe("validation.plateRequired");
+    expect(state.db.deliveryVehicle.create).not.toHaveBeenCalled();
+  });
+
+  it("refuses a borrowed vehicle that does not name its owner", async () => {
+    const result = await courierVehicleStepAction(
+      { status: "idle" },
+      vehicleForm({ vehicleOwnerType: "OTHER_COMPANY" }),
+    );
+
+    expect(result.status).toBe("error");
+    expect(result.fieldErrors?.vehicleOwnerName).toBe("validation.ownerNameRequired");
+    expect(state.db.deliveryVehicle.create).not.toHaveBeenCalled();
+  });
+
+  it("refuses an owner name on the courier's own vehicle", async () => {
+    const result = await courierVehicleStepAction(
+      { status: "idle" },
+      vehicleForm({ vehicleOwnerName: "Mama Ntilie Enterprises" }),
+    );
+
+    expect(result.status).toBe("error");
+    expect(result.fieldErrors?.vehicleOwnerName).toBe("validation.ownerNameNotAllowed");
+    expect(state.db.deliveryVehicle.create).not.toHaveBeenCalled();
+  });
+
+  it("stores the vehicle with its ownership declaration, without any document upload", async () => {
+    await expect(courierVehicleStepAction({ status: "idle" }, vehicleForm())).rejects.toThrow(
+      "redirect:/courier/register/verification?saved=1",
+    );
+
+    expect(state.db.deliveryVehicle.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          make: "Honda",
+          model: "CB500F",
+          plateNumber: "TQ123ABC",
+          ownerType: "SELF",
+          ownerName: null,
+          courierId: "courier-1",
+          active: true,
+        }),
+      }),
+    );
+    expect(state.uploadDocument).not.toHaveBeenCalled();
+  });
+
+  it("stores the named owner beside a borrowed vehicle", async () => {
+    await expect(
+      courierVehicleStepAction(
+        { status: "idle" },
+        vehicleForm({
+          vehicleOwnerType: "OTHER_PERSON",
+          vehicleOwnerName: "Juma Mwakalinga",
+        }),
+      ),
+    ).rejects.toThrow("redirect:/courier/register/verification?saved=1");
+
+    expect(state.db.deliveryVehicle.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ ownerType: "OTHER_PERSON", ownerName: "Juma Mwakalinga" }),
+      }),
+    );
+  });
+
+  it("replaces the live vehicle row instead of stacking a second one", async () => {
+    state.db.deliveryVehicle.findFirst = vi.fn(async () => ({ id: "vehicle-1" }));
+
+    await expect(courierVehicleStepAction({ status: "idle" }, vehicleForm())).rejects.toThrow(
+      "redirect:/courier/register/verification?saved=1",
+    );
+
+    expect(state.db.deliveryVehicle.update).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: "vehicle-1" } }),
+    );
+    expect(state.db.deliveryVehicle.create).not.toHaveBeenCalled();
+  });
+
+  it("reports a plate another courier already claimed without losing the answers", async () => {
+    state.db.deliveryVehicle.create = vi.fn(async () => {
+      throw new Prisma.PrismaClientKnownRequestError("Unique constraint failed", {
+        code: "P2002",
+        clientVersion: "7.10.1",
+      });
+    });
+
+    const result = await courierVehicleStepAction({ status: "idle" }, vehicleForm());
+
+    expect(result.status).toBe("error");
+    expect(result.fieldErrors?.vehiclePlateNumber).toBe(
+      "delivery.courierOnboarding.errors.plateTaken",
+    );
+    expect(result.values?.vehicleMake).toBe("Honda");
+  });
+});
+
 describe("courierReviewStepAction", () => {
   function reviewForm(consent: string | null) {
     const formData = new FormData();
@@ -299,9 +503,10 @@ describe("courierReviewStepAction", () => {
       "redirect:/courier/register/review?submitted=1",
     );
 
-    expect(state.submitApplication).toHaveBeenCalledWith("courier-1");
-    expect(state.db.user.update).toHaveBeenCalledWith(
-      expect.objectContaining({ data: { role: "COURIER" } }),
-    );
+    expect(state.submitApplication).toHaveBeenCalledWith("courier-1", { actorId: "user-1" });
+    // The role is granted inside the service's own transaction, beside the application row and any
+    // acceptance, so a handed-in application can never exist without the capacity it was made in.
+    // courier-registration-service.test.ts asserts that write; here it must not happen twice.
+    expect(state.db.user.update).not.toHaveBeenCalled();
   });
 });

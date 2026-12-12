@@ -77,7 +77,12 @@ const ALLOW_SELF_CAMERA = `camera=(self), ${PERMISSIONS_BASE}`;
  * it — the courier identity photo and the seller's live selfie — and nothing else may have it, so
  * the list is also the negative lookahead that denies camera everywhere below the site root.
  */
-const CAMERA_ROUTES = ["/courier/identity", "/vendor/onboarding/verification"];
+const CAMERA_ROUTES = [
+  "/courier/identity",
+  "/courier/register/verification",
+  "/courier/register/verification/handoff",
+  "/vendor/onboarding/verification",
+];
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,

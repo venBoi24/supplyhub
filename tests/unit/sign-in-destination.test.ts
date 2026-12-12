@@ -54,6 +54,16 @@ describe("getPostSignInDestination", () => {
   it("sends buyers to their account page", () => {
     expect(getPostSignInDestination(undefined, "CUSTOMER", null)).toBe("/account");
   });
+
+  it("carries a scanned QR handoff token through the login redirect", () => {
+    const handoff =
+      "/courier/register/verification/handoff?handoff=Zm9vYmFyYmF6MTIzNDU2Nzg5MDEyMzQ1Njc4OTAxMjM0NTY3OA";
+
+    expect(getPostSignInDestination(handoff, "COURIER", null)).toBe(handoff);
+    expect(getPostSignInDestination(handoff, "CUSTOMER", null)).toBe(handoff);
+    // A mid-onboarding seller role flip must not outrank the phone's pending capture either.
+    expect(getPostSignInDestination(handoff, "CUSTOMER", "ONBOARDING")).toBe(handoff);
+  });
 });
 
 describe("getSocialSignInDestination", () => {

@@ -42,6 +42,7 @@ function makeDb() {
   const db: any = {
     user: {
       create: vi.fn(async ({ data }: any) => ({ id: data.id })),
+      update: vi.fn(async ({ data }: any) => ({ id: "courier-user-1", ...data })),
     },
     courierProfile: {
       create: vi.fn(async ({ data }: any) => ({ id: "courier-1", ...data })),
@@ -566,11 +567,14 @@ describe("courier resubmission", () => {
   });
 });
 
+const submission = { actorId: "courier-user-1" };
+
 describe("courier draft submission", () => {
   it("alerts administrators when a drafted application is submitted", async () => {
     state.db.application = { id: "application-9", courierId: "courier-1", status: "DRAFT" };
+    state.db.profile = { id: "courier-1", userId: "courier-user-1", vendorId: null };
 
-    const result = await submitCourierApplication("courier-1");
+    const result = await submitCourierApplication("courier-1", submission);
 
     expect(result).toEqual({ ok: true });
     expect(state.adminNotifications).toEqual([
@@ -581,10 +585,44 @@ describe("courier draft submission", () => {
     ]);
   });
 
+  it("hands in the application and grants the role in one write", async () => {
+    state.db.application = { id: "application-9", courierId: "courier-1", status: "DRAFT" };
+    state.db.profile = { id: "courier-1", userId: "courier-user-1", vendorId: null };
+
+    await submitCourierApplication("courier-1", submission);
+
+    // Split across two requests, either half could land without the other: a courier role whose
+    // application is still a draft, or a queued application belonging to a customer.
+    expect(state.db.$transaction).toHaveBeenCalledTimes(1);
+    expect(state.db.courierApplication.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: "application-9" },
+        data: expect.objectContaining({ status: "PENDING_REVIEW" }),
+      }),
+    );
+    expect(state.db.user.update).toHaveBeenCalledWith({
+      where: { id: "courier-user-1" },
+      data: { role: "COURIER" },
+    });
+  });
+
+  it("writes nothing for an applicant who does not own the profile", async () => {
+    state.db.application = { id: "application-9", courierId: "courier-1", status: "DRAFT" };
+    state.db.profile = { id: "courier-1", userId: "courier-user-1", vendorId: null };
+
+    await expect(
+      submitCourierApplication("courier-1", { ...submission, actorId: "someone-else" }),
+    ).resolves.toEqual({ ok: false, error: "no_application" });
+    expect(state.db.courierApplication.update).not.toHaveBeenCalled();
+    expect(state.db.user.update).not.toHaveBeenCalled();
+    expect(state.adminNotifications).toEqual([]);
+  });
+
   it("alerts nobody when the courier has no application to submit", async () => {
     state.db.application = null;
+    state.db.profile = { id: "courier-1", userId: "courier-user-1", vendorId: null };
 
-    await expect(submitCourierApplication("courier-1")).resolves.toEqual({
+    await expect(submitCourierApplication("courier-1", submission)).resolves.toEqual({
       ok: false,
       error: "no_application",
     });

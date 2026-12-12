@@ -103,7 +103,8 @@
     },
     "tripOne": "safari",
     "tripMany": "safari",
-    "reason": "Sababu"
+    "reason": "Sababu",
+    "selectPlaceholder": "Chagua…"
   },
   "announcement": {
     "short": "Katalogi ya onyesho · data ya mfano",
@@ -864,6 +865,7 @@
     "passwordRequired": "Andika nenosiri lako.",
     "passwordsDoNotMatch": "Manenosiri hayalingani.",
     "phoneWithCountryCode": "Andika nambari ya simu pamoja na nambari ya nchi.",
+    "plateRequired": "Weka nambari ya gari.",
     "phoneDigits": "Tumia tarakimu 7–15 na ujumuishe nambari ya nchi.",
     "linkInvalid": "Kiungo hiki si halali au hakikamiliki.",
     "addAtLeastOneUnit": "Ongeza angalau kipande kimoja.",
@@ -959,7 +961,10 @@
     "objectGone": "Bidhaa unayohariri haipo tena.",
     "handleTaken": "Anwani hiyo ya wavuti tayari inatumika.",
     "shipmentReferenceInvalid": "Mtuma huo haupatikani.",
-    "courierReferenceInvalid": "Mjumbe huyo haupatikani."
+    "courierReferenceInvalid": "Mjumbe huyo haupatikani.",
+    "chooseOwnerType": "Chagua anayemiliki chuki.",
+    "ownerNameRequired": "Weka jina la mmiliki wa chuki.",
+    "ownerNameNotAllowed": "Ondoa jina la mmiliki — chuki hii ni yako."
   },
   "studio": {
     "nav": "Urambazaji wa studio",
@@ -2135,7 +2140,8 @@
         "identity": "Nyaraka za utambulisho",
         "vehicle": "Gari",
         "service": "Maeneo ya huduma",
-        "review": "Kagua na utume"
+        "review": "Kagua na utume",
+        "verification": "Uthibitishaji"
       },
       "stepOf": "Hatua ya {current} kati ya {total}: {step}",
       "progressAria": "Maendeleo ya usajili: hatua {done} kati ya {total} zimekamilika",
@@ -2185,7 +2191,11 @@
         "consentRequired": "Tafadhali thibitisha kuwa maelezo yako ni sahihi kabla ya kutuma.",
         "stepIncomplete": "Kamilisha hatua ya {step} kabla ya kutuma.",
         "stepIncompleteShort": "Hatua hii haijakamilika bado."
-      }
+      },
+      "verificationTitle": "Thibitisha utambulisho na chuki yako",
+      "verificationIntro": "Pakia nyaraka zako za utambulisho na chuki, kisha ukamilishe uthibitisho wa picha yako ya usoni moja kwa moja.",
+      "saveDetails": "Hifadhi maelezo",
+      "stepSaved": "Maelezo yamehifadhiwa."
     },
     "courierName": "Jina la mjumbe",
     "couriersOnline": "Mjumbe mtandaoni",
@@ -2491,7 +2501,9 @@
       "resubmission": "Omba kuwasilisha tena",
       "submittedOn": "Iliwasilishwa {date}",
       "notSubmitted": "Haijawasilishwa",
-      "identityQueue": "Ukaguzi wa utambulisho ({count})"
+      "identityQueue": "Ukaguzi wa utambulisho ({count})",
+      "licenceLabel": "Leseni",
+      "ownershipLabel": "Umiliki wa chuki"
     },
     "documentTypes": {
       "PROFILE_PHOTO": "Picha ya wasifu",
@@ -2504,7 +2516,8 @@
       "OTHER": "Hati nyingine",
       "NATIONAL_ID_FRONT": "Kitambulisho cha taifa (mbele)",
       "NATIONAL_ID_BACK": "Kitambulisho cha taifa (nyuma)",
-      "SELFIE": "Selfie ya moja kwa moja"
+      "SELFIE": "Selfie ya moja kwa moja",
+      "VEHICLE_AUTHORIZATION": "Barua ya idhini ya mmiliki"
     },
     "reasons": {
       "BUYER_UNAVAILABLE": "Mnunuzi hayupo",
@@ -2877,7 +2890,124 @@
     "noteToPickup": "Mjumbe anaenda kwenye studio yako.",
     "noteAtPickup": "Mjumbe yupo mahali pa kuchukulia.",
     "noteTransit": "Kifurushi kiko njiani kwa mnunuzi.",
-    "noteDelivered": "Mnunuzi amepokea kifurushi."
+    "noteDelivered": "Mnunuzi amepokea kifurushi.",
+    "ownerTypes": {
+      "SELF": "Chuki hii ni yangu",
+      "OTHER_PERSON": "Ina mmiliki mtu mwingine",
+      "OTHER_COMPANY": "Ina mmiliki kampuni"
+    },
+    "licenceClassPlaceholder": "mf. A, B, C",
+    "verification": {
+      "slots": {
+        "NATIONAL_ID_FRONT": "Kitambulisho cha taifa — mbele",
+        "NATIONAL_ID_BACK": "Kitambulisho cha taifa — nyuma",
+        "SELFIE": "Selfie",
+        "DRIVING_LICENCE": "Leseni ya kuendesha",
+        "VEHICLE_PHOTO": "Picha ya chuki",
+        "VEHICLE_REGISTRATION": "Cheti ya usajili wa chuki",
+        "VEHICLE_AUTHORIZATION": "Barua ya idhini ya mmiliki"
+      },
+      "hints": {
+        "NATIONAL_ID_FRONT": "Piga picha ya mbele ya kitambulisho chako cha taifa; kila maelezo yaweze kusomeka.",
+        "NATIONAL_ID_BACK": "Piga picha ya nyuma ya kitambulisho cha taifa, au pakia skani safi.",
+        "SELFIE": "Piga picha ya uso wako papo hapo kwa mwanga mzuri — isiwe picha ya galari.",
+        "DRIVING_LICENCE": "Piga leseni yako ya kuendesha au pakia skani safi.",
+        "VEHICLE_PHOTO": "Piga chuki nzima na namba ya gari ionekane.",
+        "VEHICLE_REGISTRATION": "Pakia cheti ya usajili wa chuki.",
+        "VEHICLE_AUTHORIZATION": "Pakia barua iliyotiwa saini na mmiliki ikiruhusu kusafirisha kwa chuki hii."
+      },
+      "statuses": {
+        "APPROVED": "Imeidhinishwa",
+        "PENDING_REVIEW": "Inasubiri ukaguzi",
+        "REPLACEMENT_REQUIRED": "Mbadala unahitajika",
+        "MISSING": "Haipo"
+      },
+      "receivedOn": "Imepokelewa {date}",
+      "uploading": "Inapakia… {percent}%",
+      "continueOnPhone": "Endelea kwenye rununu",
+      "takeLiveSelfie": "Jipige picha ya usoni moja kwa moja",
+      "newCode": "Namba mpya",
+      "uploadFromComputer": "Pakia kutoka kompyuta hii",
+      "minting": "Inatayarisha namba…",
+      "qrAria": "QR kodi ya kupiga {label} kwa rununu",
+      "scanWithPhone": "Changnya msimbo huu kwa kamera ya rununu.",
+      "phoneOpened": "Umefunguliwa kwenye rununu yako.",
+      "phoneCapturing": "Inapiga picha kwenye rununu…",
+      "codeExpiresIn": "Inaisha baada ya {seconds}",
+      "cancelCode": "Futa namba hii",
+      "checkingAgain": "Bado inasubiri — kukuangalia tena baada ya {seconds}s.",
+      "codeExpired": "Namba hii imeisha muda.",
+      "codeCancelled": "Namba hii ilifutwa.",
+      "receivedOnPhone": "Imepokelewa kutoka rununu yako.",
+      "copyLink": "Nakili kiungo",
+      "linkCopied": "Kiungo kimenakiliwa",
+      "licenceRequiredHint": "Aina ya chuki yako inahitaji leseni ya kuendesha.",
+      "documentsRemaining": "Nyaraka {count} bado hazijapigwa.",
+      "incompleteHint": "Kamilisha sehemu zilizo hapo juu ili kuendelea.",
+      "vehicleTypeLabel": "Aina ya chuki",
+      "ownerTypeLabel": "Chuki hii ni ya nani?",
+      "ownerNameLabel": "Jina la mmiliki",
+      "chooseOwnerType": "Chagua mmiliki",
+      "camera": {
+        "livePreview": "Onyesho papo hapo",
+        "capture": "Piga picha"
+      },
+      "sections": {
+        "identity": "Utambulisho",
+        "identityHint": "Kitambulisho chako cha taifa na selfie ya papo hapo.",
+        "licence": "Leseni",
+        "licenceHint": "Si lazima kwa baiskeli na chuki zisizo hitaji leseni.",
+        "vehicle": "Chuki",
+        "vehicleHint": "Chuki unayosafirisha nayo na uthibitisho wa kuitumia.",
+        "ownership": "Umiliki",
+        "ownershipHint": "Chuki ni ya mtu mwingine, hivyo weka idhini yake ya kuandika."
+      },
+      "handoff": {
+        "title": "Piga kwa rununu yako",
+        "intro": "Unakamilisha uthibitishaji wa {courierName}.",
+        "deskHint": "Kompyuta yako itasasishwa kiotomatiki picha inapopokelewa.",
+        "finishHint": "Ikionyesha imepokelewa, rudia kwenye kompyuta na uendelee.",
+        "claimed": "Kiungo hiki tayari kimetumika kwenye kifaa hiki.",
+        "other-account": "Kiungo hiki ni cha akaunti nyingine ya msafirishaji. Ingia kwenye akaunti iliyokianzisha.",
+        "invalid": "Kiungo hiki kimeisha muda au kimefutwa. Tengeneza namba mpya kwenye kompyuta.",
+        "backToVerification": "Nenda kwenye uthibitishaji"
+      },
+      "errors": {
+        "unauthenticated": "Tafadhali ingia tena.",
+        "cross-origin": "Ombi hili limetoka tovuti nyingine.",
+        "bad_slot": "Sehemu ya kupigia haijulikani.",
+        "bad_surface": "Kifaa hiki hakiwezi kuanzisha upigiaji wa rununu.",
+        "bad_token": "Kiungo hicho cha kupigia si sahihi.",
+        "no_handoff": "Kiungo hicho cha kupigia tayari kimefungwa.",
+        "malformed": "Ombi la kupakia lilikuwa batili.",
+        "unknown_slot": "Aina ya nyaraka haijulikani.",
+        "bad_provenance": "Selfie lazima itoke kwenye kamera ya rununu papo hapo.",
+        "empty_file": "Faili lilikuwa wazi — chagua tena.",
+        "too_large": "Faili ni kubwa mno (kiwango cha juu 15 MB).",
+        "file_too_large": "Faili ni kubwa mno (kiwango cha juu 15 MB).",
+        "invalid_content_type": "Kubaliwa ni JPEG, PNG, WebP au PDF pekee.",
+        "invalid_file_extension": "Aina ya faili haitambuliki.",
+        "invalid_file_signature": "Maudhui ya faili hayalingani na aina yake.",
+        "no_application": "Hakuna maombi ya msafirishaji kwa akaunti hii.",
+        "suspended": "Maombi haya ya msafirishaji yamesimamishwa.",
+        "documents_frozen": "Nyaraka zimefungwa baada ya kuwasilisha.",
+        "step_closed": "Hatua hii ya usajili imefungwa.",
+        "handoff_closed": "Kiungo cha kupigia hakiendi tena. Tengeneza namba mpya.",
+        "rate_limited": "Majaribio mengi — jaribu tena baadaye.",
+        "storage": "Kuhifadhi kumeshindwa. Jaribu tena.",
+        "offline": "Unaonekana kuwa nje ya mtandao. Angalia muunganiko wako.",
+        "unavailable": "Huduma ya kupigia haipatikani kwa sasa."
+      }
+    },
+    "captureMethods": {
+      "CAMERA": "Kamera papo hapo",
+      "FILE_UPLOAD": "Faili lililopakiwa"
+    },
+    "captureSurfaces": {
+      "DESKTOP": "Kompyuta",
+      "MOBILE_DIRECT": "Rununu",
+      "MOBILE_HANDOFF": "Rununu (kwa QR)"
+    }
   },
   "error": {
     "backToCatalog": "Rudi kwenye katalogi",

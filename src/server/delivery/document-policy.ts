@@ -1,8 +1,14 @@
+import {
+  isAuthorizationRequired,
+  isLicenceRequired,
+  REGISTRATION_REQUIRED_VEHICLES,
+} from "@/features/delivery/verification-rules";
 import type { IdentityDocumentLike } from "@/features/delivery/identity-rules";
 
 import type {
   DeliveryDocumentStatus,
   DeliveryDocumentType,
+  VehicleOwnerType,
   VehicleType,
 } from "@/generated/prisma/enums";
 
@@ -34,22 +40,11 @@ export interface ApprovalReadiness {
   nationalId: DocumentCheck;
   /** The live selfie an administrator compares against the card. Always gates. */
   selfie: DocumentCheck;
+  /** Only demanded when the vehicle is owned by somebody else. */
+  vehicleAuthorization: DocumentCheck;
   blocking: DocumentCheck[];
   ready: boolean;
 }
-
-/**
- * A licence and registration are only demanded of motorised road vehicles.
- * A bicycle has neither, and `OTHER` carries no inferable legal requirement,
- * so it is deliberately not required rather than guessed at.
- */
-const LICENCE_REQUIRED_VEHICLES: readonly VehicleType[] = ["MOTORCYCLE", "CAR", "VAN", "TRUCK"];
-const REGISTRATION_REQUIRED_VEHICLES: readonly VehicleType[] = [
-  "MOTORCYCLE",
-  "CAR",
-  "VAN",
-  "TRUCK",
-];
 
 function outcomeFor(status: DeliveryDocumentStatus): DocumentOutcome {
   switch (status) {
@@ -157,15 +152,17 @@ function identityCheck(
 export function evaluateCourierApprovalDocuments(input: {
   documents: readonly IdentityDocumentLike[];
   vehicleType?: VehicleType | null;
+  ownerType?: VehicleOwnerType | null;
 }): ApprovalReadiness {
   const latest = latestByType(input.documents);
   const vehicleType = input.vehicleType ?? null;
+  const ownerType = input.ownerType ?? null;
 
   const nationalId = identityCheck(input.documents, latest);
   const selfie = checkDocument("SELFIE", true, latest.get("SELFIE"));
   const drivingLicence = checkDocument(
     "DRIVING_LICENCE",
-    vehicleType !== null && LICENCE_REQUIRED_VEHICLES.includes(vehicleType),
+    isLicenceRequired(vehicleType),
     latest.get("DRIVING_LICENCE"),
   );
   const vehicleRegistration = checkDocument(
@@ -173,9 +170,21 @@ export function evaluateCourierApprovalDocuments(input: {
     vehicleType !== null && REGISTRATION_REQUIRED_VEHICLES.includes(vehicleType),
     latest.get("VEHICLE_REGISTRATION"),
   );
+  const vehicleAuthorization = checkDocument(
+    "VEHICLE_AUTHORIZATION",
+    isAuthorizationRequired(ownerType),
+    latest.get("VEHICLE_AUTHORIZATION"),
+  );
 
-  const checks = [nationalId, selfie, drivingLicence, vehicleRegistration];
+  const checks = [nationalId, selfie, drivingLicence, vehicleRegistration, vehicleAuthorization];
   const blocking = checks.filter((check) => check.mandatory && check.outcome !== "SATISFIED");
 
-  return { checks, nationalId, selfie, blocking, ready: blocking.length === 0 };
+  return {
+    checks,
+    nationalId,
+    selfie,
+    vehicleAuthorization,
+    blocking,
+    ready: blocking.length === 0,
+  };
 }

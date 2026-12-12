@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  SIGNUP_COURIER_DOCUMENT_MAX_BYTES,
+  COURIER_DOCUMENT_MAX_BYTES,
   documentExtensionFor,
   documentFilenameMatchesContentType,
   validateDocumentBytes,
@@ -44,13 +44,13 @@ describe("courier document validation", () => {
     expect(validateDocumentBytes(pdf, "image/png")).toBe("invalid_file_signature");
   });
 
-  it("enforces the smaller sign-up size cap", () => {
-    const tooLarge = new Uint8Array(SIGNUP_COURIER_DOCUMENT_MAX_BYTES + 1);
+  it("enforces the size cap it is given", () => {
+    const tooLarge = new Uint8Array(COURIER_DOCUMENT_MAX_BYTES + 1);
     tooLarge.set(pdf.subarray(0, 4));
 
-    expect(
-      validateDocumentBytes(tooLarge, "application/pdf", SIGNUP_COURIER_DOCUMENT_MAX_BYTES),
-    ).toBe("file_too_large");
+    expect(validateDocumentBytes(tooLarge, "application/pdf", COURIER_DOCUMENT_MAX_BYTES)).toBe(
+      "file_too_large",
+    );
   });
 
   it("cross-checks the filename extension against the MIME type", () => {

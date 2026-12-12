@@ -103,7 +103,8 @@
     },
     "tripOne": "次配送",
     "tripMany": "次配送",
-    "reason": "原因"
+    "reason": "原因",
+    "selectPlaceholder": "请选择…"
   },
   "announcement": {
     "short": "预览目录 · 演示数据",
@@ -864,6 +865,7 @@
     "passwordRequired": "请输入您的密码。",
     "passwordsDoNotMatch": "两次输入的密码不一致。",
     "phoneWithCountryCode": "请输入带国家代码的电话号码。",
+    "plateRequired": "请输入车牌号。",
     "phoneDigits": "请使用 7–15 位数字并包含国家代码。",
     "linkInvalid": "此链接无效或不完整。",
     "addAtLeastOneUnit": "请至少增加 1 件。",
@@ -959,7 +961,10 @@
     "objectGone": "你正在编辑的商品已不存在。",
     "handleTaken": "该网址已被占用。",
     "shipmentReferenceInvalid": "找不到该配送单。",
-    "courierReferenceInvalid": "找不到该配送员。"
+    "courierReferenceInvalid": "找不到该配送员。",
+    "chooseOwnerType": "请选择车辆所有人。",
+    "ownerNameRequired": "请输入车辆所有人姓名。",
+    "ownerNameNotAllowed": "请删除所有人姓名——这辆车属于您。"
   },
   "studio": {
     "nav": "工作室导航",
@@ -2032,11 +2037,11 @@
     "updatedOn": "Updated On",
     "vendorsCount": "Vendors Count",
     "role": {
-      "customer": "??",
-      "vendor": "??",
-      "admin": "???",
-      "courier": "???",
-      "deliveryCompany": "????"
+      "customer": "买家",
+      "vendor": "卖家",
+      "admin": "管理员",
+      "courier": "配送员",
+      "deliveryCompany": "配送公司"
     },
     "delivery": "配送",
     "openApplication": "查看申请",
@@ -2135,7 +2140,8 @@
         "identity": "身份证件",
         "vehicle": "车辆",
         "service": "服务区域",
-        "review": "检查并提交"
+        "review": "检查并提交",
+        "verification": "验证"
       },
       "stepOf": "第 {current} / {total} 步：{step}",
       "progressAria": "注册进度：已完成 {done} / {total} 步",
@@ -2185,7 +2191,11 @@
         "consentRequired": "提交前请确认你的信息真实准确。",
         "stepIncomplete": "请先完成{step}步骤，再提交。",
         "stepIncompleteShort": "此步骤尚未完成。"
-      }
+      },
+      "verificationTitle": "验证您的身份和车辆",
+      "verificationIntro": "上传身份和车辆文件，然后完成现场自拍验证。",
+      "saveDetails": "保存资料",
+      "stepSaved": "资料已保存。"
     },
     "courierName": "配送员姓名",
     "couriersOnline": "在线配送员",
@@ -2491,7 +2501,9 @@
       "resubmission": "要求重新提交",
       "submittedOn": "提交于 {date}",
       "notSubmitted": "未提交",
-      "identityQueue": "身份审核（{count}）"
+      "identityQueue": "身份审核（{count}）",
+      "licenceLabel": "驾照",
+      "ownershipLabel": "车辆所有权"
     },
     "documentTypes": {
       "PROFILE_PHOTO": "头像照片",
@@ -2504,7 +2516,8 @@
       "OTHER": "其他证件",
       "NATIONAL_ID_FRONT": "国民身份证（正面）",
       "NATIONAL_ID_BACK": "国民身份证（反面）",
-      "SELFIE": "现场自拍照"
+      "SELFIE": "现场自拍照",
+      "VEHICLE_AUTHORIZATION": "车主授权书"
     },
     "reasons": {
       "BUYER_UNAVAILABLE": "买家不在",
@@ -2877,7 +2890,124 @@
     "noteToPickup": "配送员正前往你的工作室。",
     "noteAtPickup": "配送员已到达取货点。",
     "noteTransit": "包裹正在送往买家途中。",
-    "noteDelivered": "买家已收到包裹。"
+    "noteDelivered": "买家已收到包裹。",
+    "ownerTypes": {
+      "SELF": "该车属于我",
+      "OTHER_PERSON": "他人个人所有",
+      "OTHER_COMPANY": "公司所有"
+    },
+    "licenceClassPlaceholder": "如 A、B、C",
+    "verification": {
+      "slots": {
+        "NATIONAL_ID_FRONT": "身份证 — 正面",
+        "NATIONAL_ID_BACK": "身份证 — 反面",
+        "SELFIE": "自拍",
+        "DRIVING_LICENCE": "驾驶证",
+        "VEHICLE_PHOTO": "车辆照片",
+        "VEHICLE_REGISTRATION": "车辆登记证",
+        "VEHICLE_AUTHORIZATION": "车主授权书"
+      },
+      "hints": {
+        "NATIONAL_ID_FRONT": "拍摄身份证正面，确保所有信息清晰可读。",
+        "NATIONAL_ID_BACK": "拍摄身份证反面，或上传清晰扫描件。",
+        "SELFIE": "在光线充足处现场拍摄面部照片——不可使用相册照片。",
+        "DRIVING_LICENCE": "拍摄驾驶证或上传清晰扫描件。",
+        "VEHICLE_PHOTO": "拍摄整车照片，需能看到车牌。",
+        "VEHICLE_REGISTRATION": "上传车辆登记证书。",
+        "VEHICLE_AUTHORIZATION": "上传车主签署的授权书，允许您使用该车辆配送。"
+      },
+      "statuses": {
+        "APPROVED": "已通过",
+        "PENDING_REVIEW": "待审核",
+        "REPLACEMENT_REQUIRED": "需更换",
+        "MISSING": "缺失"
+      },
+      "receivedOn": "接收时间：{date}",
+      "uploading": "上传中… {percent}%",
+      "continueOnPhone": "在手机上继续",
+      "takeLiveSelfie": "现场自拍",
+      "newCode": "生成新二维码",
+      "uploadFromComputer": "从这台电脑上传",
+      "minting": "正在生成二维码…",
+      "qrAria": "用手机扫描以拍摄{label}的二维码",
+      "scanWithPhone": "用手机相机扫描此二维码。",
+      "phoneOpened": "已在手机上打开。",
+      "phoneCapturing": "正在手机上拍摄…",
+      "codeExpiresIn": "{seconds}后过期",
+      "cancelCode": "取消此二维码",
+      "checkingAgain": "仍在等待——{seconds} 秒后重试。",
+      "codeExpired": "此二维码已过期。",
+      "codeCancelled": "此二维码已取消。",
+      "receivedOnPhone": "已从手机收到。",
+      "copyLink": "复制链接",
+      "linkCopied": "已复制链接",
+      "licenceRequiredHint": "您的车辆类型需要驾驶证。",
+      "documentsRemaining": "还有 {count} 份文件待拍摄。",
+      "incompleteHint": "完成以上各部分后继续。",
+      "vehicleTypeLabel": "车辆类型",
+      "ownerTypeLabel": "车辆归谁所有？",
+      "ownerNameLabel": "所有人姓名",
+      "chooseOwnerType": "选择所有人",
+      "camera": {
+        "livePreview": "实时预览",
+        "capture": "拍照"
+      },
+      "sections": {
+        "identity": "身份",
+        "identityHint": "您的身份证和现场自拍。",
+        "licence": "驾照",
+        "licenceHint": "自行车等无需驾照的车辆可不填。",
+        "vehicle": "车辆",
+        "vehicleHint": "您用于配送的车辆及其使用证明。",
+        "ownership": "所有权",
+        "ownershipHint": "车辆归他人所有，请提供其书面授权。"
+      },
+      "handoff": {
+        "title": "用手机拍摄",
+        "intro": "您正在为 {courierName} 完成验证拍摄。",
+        "deskHint": "拍摄内容一收到，您的电脑会自动更新。",
+        "finishHint": "显示已收到后，回到电脑继续。",
+        "claimed": "此链接已在该设备上使用过。",
+        "other-account": "此链接属于另一个配送员账户，请用创建它的账户登录。",
+        "invalid": "此链接已过期或被取消，请在电脑上重新生成。",
+        "backToVerification": "前往验证"
+      },
+      "errors": {
+        "unauthenticated": "请重新登录。",
+        "cross-origin": "此请求来自其他网站。",
+        "bad_slot": "未知的拍摄项目。",
+        "bad_surface": "此设备无法发起手机拍摄。",
+        "bad_token": "该拍摄链接无效。",
+        "no_handoff": "该拍摄链接已关闭。",
+        "malformed": "上传请求格式有误。",
+        "unknown_slot": "未知的文件类型。",
+        "bad_provenance": "自拍必须用手机实时相机拍摄。",
+        "empty_file": "文件为空——请重新选择。",
+        "too_large": "文件过大（最大 15 MB）。",
+        "file_too_large": "文件过大（最大 15 MB）。",
+        "invalid_content_type": "仅接受 JPEG、PNG、WebP 或 PDF 文件。",
+        "invalid_file_extension": "不支持该文件扩展名。",
+        "invalid_file_signature": "文件内容与类型不符。",
+        "no_application": "该账户没有配送员申请。",
+        "suspended": "该配送申请已被暂停。",
+        "documents_frozen": "提交后文件已锁定。",
+        "step_closed": "此注册步骤已关闭。",
+        "handoff_closed": "拍摄链接已失效，请重新生成。",
+        "rate_limited": "尝试次数过多——请稍后再试。",
+        "storage": "存储失败，请重试。",
+        "offline": "似乎处于离线状态，请检查网络。",
+        "unavailable": "拍摄服务暂时不可用。"
+      }
+    },
+    "captureMethods": {
+      "CAMERA": "实时相机",
+      "FILE_UPLOAD": "上传文件"
+    },
+    "captureSurfaces": {
+      "DESKTOP": "电脑",
+      "MOBILE_DIRECT": "手机",
+      "MOBILE_HANDOFF": "手机（扫码）"
+    }
   },
   "error": {
     "backToCatalog": "返回目录",

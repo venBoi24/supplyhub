@@ -19,13 +19,6 @@ export type DocumentFileExtension = "jpg" | "png" | "webp" | "pdf";
 export const COURIER_DOCUMENT_MAX_BYTES = 15 * 1024 * 1024;
 
 /**
- * A step uploads its documents inside the same server-action request as its answers, so it needs a
- * smaller cap than the standalone document uploader. Larger scans can be added later from the
- * courier dashboard.
- */
-export const SIGNUP_COURIER_DOCUMENT_MAX_BYTES = 1_500_000;
-
-/**
  * Identity verification sends all three captures in one server-action request,
  * so each is capped at the same 5 MB the product image path already enforces.
  * A larger scan can still be uploaded one at a time from the documents page.

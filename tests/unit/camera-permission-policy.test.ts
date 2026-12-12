@@ -5,8 +5,8 @@ import nextConfig from "../../next.config";
 /**
  * The camera is a capability, not a style.
  *
- * Every page the site serves is sent `Permissions-Policy: camera=()`, and only the two pages where
- * a person is asked to point a real lens at themselves are given `camera=(self)`. Get that split
+ * Every page the site serves is sent `Permissions-Policy: camera=()`, and only the capture pages in
+ * `CAMERA_ROUTES` are given `camera=(self)`. Get that split
  * wrong in the other direction and the live selfie silently dies — the browser refuses
  * `getUserMedia` before any application code runs, so the seller sees "camera blocked" no matter
  * how well the capture panel is written. Both halves are therefore asserted here from the shipped
@@ -33,12 +33,14 @@ function permissionPolicy(pathname: string): string {
 }
 
 describe("camera permission policy", () => {
-  it.each(["/courier/identity", "/vendor/onboarding/verification"])(
-    "opens the camera to its own origin on %s",
-    (pathname) => {
-      expect(permissionPolicy(pathname)).toContain("camera=(self)");
-    },
-  );
+  it.each([
+    "/courier/identity",
+    "/courier/register/verification",
+    "/courier/register/verification/handoff",
+    "/vendor/onboarding/verification",
+  ])("opens the camera to its own origin on %s", (pathname) => {
+    expect(permissionPolicy(pathname)).toContain("camera=(self)");
+  });
 
   it.each([
     "/",
@@ -50,6 +52,9 @@ describe("camera permission policy", () => {
     "/checkout",
     "/courier",
     "/courier/identity/history",
+    "/courier/register",
+    "/courier/register/verification/review",
+    "/courier/register/verification/handoff/extra",
     "/vendor/onboarding/shop",
     "/vendor/onboarding/review",
   ])("keeps the camera closed on %s", (pathname) => {
@@ -59,6 +64,8 @@ describe("camera permission policy", () => {
   it("never mixes an open and a closed policy onto the same response", () => {
     for (const pathname of [
       "/courier/identity",
+      "/courier/register/verification",
+      "/courier/register/verification/handoff",
       "/vendor/onboarding/verification",
       "/account",
       "/admin/vendors",

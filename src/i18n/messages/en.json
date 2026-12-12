@@ -103,7 +103,8 @@
     },
     "tripOne": "trip",
     "tripMany": "trips",
-    "reason": "Reason"
+    "reason": "Reason",
+    "selectPlaceholder": "Select…"
   },
   "announcement": {
     "short": "Preview catalog · demo data",
@@ -864,6 +865,7 @@
     "passwordRequired": "Enter your password.",
     "passwordsDoNotMatch": "Passwords do not match.",
     "phoneWithCountryCode": "Enter a phone number with its country code.",
+    "plateRequired": "Enter the vehicle plate number.",
     "phoneDigits": "Use 7–15 digits and include the country code.",
     "chooseAccountType": "Choose the account you want to create.",
     "dateOfBirthInvalid": "Enter a valid date of birth.",
@@ -959,7 +961,10 @@
     "objectGone": "The object you are editing no longer exists.",
     "handleTaken": "That web address is already taken.",
     "shipmentReferenceInvalid": "That delivery cannot be found.",
-    "courierReferenceInvalid": "That courier cannot be found."
+    "courierReferenceInvalid": "That courier cannot be found.",
+    "chooseOwnerType": "Choose who owns the vehicle.",
+    "ownerNameRequired": "Enter the vehicle owner's name.",
+    "ownerNameNotAllowed": "Remove the owner name — you own this vehicle."
   },
   "studio": {
     "nav": "Studio navigation",
@@ -2135,7 +2140,8 @@
         "identity": "Identity documents",
         "vehicle": "Vehicle",
         "service": "Service areas",
-        "review": "Review and submit"
+        "review": "Review and submit",
+        "verification": "Verification"
       },
       "stepOf": "Step {current} of {total}: {step}",
       "progressAria": "Registration progress: {done} of {total} steps complete",
@@ -2185,7 +2191,11 @@
         "consentRequired": "Please confirm your details are accurate before submitting.",
         "stepIncomplete": "Finish the {step} step before submitting.",
         "stepIncompleteShort": "This step is not complete yet."
-      }
+      },
+      "verificationTitle": "Verify your identity and vehicle",
+      "verificationIntro": "Upload your identity and vehicle documents, then complete your live selfie verification.",
+      "saveDetails": "Save details",
+      "stepSaved": "Details saved."
     },
     "courierName": "Courier name",
     "couriersOnline": "Couriers online",
@@ -2491,7 +2501,9 @@
       "resubmission": "Request resubmission",
       "submittedOn": "Submitted {date}",
       "notSubmitted": "Not submitted",
-      "identityQueue": "Identity reviews ({count})"
+      "identityQueue": "Identity reviews ({count})",
+      "licenceLabel": "Licence",
+      "ownershipLabel": "Vehicle ownership"
     },
     "documentTypes": {
       "PROFILE_PHOTO": "Profile photo",
@@ -2504,7 +2516,8 @@
       "OTHER": "Other document",
       "NATIONAL_ID_FRONT": "National ID (front)",
       "NATIONAL_ID_BACK": "National ID (back)",
-      "SELFIE": "Live selfie"
+      "SELFIE": "Live selfie",
+      "VEHICLE_AUTHORIZATION": "Owner authorization letter"
     },
     "reasons": {
       "BUYER_UNAVAILABLE": "Buyer unavailable",
@@ -2877,7 +2890,124 @@
     "noteToPickup": "The courier is heading to your studio.",
     "noteAtPickup": "The courier is at the pickup point.",
     "noteTransit": "The parcel is on its way to the buyer.",
-    "noteDelivered": "The buyer received the parcel."
+    "noteDelivered": "The buyer received the parcel.",
+    "ownerTypes": {
+      "SELF": "This vehicle is mine",
+      "OTHER_PERSON": "Owned by another person",
+      "OTHER_COMPANY": "Owned by a company"
+    },
+    "licenceClassPlaceholder": "e.g. A, B, C",
+    "verification": {
+      "slots": {
+        "NATIONAL_ID_FRONT": "National ID — front",
+        "NATIONAL_ID_BACK": "National ID — back",
+        "SELFIE": "Selfie",
+        "DRIVING_LICENCE": "Driving licence",
+        "VEHICLE_PHOTO": "Vehicle photo",
+        "VEHICLE_REGISTRATION": "Vehicle registration",
+        "VEHICLE_AUTHORIZATION": "Owner authorization letter"
+      },
+      "hints": {
+        "NATIONAL_ID_FRONT": "Photograph the front of your national ID so every detail is readable.",
+        "NATIONAL_ID_BACK": "Photograph the back of your national ID, or upload a clear scan.",
+        "SELFIE": "Take a live photo of your face in good light — no gallery photos.",
+        "DRIVING_LICENCE": "Photograph your driving licence or upload a clear scan.",
+        "VEHICLE_PHOTO": "Photograph the whole vehicle with its number plate visible.",
+        "VEHICLE_REGISTRATION": "Upload the vehicle registration certificate.",
+        "VEHICLE_AUTHORIZATION": "Upload a signed letter from the owner authorizing you to deliver with this vehicle."
+      },
+      "statuses": {
+        "APPROVED": "Approved",
+        "PENDING_REVIEW": "Pending review",
+        "REPLACEMENT_REQUIRED": "Replacement required",
+        "MISSING": "Missing"
+      },
+      "receivedOn": "Received {date}",
+      "uploading": "Uploading… {percent}%",
+      "continueOnPhone": "Continue on phone",
+      "takeLiveSelfie": "Take live selfie",
+      "newCode": "New code",
+      "uploadFromComputer": "Upload from this computer",
+      "minting": "Preparing your code…",
+      "qrAria": "QR code to capture {label} on your phone",
+      "scanWithPhone": "Scan this code with your phone camera.",
+      "phoneOpened": "Opened on your phone.",
+      "phoneCapturing": "Capturing on your phone…",
+      "codeExpiresIn": "Expires in {seconds}",
+      "cancelCode": "Cancel this code",
+      "checkingAgain": "Still waiting — checking again in {seconds}s.",
+      "codeExpired": "This code has expired.",
+      "codeCancelled": "This code was cancelled.",
+      "receivedOnPhone": "Received from your phone.",
+      "copyLink": "Copy link",
+      "linkCopied": "Link copied",
+      "licenceRequiredHint": "Your vehicle type requires a driving licence.",
+      "documentsRemaining": "{count} document(s) still to capture.",
+      "incompleteHint": "Finish the sections above to continue.",
+      "vehicleTypeLabel": "Vehicle type",
+      "ownerTypeLabel": "Who owns the vehicle?",
+      "ownerNameLabel": "Owner's name",
+      "chooseOwnerType": "Choose an owner",
+      "camera": {
+        "livePreview": "Live preview",
+        "capture": "Take photo"
+      },
+      "sections": {
+        "identity": "Identity",
+        "identityHint": "Your national ID card and a live selfie.",
+        "licence": "Licence",
+        "licenceHint": "Optional for bicycles and vehicles that need no licence.",
+        "vehicle": "Vehicle",
+        "vehicleHint": "The vehicle you deliver with, and proof you may use it.",
+        "ownership": "Ownership",
+        "ownershipHint": "The vehicle belongs to someone else, so add their written authorization."
+      },
+      "handoff": {
+        "title": "Capture with your phone",
+        "intro": "You are finishing the verification capture for {courierName}.",
+        "deskHint": "Your computer updates automatically as soon as the capture arrives.",
+        "finishHint": "When it shows received, return to your computer and continue.",
+        "claimed": "This link was already used on this device.",
+        "other-account": "This link belongs to a different courier account. Sign in with the account that created it.",
+        "invalid": "This link has expired or was cancelled. Generate a new code on your computer.",
+        "backToVerification": "Go to verification"
+      },
+      "errors": {
+        "unauthenticated": "Please sign in again.",
+        "cross-origin": "This request came from another site.",
+        "bad_slot": "Unknown capture slot.",
+        "bad_surface": "This device cannot start a phone handoff.",
+        "bad_token": "That capture link is not valid.",
+        "no_handoff": "That capture link has already been closed.",
+        "malformed": "The upload request was malformed.",
+        "unknown_slot": "Unknown document type.",
+        "bad_provenance": "A selfie must come from the live camera on a phone.",
+        "empty_file": "The file was empty — choose it again.",
+        "too_large": "The file is too large (maximum 15 MB).",
+        "file_too_large": "The file is too large (maximum 15 MB).",
+        "invalid_content_type": "Only JPEG, PNG, WebP or PDF files are accepted.",
+        "invalid_file_extension": "That file type is not supported.",
+        "invalid_file_signature": "The file content does not match its type.",
+        "no_application": "No courier application was found for this account.",
+        "suspended": "This courier application is suspended.",
+        "documents_frozen": "Documents are locked after submission.",
+        "step_closed": "This registration step is closed.",
+        "handoff_closed": "The capture link is no longer active. Generate a new code.",
+        "rate_limited": "Too many attempts — please try again later.",
+        "storage": "Storage failed. Please try again.",
+        "offline": "You appear to be offline. Check your connection.",
+        "unavailable": "The capture service is unavailable right now."
+      }
+    },
+    "captureMethods": {
+      "CAMERA": "Live camera",
+      "FILE_UPLOAD": "Uploaded file"
+    },
+    "captureSurfaces": {
+      "DESKTOP": "Computer",
+      "MOBILE_DIRECT": "Phone",
+      "MOBILE_HANDOFF": "Phone (QR link)"
+    }
   },
   "error": {
     "backToCatalog": "Back to the catalog",

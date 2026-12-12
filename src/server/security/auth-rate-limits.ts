@@ -36,6 +36,18 @@ export const AUTH_RATE_LIMITS = {
   // One scanned link may be asked about a handful of times per window — a phone that reloads the
   // page, a tablet and a phone both opening the same QR — before the row stops answering.
   verificationHandoffRedeemByToken: { limit: 12, windowMs: 10 * 60 * 1000 },
+  // The courier QR handoff mirrors the seller budgets one for one.
+  courierVerificationHandoffByUser: { limit: 10, windowMs: 60 * 60 * 1000 },
+  courierVerificationHandoffRedeemByToken: { limit: 12, windowMs: 10 * 60 * 1000 },
+  // The camera-open beat fires once per handoff; the budget only has to outpace a reload loop.
+  courierVerificationHandoffBeatByToken: { limit: 30, windowMs: 10 * 60 * 1000 },
+  // Courier verification saves one capture per request, mirroring the seller upload budget.
+  courierVerificationUploadByUser: { limit: 40, windowMs: 60 * 60 * 1000 },
+  // The desktop panel polls its own watch every few seconds; the budget outruns a healthy panel
+  // many times over and only trips on a scripted flood.
+  courierVerificationHandoffWatchByUser: { limit: 60, windowMs: 60 * 1000 },
+  // Retiring a code pairs with minting one; the budget covers deliberate re-mints without a wait.
+  courierVerificationHandoffCancelByUser: { limit: 30, windowMs: 10 * 60 * 1000 },
   identitySubmitByUser: { limit: 6, windowMs: 60 * 60 * 1000 },
   checkoutByUser: { limit: 10, windowMs: 10 * 60 * 1000 },
   paymentByUser: { limit: 12, windowMs: 10 * 60 * 1000 },

@@ -118,6 +118,15 @@ export const createOptionalPlateNumberField = (t: Translator) =>
       .optional(),
   );
 
+/** The plate a courier registers with is mandatory, so an empty field stops the step here. */
+export const createPlateNumberField = (t: Translator) =>
+  z
+    .string({ error: t("validation.plateRequired") })
+    .trim()
+    .min(2, { error: t("validation.plateRequired") })
+    .max(24, { error: t("validation.maxCharacters", { max: 24 }) })
+    .transform((value) => value.toUpperCase());
+
 export const createVehicleCountryCodeField = (t: Translator) =>
   z.preprocess(
     (value) => (typeof value === "string" && value.trim() === "" ? "TZ" : value),

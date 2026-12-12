@@ -241,6 +241,7 @@ model User {
   inventoryMovements         InventoryMovement[]         @relation("InventoryActor")
   accountTokens              AccountToken[]
   vendorVerificationHandoffs VendorVerificationHandoff[] @relation("VendorVerificationHandoffCreator")
+  courierVerificationHandoffs CourierVerificationHandoff[] @relation("CourierVerificationHandoffCreator")
   oauthAccounts              OAuthAccount[]
   signInOtps                 SignInOtp[]
   auditEvents                AuditLog[]                  @relation("AuditActor")
@@ -866,6 +867,7 @@ enum DeliveryDocumentType {
   PASSPORT
   VEHICLE_PHOTO
   VEHICLE_REGISTRATION
+  VEHICLE_AUTHORIZATION
   BUSINESS_REGISTRATION_CERT
   BUSINESS_LICENCE
   TAX_CERTIFICATE
@@ -996,6 +998,63 @@ model BuyerAddress {
   @@map("buyer_addresses")
 }
 
+/// Courier desktop→phone verification handoff. Mirrors VendorVerificationHandoff:
+/// SHA-256 of the token only, single-use, short-lived, attempt-limited, bound to the
+/// courier row (the application is resolved server-side at write time, never named by
+/// the client). started_at records the phone opening its camera; cancelled_at tells a
+/// deliberate retire apart from a natural expiry.
+enum CourierHandoffSlot {
+  NATIONAL_ID_FRONT
+  NATIONAL_ID_BACK
+  SELFIE
+  DRIVING_LICENCE
+  VEHICLE_PHOTO
+  VEHICLE_REGISTRATION
+  VEHICLE_AUTHORIZATION
+}
+
+/// How a capture was made: live getUserMedia at submit, or a file chosen from storage.
+enum DocumentCaptureMethod {
+  CAMERA
+  FILE_UPLOAD
+}
+
+/// Where a capture was made. MOBILE_HANDOFF is a phone continuing a redeemed desktop
+/// QR; MOBILE_DIRECT is a phone without any QR. NULL on rows predating provenance.
+enum DocumentCaptureSurface {
+  DESKTOP
+  MOBILE_DIRECT
+  MOBILE_HANDOFF
+}
+
+/// Who owns a courier's vehicle. Drives the conditional VEHICLE_AUTHORIZATION document
+/// requirement; NULL on rows predating the field and never treated as OTHER_*.
+enum VehicleOwnerType {
+  SELF
+  OTHER_PERSON
+  OTHER_COMPANY
+}
+
+model CourierVerificationHandoff {
+  id          String             @id @default(uuid()) @db.Uuid
+  courierId   String             @map("courier_id") @db.Uuid
+  courier     CourierProfile     @relation(fields: [courierId], references: [id], onDelete: Cascade)
+  createdById String             @map("created_by_id") @db.Uuid
+  createdBy   User               @relation("CourierVerificationHandoffCreator", fields: [createdById], references: [id], onDelete: Cascade)
+  slot        CourierHandoffSlot
+  tokenHash   String             @unique @map("token_hash") @db.VarChar(64)
+  expiresAt   DateTime           @map("expires_at") @db.Timestamptz(6)
+  redeemedAt  DateTime?          @map("redeemed_at") @db.Timestamptz(6)
+  startedAt   DateTime?          @map("started_at") @db.Timestamptz(6)
+  cancelledAt DateTime?          @map("cancelled_at") @db.Timestamptz(6)
+  attempts    Int                @default(0)
+  createdAt   DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([courierId, slot])
+  @@index([expiresAt])
+  @@map("courier_verification_handoffs")
+}
+
 model CourierProfile {
   id                     String               @id @default(uuid()) @db.Uuid
   userId                 String               @unique @map("user_id") @db.Uuid
@@ -1036,6 +1095,7 @@ model CourierProfile {
   serviceAreas CourierServiceArea[]
   companyLinks DeliveryCompanyDriver[] @relation("CompanyDriverCourier")
   assignments  ShipmentAssignment[]
+  verificationHandoffs CourierVerificationHandoff[]
 
   @@index([status, availability])
   @@index([region, district])
@@ -1088,6 +1148,8 @@ model CourierDocument {
   companyId            String?                @map("company_id") @db.Uuid
   company              DeliveryCompany?       @relation(fields: [companyId], references: [id], onDelete: Restrict)
   type                 DeliveryDocumentType
+  captureMethod        DocumentCaptureMethod?  @map("capture_method")
+  captureSurface       DocumentCaptureSurface? @map("capture_surface")
   storageKey           String                 @unique @map("storage_key") @db.VarChar(200)
   contentType          String                 @map("content_type") @db.VarChar(64)
   byteSize             Int                    @map("byte_size")
@@ -1211,6 +1273,8 @@ model DeliveryVehicle {
   countryCode        String           @map("country_code") @db.VarChar(2)
   photoKey           String?          @map("photo_key") @db.VarChar(200)
   registrationKey    String?          @map("registration_key") @db.VarChar(200)
+  ownerType          VehicleOwnerType? @map("owner_type")
+  ownerName          String?          @map("owner_name") @db.VarChar(120)
   insuranceExpiresAt DateTime?        @map("insurance_expires_at") @db.Timestamptz(6)
   active             Boolean          @default(true)
   createdAt          DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
@@ -1405,6 +1469,7 @@ model Notification {
   @@index([userId, type])
   @@map("notifications")
 }
+
 
 // M1 raw-SQL constraints (documented; applied in M2 migration):
 // - CHECK (courier_id IS NOT NULL OR company_id IS NOT NULL) on shipment_assignments

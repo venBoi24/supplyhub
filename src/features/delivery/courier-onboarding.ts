@@ -7,7 +7,14 @@
  * applicant to the wrong page. Nothing here reads a query string or browser storage.
  */
 
-export type CourierOnboardingStep = "account" | "personal" | "identity" | "vehicle" | "service";
+import {
+  isAuthorizationRequired,
+  isLicenceRequired,
+  requiredVerificationSlots,
+} from "@/features/delivery/verification-rules";
+import type { VehicleOwnerType, VehicleType } from "@/generated/prisma/enums";
+
+export type CourierOnboardingStep = "account" | "personal" | "verification" | "service";
 
 /** Live document types that satisfy the identity step. */
 const NATIONAL_ID_LEGACY = "NATIONAL_ID";
@@ -37,9 +44,9 @@ export const COURIER_IDENTITY_STEP_LIMITS = {
 } as const;
 
 export const COURIER_VEHICLE_STEP_LIMITS = {
-  make: { max: 80 },
-  model: { max: 80 },
-  plateNumber: { max: 24 },
+  make: { min: 2, max: 80 },
+  model: { min: 2, max: 80 },
+  plateNumber: { min: 2, max: 24 },
   capacityKgMax: 100000,
 } as const;
 
@@ -58,6 +65,8 @@ export const COURIER_VEHICLE_TYPES = [
   "TRUCK",
   "OTHER",
 ] as const;
+
+export const COURIER_VEHICLE_OWNER_TYPES = ["SELF", "OTHER_PERSON", "OTHER_COMPANY"] as const;
 
 export const COURIER_AVAILABILITY_PREFERENCES = [
   "ANY",
@@ -84,14 +93,9 @@ export const COURIER_ONBOARDING_STEPS = [
     labelKey: "delivery.courierOnboarding.steps.personal",
   },
   {
-    id: "identity",
-    href: "/courier/register/identity",
-    labelKey: "delivery.courierOnboarding.steps.identity",
-  },
-  {
-    id: "vehicle",
-    href: "/courier/register/vehicle",
-    labelKey: "delivery.courierOnboarding.steps.vehicle",
+    id: "verification",
+    href: "/courier/register/verification",
+    labelKey: "delivery.courierOnboarding.steps.verification",
   },
   {
     id: "service",
@@ -109,9 +113,22 @@ export interface CourierOnboardingState {
     residentialAddress: string | null;
     region: string;
     district: string;
+    /** Kept on the profile as the single licence source of truth. */
+    nationalIdNumber: string | null;
+    licenceNumber: string | null;
+    licenceClass: string | null;
   } | null;
   /** Live (`deletedAt: null`) document types attached to the current application. */
   documentTypes: readonly string[];
+  /** The live vehicle's answers, or null while no vehicle row exists. */
+  vehicle: {
+    type: string | null;
+    make: string;
+    model: string;
+    plateNumber: string;
+    ownerType: string | null;
+    ownerName: string | null;
+  } | null;
   vehicleCount: number;
   serviceAreaCount: number;
   /** True once the application has left DRAFT, so review is closed. */
@@ -122,6 +139,7 @@ export function emptyCourierOnboardingState(): CourierOnboardingState {
   return {
     profile: null,
     documentTypes: [],
+    vehicle: null,
     vehicleCount: 0,
     serviceAreaCount: 0,
     submitted: false,
@@ -130,12 +148,13 @@ export function emptyCourierOnboardingState(): CourierOnboardingState {
 
 const filled = (value: string | null | undefined) => Boolean(value && value.trim().length > 0);
 
-/** Same rule the approval policy uses: one merged card, or both faces of it. */
-export function hasNationalIdCapture(documentTypes: readonly string[]): boolean {
-  return (
-    documentTypes.includes(NATIONAL_ID_LEGACY) ||
-    (documentTypes.includes(NATIONAL_ID_FRONT) && documentTypes.includes(NATIONAL_ID_BACK))
-  );
+/** Row strings arrive as enum names; an unrecognised one is treated as unset, never guessed at. */
+export function toRegistrationVehicleType(value: string | null): VehicleType | null {
+  return COURIER_VEHICLE_TYPES.find((entry) => entry === value) ?? null;
+}
+
+export function toRegistrationOwnerType(value: string | null): VehicleOwnerType | null {
+  return value === "SELF" || value === "OTHER_PERSON" || value === "OTHER_COMPANY" ? value : null;
 }
 
 export function stepIndexOf(step: CourierOnboardingStep): number {
@@ -148,6 +167,55 @@ export function courierOnboardingHref(step: CourierOnboardingStep | "review"): s
   return COURIER_ONBOARDING_STEPS.find((entry) => entry.id === step)?.href ?? "/courier/register";
 }
 
+/**
+ * Every document the consolidated verification step demands of this shape of application, checked
+ * against the live document types. A legacy single National ID image satisfies both card faces,
+ * exactly as it does in the approval policy, so nobody is asked to re-photograph a card that was
+ * already accepted.
+ */
+export function hasVerificationDocuments(
+  documentTypes: readonly string[],
+  vehicleType: VehicleType | null,
+  ownerType: VehicleOwnerType | null,
+): boolean {
+  return requiredVerificationSlots({ vehicleType, ownerType }).every(
+    (type) =>
+      documentTypes.includes(type) ||
+      ((type === NATIONAL_ID_FRONT || type === NATIONAL_ID_BACK) &&
+        documentTypes.includes(NATIONAL_ID_LEGACY)),
+  );
+}
+
+/**
+ * The verification step is finished only when the vehicle's mandatory answers are on the live row,
+ * ownership has been stated (and the owner named when the vehicle is not the courier's own), the
+ * licence details are on the profile when the vehicle needs a licence, and every mandatory document
+ * slot holds a live capture. A bare document count would let an applicant reach review with an
+ * undocumented, unnamed vehicle the administrator cannot decide on.
+ */
+export function isCourierVerificationComplete(state: CourierOnboardingState): boolean {
+  const vehicle = state.vehicle;
+  if (!vehicle || !filled(vehicle.make) || !filled(vehicle.model) || !filled(vehicle.plateNumber)) {
+    return false;
+  }
+
+  const vehicleType = toRegistrationVehicleType(vehicle.type);
+  const ownerType = toRegistrationOwnerType(vehicle.ownerType);
+
+  // A fresh submission always states ownership; legacy rows stay readable, never auto-approvable.
+  if (ownerType === null) return false;
+  if (isAuthorizationRequired(ownerType) && !filled(vehicle.ownerName)) return false;
+
+  if (
+    isLicenceRequired(vehicleType) &&
+    (!filled(state.profile?.licenceNumber) || !filled(state.profile?.licenceClass))
+  ) {
+    return false;
+  }
+
+  return hasVerificationDocuments(state.documentTypes, vehicleType, ownerType);
+}
+
 export function isCourierStepComplete(
   step: CourierOnboardingStep,
   state: CourierOnboardingState,
@@ -157,10 +225,8 @@ export function isCourierStepComplete(
       return state.profile !== null && filled(state.profile.legalName);
     case "personal":
       return filled(state.profile?.residentialAddress);
-    case "identity":
-      return hasNationalIdCapture(state.documentTypes);
-    case "vehicle":
-      return state.vehicleCount > 0;
+    case "verification":
+      return isCourierVerificationComplete(state);
     case "service":
       return state.serviceAreaCount > 0;
   }

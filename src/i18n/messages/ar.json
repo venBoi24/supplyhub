@@ -103,7 +103,8 @@
     },
     "tripOne": "رحلة",
     "tripMany": "رحلات",
-    "reason": "السبب"
+    "reason": "السبب",
+    "selectPlaceholder": "اختر…"
   },
   "announcement": {
     "short": "كتالوج تجريبي · بيانات توضيحية",
@@ -864,6 +865,7 @@
     "passwordRequired": "أدخل كلمة المرور.",
     "passwordsDoNotMatch": "كلمتا المرور غير متطابقتين.",
     "phoneWithCountryCode": "أدخل رقم الهاتف مع رمز الدولة.",
+    "plateRequired": "أدخل رقم لوحة المركبة.",
     "phoneDigits": "استخدم 7–15 رقماً مع تضمين رمز الدولة.",
     "linkInvalid": "هذا الرابط غير صالح أو غير مكتمل.",
     "addAtLeastOneUnit": "أضِف وحدة واحدة على الأقل.",
@@ -959,7 +961,10 @@
     "objectGone": "المقتنى الذي تحرّره لم يعد موجودًا.",
     "handleTaken": "هذا الرابط مستخدم بالفعل.",
     "shipmentReferenceInvalid": "لم يتم العثور على هذا التوصيل.",
-    "courierReferenceInvalid": "لم يتم العثور على المندوب."
+    "courierReferenceInvalid": "لم يتم العثور على المندوب.",
+    "chooseOwnerType": "اختر مالك المركبة.",
+    "ownerNameRequired": "أدخل اسم مالك المركبة.",
+    "ownerNameNotAllowed": "أزل اسم المالك — أنت مالك هذه المركبة."
   },
   "studio": {
     "nav": "تنقّل الاستوديو",
@@ -2032,11 +2037,11 @@
     "updatedOn": "Updated On",
     "vendorsCount": "Vendors Count",
     "role": {
-      "customer": "????",
-      "vendor": "????",
-      "admin": "?????",
-      "courier": "????? ?????",
-      "deliveryCompany": "???? ?????"
+      "customer": "العميل",
+      "vendor": "البائع",
+      "admin": "المسؤول",
+      "courier": "مندوب التوصيل",
+      "deliveryCompany": "شركة التوصيل"
     },
     "delivery": "التوصيل",
     "openApplication": "فتح الطلب",
@@ -2135,7 +2140,8 @@
         "identity": "مستندات الهوية",
         "vehicle": "المركبة",
         "service": "مناطق الخدمة",
-        "review": "المراجعة والإرسال"
+        "review": "المراجعة والإرسال",
+        "verification": "التحقق"
       },
       "stepOf": "الخطوة {current} من {total}: {step}",
       "progressAria": "تقدّم التسجيل: اكتملت {done} من {total} خطوات",
@@ -2185,7 +2191,11 @@
         "consentRequired": "يرجى تأكيد صحة بياناتك قبل الإرسال.",
         "stepIncomplete": "أكمل خطوة {step} قبل الإرسال.",
         "stepIncompleteShort": "لم تكتمل هذه الخطوة بعد."
-      }
+      },
+      "verificationTitle": "تحقق من هويتك ومركبتك",
+      "verificationIntro": "حمّل مستندات الهوية والمركبة، ثم أكمل التحقق من صورتك الحية.",
+      "saveDetails": "حفظ البيانات",
+      "stepSaved": "تم حفظ البيانات."
     },
     "courierName": "اسم المندوب",
     "couriersOnline": "المندوبون المتصلون",
@@ -2491,7 +2501,9 @@
       "resubmission": "طلب إعادة الإرسال",
       "submittedOn": "أُرسل {date}",
       "notSubmitted": "لم يُرسل",
-      "identityQueue": "مراجعات الهوية ({count})"
+      "identityQueue": "مراجعات الهوية ({count})",
+      "licenceLabel": "الرخصة",
+      "ownershipLabel": "ملكية المركبة"
     },
     "documentTypes": {
       "PROFILE_PHOTO": "صورة الملف الشخصي",
@@ -2504,7 +2516,8 @@
       "OTHER": "مستند آخر",
       "NATIONAL_ID_FRONT": "الهوية الوطنية (الوجه)",
       "NATIONAL_ID_BACK": "الهوية الوطنية (الظهر)",
-      "SELFIE": "صورة ذاتية مباشرة"
+      "SELFIE": "صورة ذاتية مباشرة",
+      "VEHICLE_AUTHORIZATION": "خطاب تفويض المالك"
     },
     "reasons": {
       "BUYER_UNAVAILABLE": "المشتري غير متاح",
@@ -2877,7 +2890,124 @@
     "noteToPickup": "المندوب متجه إلى استوديوهك.",
     "noteAtPickup": "المندوب وصل إلى نقطة الاستلام.",
     "noteTransit": "الطرد في طريقه إلى المشتري.",
-    "noteDelivered": "استلم المشتري الطرد."
+    "noteDelivered": "استلم المشتري الطرد.",
+    "ownerTypes": {
+      "SELF": "المركبة ملكي",
+      "OTHER_PERSON": "ملك شخص آخر",
+      "OTHER_COMPANY": "ملك شركة"
+    },
+    "licenceClassPlaceholder": "مثال: أ، ب، ج",
+    "verification": {
+      "slots": {
+        "NATIONAL_ID_FRONT": "البطاقة الوطنية — الوجه الأمامي",
+        "NATIONAL_ID_BACK": "البطاقة الوطنية — الوجه الخلفي",
+        "SELFIE": "صورة سيلفي",
+        "DRIVING_LICENCE": "رخصة القيادة",
+        "VEHICLE_PHOTO": "صورة المركبة",
+        "VEHICLE_REGISTRATION": "سجل المركبة",
+        "VEHICLE_AUTHORIZATION": "خطاب تفويض المالك"
+      },
+      "hints": {
+        "NATIONAL_ID_FRONT": "صوّر الوجه الأمامي لبطاقتك الوطنية بحيث تكون كل التفاصيل مقروءة.",
+        "NATIONAL_ID_BACK": "صوّر الوجه الخلفي لبطاقتك الوطنية أو ارفع نسخة واضحة.",
+        "SELFIE": "التقط صورة حية لوجهك بإضاءة جيدة — لا صور من المعرض.",
+        "DRIVING_LICENCE": "صوّر رخصة قيادتك أو ارفع نسخة واضحة.",
+        "VEHICLE_PHOTO": "صوّر المركبة كاملة مع ظهور لوحة الأرقام.",
+        "VEHICLE_REGISTRATION": "ارفع شهادة تسجيل المركبة.",
+        "VEHICLE_AUTHORIZATION": "ارفع خطابًا موقّعًا من المالك يفوّضك بالتوصيل بهذه المركبة."
+      },
+      "statuses": {
+        "APPROVED": "معتمد",
+        "PENDING_REVIEW": "قيد المراجعة",
+        "REPLACEMENT_REQUIRED": "يلزم استبدالها",
+        "MISSING": "مفقود"
+      },
+      "receivedOn": "استُلمت في {date}",
+      "uploading": "جارٍ الرفع… {percent}%",
+      "continueOnPhone": "المتابعة على الهاتف",
+      "takeLiveSelfie": "التقاط صورة حية للوجه",
+      "newCode": "رمز جديد",
+      "uploadFromComputer": "الرفع من هذا الكمبيوتر",
+      "minting": "جارٍ تجهيز الرمز…",
+      "qrAria": "رمز QR لالتقاط {label} بهاتفك",
+      "scanWithPhone": "امسح هذا الرمز بكاميرا هاتفك.",
+      "phoneOpened": "فُتح على هاتفك.",
+      "phoneCapturing": "جارٍ الالتقاط على هاتفك…",
+      "codeExpiresIn": "ينتهي خلال {seconds}",
+      "cancelCode": "إلغاء هذا الرمز",
+      "checkingAgain": "لا يزال بانتظار — إعادة المحاولة بعد {seconds} ث.",
+      "codeExpired": "انتهت صلاحية هذا الرمز.",
+      "codeCancelled": "تم إلغاء هذا الرمز.",
+      "receivedOnPhone": "استُلمت من هاتفك.",
+      "copyLink": "نسخ الرابط",
+      "linkCopied": "تم نسخ الرابط",
+      "licenceRequiredHint": "نوع مركبتك يتطلب رخصة قيادة.",
+      "documentsRemaining": "بقي {count} مستندًا للالتقاط.",
+      "incompleteHint": "أكمل الأقسام أعلاه للمتابعة.",
+      "vehicleTypeLabel": "نوع المركبة",
+      "ownerTypeLabel": "من يملك المركبة؟",
+      "ownerNameLabel": "اسم المالك",
+      "chooseOwnerType": "اختر المالك",
+      "camera": {
+        "livePreview": "معاينة حية",
+        "capture": "التقاط صورة"
+      },
+      "sections": {
+        "identity": "الهوية",
+        "identityHint": "بطاقتك الوطنية وصورة سيلفي حية.",
+        "licence": "الرخصة",
+        "licenceHint": "اختيارية للدراجات والمركبات التي لا تتطلب رخصة.",
+        "vehicle": "المركبة",
+        "vehicleHint": "المركبة التي توصل بها وإثبات جواز استخدامك لها.",
+        "ownership": "الملكية",
+        "ownershipHint": "المركبة مملوكة لغيرك، لذا أضف تفويضه الكتابي."
+      },
+      "handoff": {
+        "title": "التقاط بهاتفك",
+        "intro": "تُكمل عملية التحقق لـ {courierName}.",
+        "deskHint": "يتحدث حاسوبك تلقائيًا فور وصول الالتقاط.",
+        "finishHint": "عند ظهور «تم الاستلام»، عُد إلى حاسوبك للمتابعة.",
+        "claimed": "استُخدم هذا الرابط بالفعل على هذا الجهاز.",
+        "other-account": "هذا الرابط يخص حساب توصيل آخر. سجّل الدخول بالحساب الذي أنشأه.",
+        "invalid": "انتهت صلاحية هذا الرابط أو أُلغي. أنشئ رمزًا جديدًا على حاسوبك.",
+        "backToVerification": "اذهب إلى التحقق"
+      },
+      "errors": {
+        "unauthenticated": "يرجى تسجيل الدخول مجددًا.",
+        "cross-origin": "وصل هذا الطلب من موقع آخر.",
+        "bad_slot": "خانة الالتقاط غير معروفة.",
+        "bad_surface": "لا يمكن لهذا الجهاز بدء الالتقاط عبر الهاتف.",
+        "bad_token": "رابط الالتقاط هذا غير صالح.",
+        "no_handoff": "رابط الالتقاط هذا مغلق بالفعل.",
+        "malformed": "طلب الرفع غير صالح.",
+        "unknown_slot": "نوع المستند غير معروف.",
+        "bad_provenance": "يجب أن تُلتقط السيلفي من الكاميرا الحية على هاتف.",
+        "empty_file": "الملف فارغ — اختره مجددًا.",
+        "too_large": "الملف كبير جدًا (الحد الأقصى 15 ميغابايت).",
+        "file_too_large": "الملف كبير جدًا (الحد الأقصى 15 ميغابايت).",
+        "invalid_content_type": "يُقبل فقط JPEG أو PNG أو WebP أو PDF.",
+        "invalid_file_extension": "نوع الملف غير مدعوم.",
+        "invalid_file_signature": "محتوى الملف لا يطابق نوعه.",
+        "no_application": "لا يوجد طلب توصيل لهذا الحساب.",
+        "suspended": "طلب التوصيل هذا موقوف.",
+        "documents_frozen": "المستندات مقفلة بعد الإرسال.",
+        "step_closed": "هذه الخطوة مغلقة.",
+        "handoff_closed": "رابط الالتقاط لم يعد نشطًا. أنشئ رمزًا جديدًا.",
+        "rate_limited": "محاولات كثيرة — أعد المحاولة لاحقًا.",
+        "storage": "تعذر التخزين. حاول مجددًا.",
+        "offline": "يبدو أنك غير متصل. تحقق من اتصالك.",
+        "unavailable": "خدمة الالتقاط غير متاحة حاليًا."
+      }
+    },
+    "captureMethods": {
+      "CAMERA": "كاميرا حية",
+      "FILE_UPLOAD": "ملف مرفوع"
+    },
+    "captureSurfaces": {
+      "DESKTOP": "حاسوب",
+      "MOBILE_DIRECT": "هاتف",
+      "MOBILE_HANDOFF": "هاتف عبر رابط QR"
+    }
   },
   "error": {
     "backToCatalog": "العودة إلى الكتالوج",

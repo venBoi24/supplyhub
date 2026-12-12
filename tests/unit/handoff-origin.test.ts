@@ -93,20 +93,22 @@ describe("scannableOrigin in production", () => {
     ).toBe("https://supplyhub.example");
   });
 
-  it("falls back to the address the request came to when no URL is configured", () => {
+  it("names no production link when no public URL is configured", () => {
+    // Without a configured URL every candidate production address came from a request header, and
+    // a header is attacker content: the QR would mail a live token to whoever owns that host.
     expect(
-      scannableOrigin({ ...prod, siteUrl: null, headers: headers({ host: "supplyhub.example" }) }),
-    ).toBe("https://supplyhub.example");
+      scannableOrigin({ ...prod, siteUrl: null, headers: headers({ host: "attacker.example" }) }),
+    ).toBeNull();
   });
 
-  it("repairs a leftover localhost configuration from the request instead of the QR", () => {
+  it("refuses to repair a leftover localhost configuration from the request", () => {
     expect(
       scannableOrigin({
         ...prod,
         siteUrl: "http://localhost:3000",
         headers: headers({ host: "supplyhub.example" }),
       }),
-    ).toBe("https://supplyhub.example");
+    ).toBeNull();
   });
 
   it("never names a development machine's address on the public internet", () => {

@@ -147,7 +147,7 @@ function summaryLines(
         row.dateOfBirth ? row.dateOfBirth.toISOString().slice(0, 10) : "",
         [row.emergencyContactName, row.emergencyContactPhone].filter(Boolean).join(" · "),
       ].filter(Boolean);
-    case "identity":
+    case "verification":
       return [
         row.nationalIdNumber ? `${t("auth.nationalIdNumber")}: ${row.nationalIdNumber}` : "",
         row.licenceNumber
@@ -155,10 +155,6 @@ function summaryLines(
               row.licenceClass ? ` (${row.licenceClass})` : ""
             }`
           : "",
-        ...row.documentTypes.map((type) => t(`delivery.documentTypes.${type}`)),
-      ].filter(Boolean);
-    case "vehicle":
-      return [
         row.vehicle
           ? [
               t(`delivery.statuses.vehicle.${row.vehicle.type}`),
@@ -166,13 +162,16 @@ function summaryLines(
               row.vehicle.plateNumber
                 ? `${t("auth.vehiclePlateNumber")}: ${row.vehicle.plateNumber}`
                 : "",
-              row.vehicle.capacityKg
-                ? `${t("auth.vehicleCapacityKg")}: ${row.vehicle.capacityKg}`
+              row.vehicle.ownerType
+                ? [t(`delivery.ownerTypes.${row.vehicle.ownerType}`), row.vehicle.ownerName ?? ""]
+                    .filter(Boolean)
+                    .join(" ")
                 : "",
             ]
               .filter(Boolean)
               .join(" · ")
           : "",
+        ...row.documentTypes.map((type) => t(`delivery.documentTypes.${type}`)),
       ].filter(Boolean);
     case "service":
       return [

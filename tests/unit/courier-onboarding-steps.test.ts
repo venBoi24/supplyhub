@@ -8,9 +8,12 @@ import {
   courierOnboardingHref,
   currentCourierOnboardingStep,
   emptyCourierOnboardingState,
-  hasNationalIdCapture,
+  hasVerificationDocuments,
   isCourierStepComplete,
+  isCourierVerificationComplete,
   stepIndexOf,
+  toRegistrationOwnerType,
+  toRegistrationVehicleType,
   type CourierOnboardingState,
 } from "@/features/delivery/courier-onboarding";
 
@@ -26,6 +29,9 @@ const profile = {
   residentialAddress: null,
   region: "Dar es Salaam",
   district: "Ilala",
+  nationalIdNumber: null,
+  licenceNumber: null,
+  licenceClass: null,
 };
 
 const untouched: CourierOnboardingState = {
@@ -37,22 +43,44 @@ const withAddress: CourierOnboardingState = {
   ...untouched,
   profile: { ...profile, residentialAddress: "1422 Morogoro Road, Ilala" },
 };
-const withId: CourierOnboardingState = { ...withAddress, documentTypes: ["NATIONAL_ID"] };
-const withVehicle: CourierOnboardingState = { ...withId, vehicleCount: 1 };
-const withAreas: CourierOnboardingState = { ...withVehicle, serviceAreaCount: 3 };
+
+const IDENTITY_AND_VEHICLE_DOCS = [
+  "NATIONAL_ID_FRONT",
+  "NATIONAL_ID_BACK",
+  "SELFIE",
+  "VEHICLE_PHOTO",
+  "VEHICLE_REGISTRATION",
+];
+
+const bicycle = {
+  type: "BICYCLE",
+  make: "Raleigh",
+  model: "Ashby",
+  plateNumber: "TZ-B123",
+  ownerType: "SELF",
+  ownerName: null,
+};
+
+/** Personal answers in and the whole non-motorised pack captured: the verification step is done. */
+const withVerification: CourierOnboardingState = {
+  ...withAddress,
+  documentTypes: IDENTITY_AND_VEHICLE_DOCS,
+  vehicle: { ...bicycle },
+  vehicleCount: 1,
+};
+const withAreas: CourierOnboardingState = { ...withVerification, serviceAreaCount: 3 };
 
 describe("courier registration step order", () => {
-  it("runs account, personal, identity, vehicle, then service areas", () => {
+  it("runs account, personal, one consolidated verification step, then service areas", () => {
     expect(COURIER_ONBOARDING_STEPS.map((step) => step.id)).toEqual([
       "account",
       "personal",
-      "identity",
-      "vehicle",
+      "verification",
       "service",
     ]);
-    expect(COURIER_ONBOARDING_STEP_COUNT).toBe(5);
-    expect(stepIndexOf("service")).toBe(4);
-    expect(courierOnboardingHref("vehicle")).toBe("/courier/register/vehicle");
+    expect(COURIER_ONBOARDING_STEP_COUNT).toBe(4);
+    expect(stepIndexOf("service")).toBe(3);
+    expect(courierOnboardingHref("verification")).toBe("/courier/register/verification");
     expect(courierOnboardingHref("review")).toBe("/courier/register/review");
   });
 
@@ -66,8 +94,8 @@ describe("courier registration step order", () => {
   });
 
   it("advances one step at a time as each row is written", () => {
-    expect(currentCourierOnboardingStep(withId)).toBe("vehicle");
-    expect(currentCourierOnboardingStep(withVehicle)).toBe("service");
+    expect(currentCourierOnboardingStep(withAddress)).toBe("verification");
+    expect(currentCourierOnboardingStep(withVerification)).toBe("service");
     expect(currentCourierOnboardingStep(withAreas)).toBe("review");
     expect(completedCourierStepCount(withAreas)).toBe(COURIER_ONBOARDING_STEP_COUNT);
   });
@@ -86,62 +114,157 @@ describe("canOpenCourierStep", () => {
 
     expect(canOpenCourierStep("account", nobody)).toBe(true);
     expect(canOpenCourierStep("personal", nobody)).toBe(false);
-    expect(canOpenCourierStep("identity", nobody)).toBe(false);
-    expect(canOpenCourierStep("vehicle", nobody)).toBe(false);
+    expect(canOpenCourierStep("verification", nobody)).toBe(false);
     expect(canOpenCourierStep("service", nobody)).toBe(false);
   });
 
   it("opens the personal page as soon as the account row carries a legal name", () => {
     expect(canOpenCourierStep("personal", untouched)).toBe(true);
-    expect(canOpenCourierStep("identity", untouched)).toBe(false);
+    expect(canOpenCourierStep("verification", untouched)).toBe(false);
   });
 
-  it("unlocks the review-only steps once every earlier answer exists", () => {
-    expect(canOpenCourierStep("service", withVehicle)).toBe(true);
-    expect(canOpenCourierStep("vehicle", withId)).toBe(true);
-    expect(canOpenCourierStep("vehicle", withAddress)).toBe(false);
+  it("unlocks the service page once the verification step is genuinely filled", () => {
+    expect(canOpenCourierStep("service", withVerification)).toBe(true);
+    expect(canOpenCourierStep("verification", withAddress)).toBe(true);
   });
 
   it("refuses a later step even when its own row exists but an earlier one does not", () => {
     // Guards against a partial write or a hand-edited row: the sequence cannot be entered from
-    // the middle, which is what stops a deep link skipping the identity documents.
+    // the middle, which is what stops a deep link skipping the address step.
     const outOfOrder: CourierOnboardingState = {
       ...emptyCourierOnboardingState(),
       profile: { ...profile },
-      documentTypes: ["NATIONAL_ID"],
+      documentTypes: IDENTITY_AND_VEHICLE_DOCS,
+      vehicle: { ...bicycle },
       vehicleCount: 1,
       serviceAreaCount: 2,
     };
 
-    expect(canOpenCourierStep("identity", outOfOrder)).toBe(false);
-    expect(canOpenCourierStep("vehicle", outOfOrder)).toBe(false);
+    expect(canOpenCourierStep("verification", outOfOrder)).toBe(false);
+    expect(canOpenCourierStep("service", outOfOrder)).toBe(false);
     expect(currentCourierOnboardingStep(outOfOrder)).toBe("personal");
   });
 
   it("keeps a finished step open for correcting an answer", () => {
     expect(canOpenCourierStep("account", withAreas)).toBe(true);
-    expect(canOpenCourierStep("identity", withAreas)).toBe(true);
+    expect(canOpenCourierStep("verification", withAreas)).toBe(true);
   });
 });
 
-describe("hasNationalIdCapture", () => {
-  it("accepts a single merged card", () => {
-    expect(hasNationalIdCapture(["NATIONAL_ID"])).toBe(true);
-  });
-
-  it("accepts both faces of a scanned card", () => {
-    expect(hasNationalIdCapture(["NATIONAL_ID_FRONT", "NATIONAL_ID_BACK"])).toBe(true);
-  });
-
-  it("refuses one face on its own", () => {
-    expect(hasNationalIdCapture([])).toBe(false);
-    expect(hasNationalIdCapture(["NATIONAL_ID_FRONT"])).toBe(false);
-    expect(hasNationalIdCapture(["DRIVING_LICENCE"])).toBe(false);
-  });
-
-  it("is what makes the identity step complete", () => {
+describe("hasVerificationDocuments", () => {
+  it("lets a legacy single card image stand in for both faces", () => {
     expect(
-      isCourierStepComplete("identity", { ...untouched, documentTypes: ["NATIONAL_ID"] }),
+      hasVerificationDocuments(
+        ["NATIONAL_ID", "SELFIE", "VEHICLE_PHOTO", "VEHICLE_REGISTRATION"],
+        "BICYCLE",
+        "SELF",
+      ),
     ).toBe(true);
+    expect(
+      hasVerificationDocuments(
+        ["NATIONAL_ID_FRONT", "SELFIE", "VEHICLE_PHOTO", "VEHICLE_REGISTRATION"],
+        "BICYCLE",
+        "SELF",
+      ),
+    ).toBe(false);
+  });
+});
+
+describe("the consolidated verification step", () => {
+  it("completes with identity, selfie, vehicle documents and a self-owned bicycle", () => {
+    expect(isCourierVerificationComplete(withVerification)).toBe(true);
+    expect(isCourierStepComplete("verification", withVerification)).toBe(true);
+  });
+
+  it("no longer lets the step finish without the selfie the approval gate demands", () => {
+    // The old identity step completed on the card alone, so an applicant could reach review and
+    // then find the administrator could never approve them.
+    const cardOnly: CourierOnboardingState = {
+      ...withVerification,
+      documentTypes: ["NATIONAL_ID_FRONT", "NATIONAL_ID_BACK"],
+    };
+    expect(isCourierStepComplete("verification", cardOnly)).toBe(false);
+    expect(currentCourierOnboardingStep(cardOnly)).toBe("verification");
+  });
+
+  it("demands the licence document and both licence answers for a motorised vehicle", () => {
+    const motorcycle: CourierOnboardingState = {
+      ...withVerification,
+      vehicle: { ...bicycle, type: "MOTORCYCLE" },
+    };
+    expect(isCourierStepComplete("verification", motorcycle)).toBe(false);
+
+    const withLicenceDoc: CourierOnboardingState = {
+      ...motorcycle,
+      documentTypes: [...IDENTITY_AND_VEHICLE_DOCS, "DRIVING_LICENCE"],
+    };
+    expect(isCourierStepComplete("verification", withLicenceDoc)).toBe(false);
+
+    const complete: CourierOnboardingState = {
+      ...withLicenceDoc,
+      profile: { ...withLicenceDoc.profile!, licenceNumber: "TZ-88991", licenceClass: "A" },
+    };
+    expect(isCourierStepComplete("verification", complete)).toBe(true);
+  });
+
+  it("demands the owner's name and the authorization letter only when the vehicle is borrowed", () => {
+    for (const ownerType of ["OTHER_PERSON", "OTHER_COMPANY"] as const) {
+      const borrowed: CourierOnboardingState = {
+        ...withVerification,
+        vehicle: { ...bicycle, ownerType },
+      };
+      expect(isCourierStepComplete("verification", borrowed)).toBe(false);
+
+      const named: CourierOnboardingState = {
+        ...borrowed,
+        vehicle: { ...borrowed.vehicle!, ownerName: "Amina Juma" },
+      };
+      expect(isCourierStepComplete("verification", named)).toBe(false);
+
+      const authorised: CourierOnboardingState = {
+        ...named,
+        documentTypes: [...named.documentTypes, "VEHICLE_AUTHORIZATION"],
+      };
+      expect(isCourierStepComplete("verification", authorised)).toBe(true);
+    }
+
+    const selfOwned: CourierOnboardingState = {
+      ...withVerification,
+      documentTypes: [...IDENTITY_AND_VEHICLE_DOCS, "VEHICLE_AUTHORIZATION"],
+    };
+    expect(isCourierStepComplete("verification", selfOwned)).toBe(true);
+  });
+
+  it("keeps a legacy vehicle row with no stated owner from self-completing", () => {
+    const unstatedOwner: CourierOnboardingState = {
+      ...withVerification,
+      vehicle: { ...bicycle, ownerType: null },
+    };
+    expect(isCourierStepComplete("verification", unstatedOwner)).toBe(false);
+    expect(currentCourierOnboardingStep(unstatedOwner)).toBe("verification");
+  });
+
+  it("requires the vehicle row itself and every mandatory text answer", () => {
+    const bareVehicleRow: CourierOnboardingState = {
+      ...withVerification,
+      vehicle: null,
+      vehicleCount: 1,
+    };
+    expect(isCourierStepComplete("verification", bareVehicleRow)).toBe(false);
+
+    const blankPlate: CourierOnboardingState = {
+      ...withVerification,
+      vehicle: { ...bicycle, plateNumber: "  " },
+    };
+    expect(isCourierStepComplete("verification", blankPlate)).toBe(false);
+    expect(canOpenCourierStep("service", blankPlate)).toBe(false);
+  });
+
+  it("treats an unrecognised vehicle or owner string as unset, never as a guess", () => {
+    expect(toRegistrationVehicleType("HOVERCRAFT")).toBeNull();
+    expect(toRegistrationVehicleType(null)).toBeNull();
+    expect(toRegistrationVehicleType("CAR")).toBe("CAR");
+    expect(toRegistrationOwnerType("AUNT")).toBeNull();
+    expect(toRegistrationOwnerType("SELF")).toBe("SELF");
   });
 });

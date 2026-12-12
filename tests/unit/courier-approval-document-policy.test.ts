@@ -6,6 +6,7 @@ import { evaluateCourierApprovalDocuments } from "@/server/delivery/document-pol
 import type {
   DeliveryDocumentStatus,
   DeliveryDocumentType,
+  VehicleOwnerType,
   VehicleType,
 } from "@/generated/prisma/enums";
 
@@ -113,6 +114,7 @@ describe("evaluateCourierApprovalDocuments", () => {
       "SELFIE",
       "DRIVING_LICENCE",
       "VEHICLE_REGISTRATION",
+      "VEHICLE_AUTHORIZATION",
     ]);
   });
 
@@ -315,5 +317,65 @@ describe("identity slots inside the approval gate", () => {
 
     expect(result.nationalId).toMatchObject({ type: "NATIONAL_ID", outcome: "PENDING" });
     expect(result.ready).toBe(false);
+  });
+});
+
+describe("the vehicle authorization gate", () => {
+  const CAR_PAPERWORK = [
+    ["NATIONAL_ID_FRONT", "APPROVED"],
+    ["NATIONAL_ID_BACK", "APPROVED"],
+    ["SELFIE", "APPROVED"],
+    ["DRIVING_LICENCE", "APPROVED"],
+    ["VEHICLE_REGISTRATION", "APPROVED"],
+  ] as const satisfies readonly (readonly [DeliveryDocumentType, DeliveryDocumentStatus])[];
+
+  function withOwner(ownerType: VehicleOwnerType | null) {
+    return evaluateCourierApprovalDocuments({
+      documents: documents(...CAR_PAPERWORK),
+      vehicleType: "CAR",
+      ownerType,
+    });
+  }
+
+  it("demands an authorization letter only when the vehicle belongs to somebody else", () => {
+    expect(withOwner("SELF").vehicleAuthorization).toMatchObject({
+      mandatory: false,
+      outcome: "MISSING",
+    });
+    expect(withOwner("SELF").ready).toBe(true);
+
+    for (const ownerType of ["OTHER_PERSON", "OTHER_COMPANY"] as VehicleOwnerType[]) {
+      const borrowed = withOwner(ownerType);
+      expect(borrowed.vehicleAuthorization).toMatchObject({
+        type: "VEHICLE_AUTHORIZATION",
+        mandatory: true,
+        outcome: "MISSING",
+      });
+      expect(borrowed.ready).toBe(false);
+      expect(borrowed.blocking.map((check) => check.type)).toEqual(["VEHICLE_AUTHORIZATION"]);
+    }
+  });
+
+  it("treats an unknown owner (a legacy vehicle row) as self-owned", () => {
+    const legacy = withOwner(null);
+    expect(legacy.vehicleAuthorization.mandatory).toBe(false);
+    expect(legacy.ready).toBe(true);
+  });
+
+  it("clears the requirement once the newest authorization is approved", () => {
+    const result = evaluateCourierApprovalDocuments({
+      documents: dated(
+        ...(CAR_PAPERWORK.map(
+          ([type, status]) => [type, status, "2026-12-01T09:00:00.000Z"] as const,
+        ) satisfies readonly (readonly [DeliveryDocumentType, DeliveryDocumentStatus, string])[]),
+        ["VEHICLE_AUTHORIZATION", "REJECTED", "2026-12-01T09:00:00.000Z"],
+        ["VEHICLE_AUTHORIZATION", "APPROVED", "2026-12-05T09:00:00.000Z"],
+      ),
+      vehicleType: "CAR",
+      ownerType: "OTHER_COMPANY",
+    });
+
+    expect(result.vehicleAuthorization).toMatchObject({ outcome: "SATISFIED", status: "APPROVED" });
+    expect(result.ready).toBe(true);
   });
 });

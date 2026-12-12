@@ -7,15 +7,13 @@ import {
   courierStateOf,
   courierStepGateFailure,
   isCourierUniqueError,
-  type CourierOnboardingRow,
 } from "@/server/delivery/courier-onboarding-row";
+import type { CourierOnboardingRow } from "@/server/delivery/courier-onboarding-row";
 
 /**
- * The gate that every courier step action re-checks before it writes.
- *
- * Page guards stop someone typing a URL; these functions stop a crafted form post. A row is faked
- * here instead of read from a database because the rule is about the shape of the row, and the
- * database cannot be part of a unit test.
+ * The single place that decides where a courier applicant belongs and which steps are open to them.
+ * The row loader itself talks to the database; everything pinned here is the pure derivation on top
+ * of a row, which is what the dispatcher, the page guards and the write guards all share.
  */
 
 vi.mock("@/server/db/client", () => ({ getDatabase: () => ({}) }));
@@ -45,13 +43,42 @@ const base: CourierOnboardingRow = {
   serviceAreaCount: 0,
   serviceAreas: [],
   documentTypes: [],
+  documents: [],
 };
+
+const VERIFIED_DOCS = [
+  "NATIONAL_ID",
+  "SELFIE",
+  "DRIVING_LICENCE",
+  "VEHICLE_PHOTO",
+  "VEHICLE_REGISTRATION",
+];
 
 const completed: CourierOnboardingRow = {
   ...base,
   residentialAddress: "1422 Morogoro Road, Ilala",
-  documentTypes: ["NATIONAL_ID"],
+  licenceNumber: "TZ-88991",
+  licenceClass: "A",
+  documentTypes: VERIFIED_DOCS,
+  documents: VERIFIED_DOCS.map((type, index) => ({
+    id: `document-${index + 1}`,
+    type,
+    status: "PENDING",
+    contentType: "image/jpeg",
+    byteSize: 2048,
+    createdAt: new Date(`2026-12-0${index + 1}T09:00:00.000Z`),
+  })),
   vehicleCount: 1,
+  vehicle: {
+    type: "MOTORCYCLE",
+    make: "Honda",
+    model: "CB500F",
+    plateNumber: "TQ123ABC",
+    capacityKg: "80",
+    countryCode: "TZ",
+    ownerType: "SELF",
+    ownerName: null,
+  },
   serviceAreaCount: 2,
   serviceAreas: [
     { region: "Dar es Salaam", district: "Ilala" },
@@ -64,10 +91,17 @@ describe("courierStateOf", () => {
     expect(courierStateOf(null)).toEqual({
       profile: null,
       documentTypes: [],
+      vehicle: null,
       vehicleCount: 0,
       serviceAreaCount: 0,
       submitted: false,
     });
+  });
+
+  it("carries the licence answers and the ownership declaration into the state", () => {
+    const state = courierStateOf(completed);
+    expect(state.profile).toMatchObject({ licenceNumber: "TZ-88991", licenceClass: "A" });
+    expect(state.vehicle).toMatchObject({ type: "MOTORCYCLE", ownerType: "SELF" });
   });
 
   it("treats any status other than DRAFT as submitted", () => {
@@ -87,9 +121,32 @@ describe("courierResumeStep", () => {
   it("points at the first unfinished page, not the last one saved", () => {
     expect(courierResumeStep(base)).toBe("personal");
     expect(courierResumeStep({ ...base, residentialAddress: "1422 Morogoro Road, Ilala" })).toBe(
-      "identity",
+      "verification",
     );
     expect(courierResumeStep(completed)).toBe("review");
+  });
+
+  it("holds a half-documented vehicle back on the verification page instead of review", () => {
+    // Every mandatory verification fact is a persisted fact, so a missing logbook or a blank plate
+    // pulls the applicant off the review path even though the vehicle row itself exists.
+    expect(
+      courierResumeStep({
+        ...completed,
+        documentTypes: ["NATIONAL_ID", "VEHICLE_PHOTO"],
+      }),
+    ).toBe("verification");
+    expect(
+      courierResumeStep({
+        ...completed,
+        vehicle: { ...completed.vehicle!, plateNumber: "" },
+      }),
+    ).toBe("verification");
+    expect(courierResumeStep({ ...completed, vehicle: null })).toBe("verification");
+
+    // The motorised licence answers are part of the same consolidated step now.
+    expect(courierResumeStep({ ...completed, licenceNumber: null, licenceClass: null })).toBe(
+      "verification",
+    );
   });
 });
 
@@ -102,22 +159,21 @@ describe("courierStepGateFailure", () => {
 
   it("refuses a skipped step even though the applicant is signed in", () => {
     expect(courierStepGateFailure("personal", base)).toBe(false);
-    expect(courierStepGateFailure("vehicle", base)).toBe(true);
-    expect(courierStepGateFailure("identity", base)).toBe(true);
+    expect(courierStepGateFailure("verification", base)).toBe(true);
+    expect(courierStepGateFailure("service", base)).toBe(true);
   });
 
   it("allows a step whose own row is missing but whose earlier steps are saved", () => {
     expect(
-      courierStepGateFailure("vehicle", {
+      courierStepGateFailure("verification", {
         ...base,
         residentialAddress: "x",
-        documentTypes: ["NATIONAL_ID"],
       }),
     ).toBe(false);
   });
 
   it("closes every step once an administrator has moved the application out of DRAFT", () => {
-    for (const step of ["account", "personal", "identity", "vehicle", "service"] as const) {
+    for (const step of ["account", "personal", "verification", "service"] as const) {
       expect(courierStepGateFailure(step, { ...completed, applicationStatus: "APPROVED" })).toBe(
         true,
       );

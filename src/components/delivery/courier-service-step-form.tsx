@@ -143,7 +143,7 @@ export function CourierServiceStepForm({
         {t("delivery.courierOnboarding.homeRegionNote")}
       </Notice>
 
-      <CourierStepActions backHref="/courier/register/vehicle" />
+      <CourierStepActions backHref="/courier/register/verification" />
     </form>
   );
 }

@@ -35,14 +35,11 @@ import {
   parseCourierServiceAreas,
   submitCourierApplication,
 } from "@/server/delivery/couriers";
-import { uploadDocument } from "@/server/delivery/documents";
 import { notifyUser } from "@/server/delivery/notifications";
 import { issueAccountToken } from "@/server/auth/account-tokens";
 import { deliverAccountEmail } from "@/server/email/account-email";
 import { AUTH_RATE_LIMITS } from "@/server/security/auth-rate-limits";
 import { consumeRateLimits, getClientAddress } from "@/server/security/rate-limit";
-import { SIGNUP_COURIER_DOCUMENT_MAX_BYTES } from "@/features/delivery/document-rules";
-import type { DeliveryDocumentType } from "@/generated/prisma/enums";
 
 /**
  * Courier registration, one page per step.
@@ -61,32 +58,6 @@ const nextHref = (step: CourierOnboardingStep, saved = true) => {
   return saved ? `${href}?saved=1` : href;
 };
 
-type StepUpload =
-  | { kind: "empty" }
-  | { kind: "too_large" }
-  | { kind: "ready"; bytes: Uint8Array; filename: string; contentType: string };
-
-/**
- * Read one file field. "No file chosen" and "that file is too big" are different answers and have
- * to stay different, or an applicant with an oversized scan is told to attach something.
- */
-async function readUpload(formData: FormData, field: string): Promise<StepUpload> {
-  const entry = formData.get(field);
-  if (!(entry instanceof File) || entry.size === 0) return { kind: "empty" };
-  if (entry.size > SIGNUP_COURIER_DOCUMENT_MAX_BYTES) return { kind: "too_large" };
-
-  return {
-    kind: "ready",
-    bytes: new Uint8Array(await entry.arrayBuffer()),
-    filename: entry.name,
-    contentType: entry.type,
-  };
-}
-
-function emptyUploadMessage(kind: "empty" | "too_large", t: (key: string) => string): string {
-  return kind === "too_large" ? t("delivery.errors.file_too_large") : t("validation.fileRequired");
-}
-
 /**
  * The answers a rejected step hands back to its form.
  *
@@ -103,25 +74,6 @@ function echoable(
       .filter(([key]) => !drop.includes(key))
       .map(([key, value]) => [key, value ?? ""]),
   );
-}
-
-/**
- * `uploadDocument` already rejected the bytes on content type, extension, size and magic numbers.
- * Each reason has copy; an unmapped one falls back to the generic upload failure rather than
- * rendering a raw key.
- */
-function documentErrorMessage(reason: string | undefined, t: (key: string) => string): string {
-  const known = [
-    "invalid_content_type",
-    "invalid_file_extension",
-    "file_too_large",
-    "empty_file",
-    "invalid_file_signature",
-  ];
-
-  return known.includes(reason ?? "")
-    ? t(`delivery.errors.${reason}`)
-    : t("auth.errors.courierDocumentUploadFailed");
 }
 
 export async function courierAccountStepAction(
@@ -361,16 +313,17 @@ export async function courierPersonalStepAction(
   redirect(nextHref("personal"));
 }
 
-export async function courierIdentityStepAction(
+/**
+ * Section B's text answers on the consolidated verification page: the National ID number and the
+ * licence pair. The captures themselves (card, selfie, licence document) arrive through the private
+ * verification upload endpoints, which is what lets one phone camera serve every slot.
+ */
+export async function courierLicenceDetailsAction(
   _previous: FormState,
   formData: FormData,
 ): Promise<FormState> {
   const { t } = await getServerI18n();
-  const { actor, row } = await requireCourierOnboardingAccess("identity");
-
-  if (!row?.applicationId) {
-    return { status: "error", message: t("delivery.courierOnboarding.errors.noApplication") };
-  }
+  const { actor } = await requireCourierOnboardingAccess("verification");
 
   const input = {
     nationalIdNumber: formValue(formData, "nationalIdNumber"),
@@ -387,60 +340,6 @@ export async function courierIdentityStepAction(
     };
   }
 
-  const nationalIdUpload = await readUpload(formData, "nationalId");
-  if (nationalIdUpload.kind !== "ready") {
-    return {
-      status: "error",
-      fieldErrors: { nationalId: emptyUploadMessage(nationalIdUpload.kind, t) },
-      values: echoable(input, []),
-    };
-  }
-
-  const drivingLicenceUpload = await readUpload(formData, "drivingLicence");
-  if (drivingLicenceUpload.kind === "too_large") {
-    return {
-      status: "error",
-      fieldErrors: { drivingLicence: emptyUploadMessage("too_large", t) },
-      values: echoable(input, []),
-    };
-  }
-
-  const documents: Array<{
-    type: DeliveryDocumentType;
-    bytes: Uint8Array;
-    filename: string;
-    contentType: string;
-  }> = [
-    { type: "NATIONAL_ID", ...nationalIdUpload },
-    ...(drivingLicenceUpload.kind === "ready"
-      ? [{ type: "DRIVING_LICENCE" as const, ...drivingLicenceUpload }]
-      : []),
-  ];
-
-  for (const document of documents) {
-    const result = await uploadDocument({
-      ownerId: { courierApplicationId: row.applicationId },
-      capturedById: actor.id,
-      type: document.type,
-      filename: document.filename,
-      bytes: document.bytes,
-      contentType: document.contentType,
-    });
-
-    if (!result.ok) {
-      return {
-        status: "error",
-        fieldErrors: {
-          [document.type === "NATIONAL_ID" ? "nationalId" : "drivingLicence"]: documentErrorMessage(
-            result.error,
-            t,
-          ),
-        },
-        values: echoable(input, []),
-      };
-    }
-  }
-
   await getDatabase().courierProfile.update({
     where: { userId: actor.id },
     data: {
@@ -451,15 +350,20 @@ export async function courierIdentityStepAction(
   });
 
   revalidatePath("/courier/register");
-  redirect(nextHref("identity"));
+  redirect("/courier/register/verification?saved=1");
 }
 
+/**
+ * Sections C and D's answers: the vehicle row and its declared ownership. `SELF` never stores an
+ * owner name, and the conditional owner-name demand is enforced here server-side, not left to the
+ * form. The vehicle captures arrive through the same private upload endpoints as every other slot.
+ */
 export async function courierVehicleStepAction(
   _previous: FormState,
   formData: FormData,
 ): Promise<FormState> {
   const { t } = await getServerI18n();
-  const { actor, row } = await requireCourierOnboardingAccess("vehicle");
+  const { actor } = await requireCourierOnboardingAccess("verification");
 
   const input = {
     vehicleType: formValue(formData, "vehicleType"),
@@ -468,6 +372,8 @@ export async function courierVehicleStepAction(
     vehiclePlateNumber: formValue(formData, "vehiclePlateNumber"),
     vehicleCountryCode: formValue(formData, "vehicleCountryCode"),
     vehicleCapacityKg: formValue(formData, "vehicleCapacityKg"),
+    vehicleOwnerType: formValue(formData, "vehicleOwnerType"),
+    vehicleOwnerName: formValue(formData, "vehicleOwnerName"),
   };
   const parsed = createCourierVehicleStepSchema(t).safeParse(input);
 
@@ -489,20 +395,26 @@ export async function courierVehicleStepAction(
     return { status: "error", message: t("delivery.courierOnboarding.errors.noApplication") };
   }
 
-  // A courier registers the vehicle they deliver with, so re-saving this step replaces the live
-  // row instead of stacking a second one against the unique (countryCode, plateNumber) index.
+  // A courier registers the vehicle they deliver with, so re-saving replaces the live row instead
+  // of stacking a second one against the unique (countryCode, plateNumber) index.
   const existingVehicle = await database.deliveryVehicle.findFirst({
     where: { courierId: profile.id, active: true },
     select: { id: true },
   });
 
+  const borrowed =
+    parsed.data.vehicleOwnerType === "OTHER_PERSON" ||
+    parsed.data.vehicleOwnerType === "OTHER_COMPANY";
+
   const vehicleData = {
     type: parsed.data.vehicleType,
-    make: parsed.data.vehicleMake ?? null,
-    model: parsed.data.vehicleModel ?? null,
-    plateNumber: parsed.data.vehiclePlateNumber ?? null,
+    make: parsed.data.vehicleMake,
+    model: parsed.data.vehicleModel,
+    plateNumber: parsed.data.vehiclePlateNumber,
     capacityKg: parsed.data.vehicleCapacityKg ?? null,
     countryCode: parsed.data.vehicleCountryCode,
+    ownerType: parsed.data.vehicleOwnerType,
+    ownerName: borrowed ? (parsed.data.vehicleOwnerName ?? null) : null,
   };
 
   try {
@@ -533,45 +445,8 @@ export async function courierVehicleStepAction(
     };
   }
 
-  const optionalDocuments: Array<[string, DeliveryDocumentType]> = [
-    ["vehiclePhoto", "VEHICLE_PHOTO"],
-    ["vehicleRegistration", "VEHICLE_REGISTRATION"],
-  ];
-
-  if (row?.applicationId) {
-    for (const [field, type] of optionalDocuments) {
-      const upload = await readUpload(formData, field);
-      if (upload.kind === "empty") continue;
-      if (upload.kind === "too_large") {
-        return {
-          status: "error",
-          fieldErrors: { [field]: emptyUploadMessage("too_large", t) },
-          values: echoable(input, []),
-        };
-      }
-
-      const result = await uploadDocument({
-        ownerId: { courierApplicationId: row.applicationId },
-        capturedById: actor.id,
-        type,
-        filename: upload.filename,
-        bytes: upload.bytes,
-        contentType: upload.contentType,
-      });
-
-      if (!result.ok) {
-        // The vehicle row is already saved, so say which file failed instead of failing the step.
-        return {
-          status: "error",
-          fieldErrors: { [field]: documentErrorMessage(result.error, t) },
-          values: echoable(input, []),
-        };
-      }
-    }
-  }
-
   revalidatePath("/courier/register");
-  redirect(nextHref("vehicle"));
+  redirect("/courier/register/verification?saved=1");
 }
 
 export async function courierServiceStepAction(
@@ -690,7 +565,7 @@ export async function courierReviewStepAction(
     redirect("/courier/register/review");
   }
 
-  const submitted = await submitCourierApplication(row.courierId);
+  const submitted = await submitCourierApplication(row.courierId, { actorId: actor.id });
   if (!submitted.ok) {
     logger.warn("courier.onboarding.submit_rejected", { error: submitted.error });
     return {
@@ -699,11 +574,6 @@ export async function courierReviewStepAction(
       values: { consent: "true" },
     };
   }
-
-  await getDatabase().user.update({
-    where: { id: actor.id },
-    data: { role: "COURIER" },
-  });
 
   try {
     await notifyUser({
@@ -719,7 +589,7 @@ export async function courierReviewStepAction(
   }
 
   revalidatePath("/courier");
-  revalidatePath("/admin/couriers");
+  revalidatePath("/admin/delivery");
   redirect("/courier/register/review?submitted=1");
 }
 

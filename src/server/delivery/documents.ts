@@ -2,7 +2,11 @@ import "server-only";
 
 import crypto from "node:crypto";
 
-import type { DeliveryDocumentType } from "@/generated/prisma/enums";
+import type {
+  DeliveryDocumentType,
+  DocumentCaptureMethod,
+  DocumentCaptureSurface,
+} from "@/generated/prisma/enums";
 import { getDatabase } from "@/server/db/client";
 import { getStorage } from "@/server/storage/object-storage";
 import { logger } from "@/lib/logging/logger";
@@ -23,6 +27,9 @@ export interface UploadDocumentInput {
   bytes: Uint8Array;
   contentType: string;
   capturedById: string;
+  /** Where the capture physically came from, so the Admin panel can show provenance. */
+  captureMethod?: DocumentCaptureMethod | null;
+  captureSurface?: DocumentCaptureSurface | null;
 }
 
 export interface PreparedCourierDocument {
@@ -124,6 +131,8 @@ export async function uploadDocument(
           courierApplicationId: input.ownerId.courierApplicationId ?? null,
           companyId: input.ownerId.companyId ?? null,
           type: document.type,
+          captureMethod: input.captureMethod ?? null,
+          captureSurface: input.captureSurface ?? null,
           storageKey: document.storageKey,
           contentType: document.contentType,
           byteSize: document.byteSize,

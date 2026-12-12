@@ -140,9 +140,11 @@ async function AdminContent() {
           ) : (
             <ul className="divide-y divide-border">
               {courierQueue.map((application) => {
+                const liveVehicle = application.courier.vehicles[0] ?? null;
                 const readiness = evaluateCourierApprovalDocuments({
                   documents: application.documents,
-                  vehicleType: application.courier.vehicles[0]?.type ?? null,
+                  vehicleType: liveVehicle?.type ?? null,
+                  ownerType: liveVehicle?.ownerType ?? null,
                 });
                 const decisions = (
                   [
@@ -171,6 +173,8 @@ async function AdminContent() {
                               })
                             : t("delivery.admin.notSubmitted")}
                         </p>
+                        <CourierLicenceLine courier={application.courier} t={t} />
+                        <CourierOwnershipLine vehicle={liveVehicle} t={t} />
                       </div>
                       <div className="flex flex-col items-end gap-1">
                         <Badge tone="neutral">
@@ -301,6 +305,7 @@ async function AdminContent() {
                       <p className="text-[0.6875rem] text-muted-foreground">
                         {formatDate(document.createdAt)} · {Math.ceil(document.byteSize / 1024)} KB
                       </p>
+                      <ProvenanceBadges document={document} t={t} />
                     </div>
                     <a
                       href={`/api/delivery/documents/${document.id}`}
@@ -494,7 +499,8 @@ function IdentityReviewRow({
   formatDate: ServerI18n["formatDate"];
 }) {
   const slots = identitySlotViews(review.documents);
-  const vehicle = review.courier.vehicles[0]?.type;
+  const liveVehicle = review.courier.vehicles[0] ?? null;
+  const vehicle = liveVehicle?.type;
 
   return (
     <li className="px-4 py-4">
@@ -514,6 +520,8 @@ function IdentityReviewRow({
               {t("delivery.common.address")} · {review.courier.residentialAddress}
             </p>
           ) : null}
+          <CourierLicenceLine courier={review.courier} t={t} />
+          <CourierOwnershipLine vehicle={liveVehicle} t={t} />
           <p className="mt-1 text-[0.6875rem] text-muted-foreground">
             {review.submittedAt
               ? t("delivery.admin.submittedOn", { date: formatDate(review.submittedAt) })
@@ -597,6 +605,7 @@ function IdentitySlotCard({
           <p className="mt-1.5 text-[0.6875rem] text-muted-foreground">
             {formatDate(document.createdAt)} · {Math.ceil(document.byteSize / 1024)} KB
           </p>
+          <ProvenanceBadges document={document} t={t} />
           {document.reviewNote ? (
             <p className="mt-1 text-[0.6875rem] text-muted-foreground">{document.reviewNote}</p>
           ) : null}
@@ -669,6 +678,68 @@ function Kpi({ label, value }: { label: string; value: number }) {
         {value}
       </p>
     </div>
+  );
+}
+
+/**
+ * Where the capture physically came from. A missing pair is a pre-provenance row: the badges stay
+ * silent rather than guessing, so an old upload is never dressed in a live-camera claim.
+ */
+function ProvenanceBadges({
+  document,
+  t,
+}: {
+  document: { captureMethod: string | null; captureSurface: string | null };
+  t: ServerI18n["t"];
+}) {
+  if (!document.captureMethod && !document.captureSurface) return null;
+
+  return (
+    <span className="mt-1.5 flex flex-wrap gap-1">
+      {document.captureMethod ? (
+        <Badge tone="neutral">{t(`delivery.captureMethods.${document.captureMethod}`)}</Badge>
+      ) : null}
+      {document.captureSurface ? (
+        <Badge tone="neutral">{t(`delivery.captureSurfaces.${document.captureSurface}`)}</Badge>
+      ) : null}
+    </span>
+  );
+}
+
+function CourierLicenceLine({
+  courier,
+  t,
+}: {
+  courier: { licenceNumber: string | null; licenceClass: string | null };
+  t: ServerI18n["t"];
+}) {
+  if (!courier.licenceNumber && !courier.licenceClass) return null;
+
+  return (
+    <p className="text-xs text-muted-foreground">
+      {t("delivery.admin.licenceLabel")} ·{" "}
+      <span className="font-mono text-[0.6875rem]">
+        {courier.licenceNumber ?? "—"}
+        {courier.licenceClass ? ` (${courier.licenceClass})` : ""}
+      </span>
+    </p>
+  );
+}
+
+function CourierOwnershipLine({
+  vehicle,
+  t,
+}: {
+  vehicle: { ownerType: string | null; ownerName: string | null } | null;
+  t: ServerI18n["t"];
+}) {
+  if (!vehicle?.ownerType) return null;
+
+  return (
+    <p className="text-xs text-muted-foreground">
+      {t("delivery.admin.ownershipLabel")} · {t(`delivery.ownerTypes.${vehicle.ownerType}`)}
+      {vehicle.ownerName ? ` · ${vehicle.ownerName}` : ""}
+    </p>
   );
 }
 

@@ -903,10 +903,12 @@ export async function listPendingCourierApplications() {
           region: true,
           district: true,
           vendorId: true,
+          licenceNumber: true,
+          licenceClass: true,
           vehicles: {
             where: { active: true },
             orderBy: { createdAt: "desc" },
-            select: { type: true },
+            select: { type: true, ownerType: true, ownerName: true },
           },
           user: { select: { email: true, name: true } },
         },
@@ -949,6 +951,8 @@ export async function listDocumentQueue() {
       contentType: true,
       byteSize: true,
       createdAt: true,
+      captureMethod: true,
+      captureSurface: true,
       courierApplication: {
         select: {
           courier: {
@@ -1012,10 +1016,12 @@ export async function listIdentityReviews() {
           region: true,
           district: true,
           residentialAddress: true,
+          licenceNumber: true,
+          licenceClass: true,
           vehicles: {
             where: { active: true },
             orderBy: { createdAt: "desc" },
-            select: { type: true },
+            select: { type: true, ownerType: true, ownerName: true },
           },
           user: { select: { email: true } },
         },
@@ -1032,6 +1038,8 @@ export async function listIdentityReviews() {
           reviewNote: true,
           reviewedAt: true,
           createdAt: true,
+          captureMethod: true,
+          captureSurface: true,
         },
       },
     },

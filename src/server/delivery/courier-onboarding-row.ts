@@ -52,10 +52,21 @@ export interface CourierOnboardingRow {
     plateNumber: string;
     capacityKg: string;
     countryCode: string;
+    ownerType: string | null;
+    ownerName: string | null;
   } | null;
   serviceAreaCount: number;
   serviceAreas: Array<{ region: string; district: string | null }>;
   documentTypes: string[];
+  /** Every live capture, oldest first, so each slot can report its real server-backed state. */
+  documents: Array<{
+    id: string;
+    type: string;
+    status: string;
+    contentType: string;
+    byteSize: number;
+    createdAt: Date;
+  }>;
 }
 
 export async function loadCourierOnboardingRow(
@@ -90,6 +101,8 @@ export async function loadCourierOnboardingRow(
           plateNumber: true,
           capacityKg: true,
           countryCode: true,
+          ownerType: true,
+          ownerName: true,
         },
         where: { active: true },
         orderBy: { createdAt: "desc" },
@@ -103,7 +116,15 @@ export async function loadCourierOnboardingRow(
           status: true,
           documents: {
             where: { deletedAt: null },
-            select: { type: true },
+            orderBy: { createdAt: "asc" },
+            select: {
+              id: true,
+              type: true,
+              status: true,
+              contentType: true,
+              byteSize: true,
+              createdAt: true,
+            },
           },
         },
       },
@@ -145,6 +166,14 @@ export async function loadCourierOnboardingRow(
       district: area.district,
     })),
     documentTypes: (application?.documents ?? []).map((document) => document.type),
+    documents: (application?.documents ?? []).map((document) => ({
+      id: document.id,
+      type: String(document.type),
+      status: String(document.status),
+      contentType: document.contentType,
+      byteSize: document.byteSize,
+      createdAt: document.createdAt,
+    })),
   };
 }
 
@@ -157,6 +186,8 @@ function liveVehicleOf(
     plateNumber: string | null;
     capacityKg: unknown;
     countryCode: string;
+    ownerType: string | null;
+    ownerName: string | null;
   }>,
 ): CourierOnboardingRow["vehicle"] {
   const vehicle = vehicles[0];
@@ -169,6 +200,8 @@ function liveVehicleOf(
     plateNumber: vehicle.plateNumber ?? "",
     capacityKg: vehicle.capacityKg == null ? "" : String(vehicle.capacityKg),
     countryCode: vehicle.countryCode,
+    ownerType: vehicle.ownerType == null ? null : String(vehicle.ownerType),
+    ownerName: vehicle.ownerName,
   };
 }
 
@@ -177,6 +210,7 @@ export function courierStateOf(row: CourierOnboardingRow | null): CourierOnboard
     return {
       profile: null,
       documentTypes: [],
+      vehicle: null,
       vehicleCount: 0,
       serviceAreaCount: 0,
       submitted: false,
@@ -188,8 +222,21 @@ export function courierStateOf(row: CourierOnboardingRow | null): CourierOnboard
       residentialAddress: row.residentialAddress,
       region: row.region,
       district: row.district,
+      nationalIdNumber: row.nationalIdNumber,
+      licenceNumber: row.licenceNumber,
+      licenceClass: row.licenceClass,
     },
     documentTypes: row.documentTypes,
+    vehicle: row.vehicle
+      ? {
+          type: row.vehicle.type,
+          make: row.vehicle.make,
+          model: row.vehicle.model,
+          plateNumber: row.vehicle.plateNumber,
+          ownerType: row.vehicle.ownerType,
+          ownerName: row.vehicle.ownerName,
+        }
+      : null,
     vehicleCount: row.vehicleCount,
     serviceAreaCount: row.serviceAreaCount,
     submitted: row.applicationStatus !== "DRAFT",

@@ -5,13 +5,14 @@ import {
   createEmailField,
   createNameField,
   createOptionalIsoDateField,
-  createOptionalPlateNumberField,
   createPasswordField,
   createPhoneNumberSchema,
+  createPlateNumberField,
   createVehicleCountryCodeField,
 } from "@/features/identity/validation";
 import {
   COURIER_AVAILABILITY_PREFERENCES,
+  COURIER_VEHICLE_OWNER_TYPES,
   COURIER_VEHICLE_TYPES,
 } from "@/features/delivery/courier-onboarding";
 
@@ -106,22 +107,60 @@ export const createCourierIdentityStepSchema = (t: Translator) =>
     licenceClass: optionalText(t, 24),
   });
 
+/**
+ * Every vehicle answer is mandatory: the review pack has to identify the vehicle, so an unnamed or
+ * unplated row is undecidable. Capacity and country keep their friendlier rules.
+ */
 export const createCourierVehicleStepSchema = (t: Translator) =>
-  z.object({
-    vehicleType: z.enum(COURIER_VEHICLE_TYPES, { error: t("validation.chooseVehicleType") }),
-    vehicleMake: optionalText(t, 80),
-    vehicleModel: optionalText(t, 80),
-    vehiclePlateNumber: createOptionalPlateNumberField(t),
-    vehicleCountryCode: createVehicleCountryCodeField(t),
-    vehicleCapacityKg: z.preprocess(
-      (value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
-      z.coerce
-        .number({ error: t("validation.numberRequired") })
-        .positive({ error: t("validation.capacityMustBePositive") })
-        .max(100000, { error: t("validation.maxCharacters", { max: 100000 }) })
-        .optional(),
-    ),
-  });
+  z
+    .object({
+      vehicleType: z.enum(COURIER_VEHICLE_TYPES, { error: t("validation.chooseVehicleType") }),
+      vehicleMake: z
+        .string()
+        .trim()
+        .min(2, { error: t("validation.minCharacters", { min: 2 }) })
+        .max(80, { error: t("validation.maxCharacters", { max: 80 }) }),
+      vehicleModel: z
+        .string()
+        .trim()
+        .min(2, { error: t("validation.minCharacters", { min: 2 }) })
+        .max(80, { error: t("validation.maxCharacters", { max: 80 }) }),
+      vehiclePlateNumber: createPlateNumberField(t),
+      vehicleCountryCode: createVehicleCountryCodeField(t),
+      vehicleCapacityKg: z.preprocess(
+        (value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
+        z.coerce
+          .number({ error: t("validation.numberRequired") })
+          .positive({ error: t("validation.capacityMustBePositive") })
+          .max(100000, { error: t("validation.maxCharacters", { max: 100000 }) })
+          .optional(),
+      ),
+      vehicleOwnerType: z.enum(COURIER_VEHICLE_OWNER_TYPES, {
+        error: t("validation.chooseOwnerType"),
+      }),
+      vehicleOwnerName: optionalText(t, 120),
+    })
+    // Ownership decides whether an owner name belongs on the row at all: a courier's own vehicle
+    // must not carry one, and a borrowed vehicle cannot be authorised without naming its owner.
+    .superRefine((value, ctx) => {
+      const borrowed =
+        value.vehicleOwnerType === "OTHER_PERSON" || value.vehicleOwnerType === "OTHER_COMPANY";
+
+      if (borrowed && !value.vehicleOwnerName) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["vehicleOwnerName"],
+          message: t("validation.ownerNameRequired"),
+        });
+      }
+      if (!borrowed && value.vehicleOwnerName) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["vehicleOwnerName"],
+          message: t("validation.ownerNameNotAllowed"),
+        });
+      }
+    });
 
 export const createCourierServiceStepSchema = (t: Translator) =>
   z.object({
@@ -145,9 +184,4 @@ export const createCourierServiceStepSchema = (t: Translator) =>
     ),
     serviceAreas: optionalText(t, 600),
     experienceNote: optionalText(t, 1000),
-  });
-
-export const createCourierReviewStepSchema = (t: Translator) =>
-  z.object({
-    consent: z.literal("true", { error: t("delivery.courierOnboarding.errors.consentRequired") }),
   });

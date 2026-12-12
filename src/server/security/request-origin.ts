@@ -87,10 +87,11 @@ export function isSameOriginWrite(request: OriginBearingRequest): boolean {
  *
  * Order, therefore:
  *
- * 1. production: the configured site URL, when it is a real origin and not loopback;
- * 2. the address this request came to (`X-Forwarded-Host` then `Host`), when it is not loopback —
- *    which is the normal production path when no URL is configured, and the normal development
- *    path when the studio is already open at a LAN or tunnel address;
+ * 1. production: the configured site URL alone, when it is a real origin and not loopback — and no
+ *    configured URL means no link, never a header-derived one, because `Host` and `X-Forwarded-Host`
+ *    are attacker content and this function decides where a live code is mailed;
+ * 2. development: the address the request came to (`X-Forwarded-Host` then `Host`), when it is not
+ *    loopback — the honest value behind a tunnel or a LAN address the developer typed on purpose;
  * 3. development only: this machine's own network address, on the port the dev server is answering,
  *    so a QR minted from a `localhost` tab still opens on the phone;
  * 4. otherwise `null`, and the caller fails closed rather than printing an unscannable code.
@@ -118,23 +119,20 @@ export function scannableOrigin(input: {
   const host = forwardedHost ?? hostOf(headers.get("host"));
   const forwardedProto = normalizedProto(headers.get("x-forwarded-proto"));
 
-  // A deployment's own configuration is the authority: it is the domain the seller's phone can
-  // reach from anywhere, and it cannot be changed by the request in front of it.
-  if (production && configured && !isLoopbackHostname(configured.hostname)) {
-    return configured.origin;
+  // A deployment's own configuration is the only authority production has. Without it, every
+  // production address the function could name came from a request header, and a QR built that way
+  // is a token delivered to whoever owns that host — so an unconfigured production fails closed
+  // instead, and the operator sees no link rather than a wrong one.
+  if (production) {
+    return configured && !isLoopbackHostname(configured.hostname) ? configured.origin : null;
   }
 
   if (host && !isLoopbackHostname(host)) {
-    // Behind a TLS terminator the forwarded protocol is the public one; a plain local server has
-    // no such header and no certificate, so assuming https there produces a link that fails on the
-    // first tap with a certificate error.
-    const protocol = forwardedProto ?? (production ? "https" : "http");
+    // A plain local server has no TLS terminator and no certificate, so the forwarded protocol is
+    // only believed when a proxy actually sent one; otherwise the link is http and works on the LAN.
+    const protocol = forwardedProto ?? "http";
     return `${protocol}://${host}`;
   }
-
-  // The tab is open at a loopback name. In production that means a health check or a probe, and a
-  // LAN address would be both wrong and a leak, so the caller is told there is no link to show.
-  if (production) return null;
 
   const address = (input.lan ?? lanAddresses())[0];
   const port = portOf(host);

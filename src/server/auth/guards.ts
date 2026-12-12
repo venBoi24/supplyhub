@@ -275,10 +275,17 @@ export async function requireCourierReviewAccess() {
 }
 
 /**
- * Read access to the courier registration surface
+ * Read access to the courier registration surface.
+ *
+ * `returnTo` lets the verification page keep a scanned handoff token inside the sign-in destination,
+ * so a phone that walks away from a desk with a QR has nothing but `?handoff=` to identify itself,
+ * and the token must survive the login redirect to still be spendable.
  */
-export async function requireCourierOnboardingAccess(step: CourierOnboardingStep) {
-  const actor = await requireActor(`/courier/register/${step}`);
+export async function requireCourierOnboardingAccess(
+  step: CourierOnboardingStep,
+  returnTo?: string,
+) {
+  const actor = await requireActor(returnTo ?? courierOnboardingHref(step));
 
   if (actor.role !== "CUSTOMER" && actor.role !== "COURIER") {
     redirect("/account?denied=courier");

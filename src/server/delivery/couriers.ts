@@ -288,25 +288,49 @@ export async function createCourierAccount(
   return account;
 }
 
+/**
+ * The two facts that make someone a delivery partner are written together: the application leaves
+ * DRAFT and the account takes the courier role. Split across requests, either half can succeed on
+ * its own — a courier role whose application is still a draft. The profile is read inside the
+ * transaction so a stranger can never hand in someone else’s application. The notification is
+ * deliberately left outside: a write transaction does not wait on email.
+ */
 export async function submitCourierApplication(
   courierId: string,
+  input: { actorId: string },
 ): Promise<{ ok: boolean; error?: string }> {
   const db = getDatabase();
-  const app = await db.courierApplication.findFirst({
-    where: { courierId },
-    orderBy: { createdAt: "desc" },
-  });
-  if (!app) return { ok: false, error: "no_application" };
-
   const submittedAt = new Date();
-  await db.courierApplication.update({
-    where: { id: app.id },
-    data: { status: "PENDING_REVIEW", submittedAt },
+
+  const submitted = await db.$transaction(async (tx) => {
+    const profile = await tx.courierProfile.findUnique({
+      where: { id: courierId },
+      select: { userId: true, vendorId: true },
+    });
+    if (!profile || profile.userId !== input.actorId) return null;
+
+    const app = await tx.courierApplication.findFirst({
+      where: { courierId },
+      orderBy: { createdAt: "desc" },
+      select: { id: true },
+    });
+    if (!app) return null;
+
+    await tx.courierApplication.update({
+      where: { id: app.id },
+      data: { status: "PENDING_REVIEW", submittedAt },
+    });
+
+    await tx.user.update({ where: { id: profile.userId }, data: { role: "COURIER" } });
+
+    return app;
   });
 
-  await announceReviewRequest(app.id, courierId, submittedAt);
+  if (!submitted) return { ok: false, error: "no_application" };
 
-  logger.info("courier.application.submitted", { courierId, applicationId: app.id });
+  await announceReviewRequest(submitted.id, courierId, submittedAt);
+
+  logger.info("courier.application.submitted", { courierId, applicationId: submitted.id });
   return { ok: true };
 }
 
@@ -414,7 +438,7 @@ export async function reviewCourierApplication(
           vehicles: {
             where: { active: true },
             orderBy: { createdAt: "desc" },
-            select: { type: true },
+            select: { type: true, ownerType: true },
           },
         },
       },
@@ -438,6 +462,7 @@ export async function reviewCourierApplication(
     const readiness = evaluateCourierApprovalDocuments({
       documents: app.documents,
       vehicleType: app.courier.vehicles[0]?.type ?? null,
+      ownerType: app.courier.vehicles[0]?.ownerType ?? null,
     });
     if (!readiness.ready) {
       return {

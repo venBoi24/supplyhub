@@ -103,7 +103,8 @@
     },
     "tripOne": "trajet",
     "tripMany": "trajets",
-    "reason": "Motif"
+    "reason": "Motif",
+    "selectPlaceholder": "Sélectionner…"
   },
   "announcement": {
     "short": "Catalogue d'aperçu · données de démonstration",
@@ -864,6 +865,7 @@
     "passwordRequired": "Saisissez votre mot de passe.",
     "passwordsDoNotMatch": "Les mots de passe ne correspondent pas.",
     "phoneWithCountryCode": "Saisissez un numéro de téléphone avec son indicatif pays.",
+    "plateRequired": "Saisissez le numéro de plaque du véhicule.",
     "phoneDigits": "Utilisez 7 à 15 chiffres et incluez l’indicatif pays.",
     "linkInvalid": "Ce lien est invalide ou incomplet.",
     "addAtLeastOneUnit": "Ajoutez au moins une unité.",
@@ -959,7 +961,10 @@
     "objectGone": "L’objet que vous modifiez n’existe plus.",
     "handleTaken": "Cette adresse web est déjà prise.",
     "shipmentReferenceInvalid": "Cette livraison est introuvable.",
-    "courierReferenceInvalid": "Ce livreur est introuvable."
+    "courierReferenceInvalid": "Ce livreur est introuvable.",
+    "chooseOwnerType": "Choisissez le propriétaire du véhicule.",
+    "ownerNameRequired": "Indiquez le nom du propriétaire du véhicule.",
+    "ownerNameNotAllowed": "Retirez le nom du propriétaire — ce véhicule vous appartient."
   },
   "studio": {
     "nav": "Navigation du studio",
@@ -2135,7 +2140,8 @@
         "identity": "Documents d'identité",
         "vehicle": "Véhicule",
         "service": "Zones de service",
-        "review": "Vérifier et envoyer"
+        "review": "Vérifier et envoyer",
+        "verification": "Vérification"
       },
       "stepOf": "Étape {current} sur {total} : {step}",
       "progressAria": "Progression de l'inscription : {done} étapes sur {total} terminées",
@@ -2185,7 +2191,11 @@
         "consentRequired": "Confirmez que vos informations sont exactes avant d'envoyer.",
         "stepIncomplete": "Terminez l'étape {step} avant d'envoyer.",
         "stepIncompleteShort": "Cette étape n'est pas encore terminée."
-      }
+      },
+      "verificationTitle": "Vérifiez votre identité et votre véhicule",
+      "verificationIntro": "Téléversez vos documents d'identité et de véhicule, puis terminez la vérification par selfie en direct.",
+      "saveDetails": "Enregistrer",
+      "stepSaved": "Informations enregistrées."
     },
     "courierName": "Nom du livreur",
     "couriersOnline": "Livreurs en ligne",
@@ -2491,7 +2501,9 @@
       "resubmission": "Demander une nouvelle soumission",
       "submittedOn": "Soumis le {date}",
       "notSubmitted": "Non soumis",
-      "identityQueue": "Vérifications d'identité ({count})"
+      "identityQueue": "Vérifications d'identité ({count})",
+      "licenceLabel": "Permis",
+      "ownershipLabel": "Propriété du véhicule"
     },
     "documentTypes": {
       "PROFILE_PHOTO": "Photo de profil",
@@ -2504,7 +2516,8 @@
       "OTHER": "Autre document",
       "NATIONAL_ID_FRONT": "Carte d'identité nationale (recto)",
       "NATIONAL_ID_BACK": "Carte d'identité nationale (verso)",
-      "SELFIE": "Selfie en direct"
+      "SELFIE": "Selfie en direct",
+      "VEHICLE_AUTHORIZATION": "Autorisation du propriétaire"
     },
     "reasons": {
       "BUYER_UNAVAILABLE": "Acheteur indisponible",
@@ -2877,7 +2890,124 @@
     "noteToPickup": "Le livreur se dirige vers votre studio.",
     "noteAtPickup": "Le livreur est au point de retrait.",
     "noteTransit": "Le colis est en route vers l’acheteur.",
-    "noteDelivered": "L’acheteur a reçu le colis."
+    "noteDelivered": "L’acheteur a reçu le colis.",
+    "ownerTypes": {
+      "SELF": "Ce véhicule est à moi",
+      "OTHER_PERSON": "Appartient à une autre personne",
+      "OTHER_COMPANY": "Appartient à une entreprise"
+    },
+    "licenceClassPlaceholder": "p. ex. A, B, C",
+    "verification": {
+      "slots": {
+        "NATIONAL_ID_FRONT": "Carte nationale d'identité — recto",
+        "NATIONAL_ID_BACK": "Carte nationale d'identité — verso",
+        "SELFIE": "Selfie",
+        "DRIVING_LICENCE": "Permis de conduire",
+        "VEHICLE_PHOTO": "Photo du véhicule",
+        "VEHICLE_REGISTRATION": "Carte grise du véhicule",
+        "VEHICLE_AUTHORIZATION": "Autorisation du propriétaire"
+      },
+      "hints": {
+        "NATIONAL_ID_FRONT": "Photographiez le recto de votre carte nationale ; tous les détails doivent être lisibles.",
+        "NATIONAL_ID_BACK": "Photographiez le verso de votre carte nationale ou téléversez un scan net.",
+        "SELFIE": "Prenez une photo live de votre visage, bien éclairé — pas de photo de la galerie.",
+        "DRIVING_LICENCE": "Photographiez votre permis de conduire ou téléversez un scan net.",
+        "VEHICLE_PHOTO": "Photographiez le véhicule entier, plaque d'immatriculation visible.",
+        "VEHICLE_REGISTRATION": "Téléversez le certificat d'immatriculation du véhicule.",
+        "VEHICLE_AUTHORIZATION": "Téléversez une lettre signée du propriétaire vous autorisant à livrer avec ce véhicule."
+      },
+      "statuses": {
+        "APPROVED": "Approuvé",
+        "PENDING_REVIEW": "En attente d'examen",
+        "REPLACEMENT_REQUIRED": "Remplacement requis",
+        "MISSING": "Manquant"
+      },
+      "receivedOn": "Reçu le {date}",
+      "uploading": "Téléversement… {percent} %",
+      "continueOnPhone": "Continuer sur le téléphone",
+      "takeLiveSelfie": "Prendre un selfie en direct",
+      "newCode": "Nouveau code",
+      "uploadFromComputer": "Téléverser depuis cet ordinateur",
+      "minting": "Préparation du code…",
+      "qrAria": "QR code pour capturer {label} sur votre téléphone",
+      "scanWithPhone": "Scannez ce code avec la caméra de votre téléphone.",
+      "phoneOpened": "Ouvert sur votre téléphone.",
+      "phoneCapturing": "Capture en cours sur le téléphone…",
+      "codeExpiresIn": "Expire dans {seconds}",
+      "cancelCode": "Annuler ce code",
+      "checkingAgain": "Toujours en attente — nouvelle vérification dans {seconds} s.",
+      "codeExpired": "Ce code a expiré.",
+      "codeCancelled": "Ce code a été annulé.",
+      "receivedOnPhone": "Reçu depuis votre téléphone.",
+      "copyLink": "Copier le lien",
+      "linkCopied": "Lien copié",
+      "licenceRequiredHint": "Votre type de véhicule exige un permis de conduire.",
+      "documentsRemaining": "{count} document(s) encore à capturer.",
+      "incompleteHint": "Terminez les sections ci-dessus pour continuer.",
+      "vehicleTypeLabel": "Type de véhicule",
+      "ownerTypeLabel": "À qui appartient le véhicule ?",
+      "ownerNameLabel": "Nom du propriétaire",
+      "chooseOwnerType": "Choisir un propriétaire",
+      "camera": {
+        "livePreview": "Aperçu en direct",
+        "capture": "Prendre la photo"
+      },
+      "sections": {
+        "identity": "Identité",
+        "identityHint": "Votre carte nationale d'identité et un selfie en direct.",
+        "licence": "Permis",
+        "licenceHint": "Facultatif pour les vélos et les véhicules sans permis.",
+        "vehicle": "Véhicule",
+        "vehicleHint": "Le véhicule avec lequel vous livrez et la preuve que vous pouvez l'utiliser.",
+        "ownership": "Propriété",
+        "ownershipHint": "Le véhicule appartient à autrui ; ajoutez son autorisation écrite."
+      },
+      "handoff": {
+        "title": "Capturer avec votre téléphone",
+        "intro": "Vous terminez la vérification de {courierName}.",
+        "deskHint": "Votre ordinateur se met à jour dès la réception de la capture.",
+        "finishHint": "Quand « reçu » s'affiche, retournez à votre ordinateur et continuez.",
+        "claimed": "Ce lien a déjà été utilisé sur cet appareil.",
+        "other-account": "Ce lien appartient à un autre compte de livreur. Connectez-vous au compte qui l'a créé.",
+        "invalid": "Ce lien a expiré ou a été annulé. Générez un nouveau code sur votre ordinateur.",
+        "backToVerification": "Aller à la vérification"
+      },
+      "errors": {
+        "unauthenticated": "Veuillez vous reconnecter.",
+        "cross-origin": "Cette requête provient d’un autre site.",
+        "bad_slot": "Emplacement de capture inconnu.",
+        "bad_surface": "Cet appareil ne peut pas démarrer une capture par téléphone.",
+        "bad_token": "Ce lien de capture n'est pas valide.",
+        "no_handoff": "Ce lien de capture est déjà fermé.",
+        "malformed": "La requête de téléversement était invalide.",
+        "unknown_slot": "Type de document inconnu.",
+        "bad_provenance": "Le selfie doit venir de la caméra live d'un téléphone.",
+        "empty_file": "Le fichier était vide — choisissez-le à nouveau.",
+        "too_large": "Fichier trop volumineux (15 Mo max.).",
+        "file_too_large": "Fichier trop volumineux (15 Mo max.).",
+        "invalid_content_type": "Seuls les fichiers JPEG, PNG, WebP ou PDF sont acceptés.",
+        "invalid_file_extension": "Ce type de fichier n'est pas pris en charge.",
+        "invalid_file_signature": "Le contenu du fichier ne correspond pas à son type.",
+        "no_application": "Aucune demande de livreur pour ce compte.",
+        "suspended": "Cette demande de livreur est suspendue.",
+        "documents_frozen": "Les documents sont verrouillés après la soumission.",
+        "step_closed": "Cette étape d'inscription est fermée.",
+        "handoff_closed": "Le lien de capture n'est plus actif. Générez un nouveau code.",
+        "rate_limited": "Trop de tentatives — réessayez plus tard.",
+        "storage": "Échec du stockage. Veuillez réessayer.",
+        "offline": "Vous semblez hors ligne. Vérifiez votre connexion.",
+        "unavailable": "Le service de capture est indisponible pour le moment."
+      }
+    },
+    "captureMethods": {
+      "CAMERA": "Caméra live",
+      "FILE_UPLOAD": "Fichier téléversé"
+    },
+    "captureSurfaces": {
+      "DESKTOP": "Ordinateur",
+      "MOBILE_DIRECT": "Téléphone",
+      "MOBILE_HANDOFF": "Téléphone (lien QR)"
+    }
   },
   "error": {
     "backToCatalog": "Retour au catalogue",
