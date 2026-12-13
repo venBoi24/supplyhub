@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   ClipboardList,
   FileWarning,
+  FlaskConical,
   History,
   IdCard,
   ShieldCheck,
@@ -14,6 +15,8 @@ import Link from "next/link";
 import { Suspense } from "react";
 
 import { ActionForm } from "@/components/delivery/action-form";
+import { MatchingHeartbeat } from "@/components/delivery/matching-heartbeat";
+import { OfferCountdown } from "@/components/delivery/offer-countdown";
 import { ShipmentStatusBadge } from "@/components/delivery/shipment-status-badge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -154,6 +157,7 @@ async function CourierContent() {
 
   return (
     <>
+      <MatchingHeartbeat />
       <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0">
           <h1 className="font-display text-2xl font-semibold tracking-[-0.03em] text-balance sm:text-[1.75rem]">
@@ -164,6 +168,14 @@ async function CourierContent() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {process.env.NODE_ENV !== "production" ? (
+            <Button asChild variant="secondary" size="sm">
+              <Link href="/courier/preview">
+                <FlaskConical className="size-4" aria-hidden="true" />
+                {t("delivery.preview.courier.pageTitle")}
+              </Link>
+            </Button>
+          ) : null}
           <Button asChild variant="secondary" size="sm">
             <Link href="/courier/details">
               <IdCard className="size-4" aria-hidden="true" />
@@ -513,6 +525,11 @@ async function CourierContent() {
                           )}{" "}
                           · {t("delivery.common.packages", { count: offer.shipment.packageCount })}
                         </p>
+                        {offer.expiresAt ? (
+                          <div className="mt-1.5">
+                            <OfferCountdown expiresAt={offer.expiresAt.toISOString()} />
+                          </div>
+                        ) : null}
                       </div>
                       <div className="flex flex-wrap gap-2">
                         <ActionForm

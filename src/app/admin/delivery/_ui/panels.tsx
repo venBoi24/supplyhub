@@ -140,6 +140,7 @@ const DELIVERY_NAV = [
     labelKey: "delivery.admin.navSellerManagedDrivers",
   },
   { href: "/admin/delivery/shipments", labelKey: "delivery.admin.navShipments" },
+  { href: "/admin/delivery/disputes", labelKey: "delivery.admin.navDisputes" },
   { href: "/admin/delivery/reviews", labelKey: "delivery.admin.navReviews" },
   { href: "/admin/delivery/audit", labelKey: "delivery.admin.navAudit" },
 ] as const;
@@ -256,10 +257,14 @@ export function DetailLine({ label, value }: { label: string; value: React.React
   );
 }
 
-/** `delivery.statuses.document.*` covers every non-missing outcome verbatim. */
+/**
+ * `delivery.statuses.document.*` covers every stored status; `SATISFIED` is the gate's word for an
+ * `APPROVED` capture and shares that label.
+ */
 export function documentGateState(check: DocumentCheck, t: ServerI18n["t"]): string {
   if (!check.mandatory) return t("delivery.documentGate.notRequired");
   if (check.outcome === "MISSING") return t("delivery.documentGate.missing");
+  if (check.outcome === "SATISFIED") return t("delivery.statuses.document.APPROVED");
   return t(`delivery.statuses.document.${check.outcome}`);
 }
 

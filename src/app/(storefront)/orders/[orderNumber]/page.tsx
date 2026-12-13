@@ -325,9 +325,14 @@ async function OrderContent({
               <div className="flex items-baseline justify-between gap-4">
                 <dt className="text-muted-foreground">{t("common.shipping")}</dt>
                 <dd className="text-muted-foreground">
-                  {order.shippingTotalCents > 0
-                    ? formatMoney(order.shippingTotalCents, order.currency)
-                    : t("common.notCalculated")}
+                  {order.shippingTotalCents > 0 ? (
+                    <>
+                      {formatMoney(order.shippingTotalCents, order.currency)} ·{" "}
+                      {t("common.paidToDeliveryPerson")}
+                    </>
+                  ) : (
+                    t("common.notCalculated")
+                  )}
                 </dd>
               </div>
               <div className="flex items-baseline justify-between gap-4">
@@ -345,6 +350,11 @@ async function OrderContent({
                 {formatMoney(order.totalCents, order.currency)}
               </p>
             </div>
+            {order.shippingTotalCents > 0 ? (
+              <p className="mt-3 text-xs leading-5 text-muted-foreground">
+                {t("delivery.buyer.feePayDirect")}
+              </p>
+            ) : null}
           </section>
 
           <div className="flex flex-col gap-2">

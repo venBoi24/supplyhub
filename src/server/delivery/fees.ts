@@ -69,6 +69,8 @@ export interface RecordDeliveryFeeInput {
   /** Decimal string at the boundary, never a float. */
   actualFee: string;
   collectionMethod: DeliveryFeeCollectionMethod;
+  /** Optional evidence reference from the direct payment (e.g. a mobile-money receipt). */
+  transactionReference?: string | null;
   /**
    * Set only by the OTP completion path, together with the verified proof row. The
    * fallback path (a fee recorded before or without the code) stays `PENDING`.
@@ -122,9 +124,13 @@ export async function recordDeliveryFee(input: RecordDeliveryFeeInput): Promise<
   }
 
   const now = new Date();
+  // `undefined` leaves an already-recorded reference untouched on the update path.
+  const transactionReference =
+    input.transactionReference === undefined ? undefined : (input.transactionReference ?? null);
   const data = {
     actualFee: input.actualFee,
     collectionMethod: input.collectionMethod,
+    transactionReference,
     confirmationStatus: confirm ? ("CONFIRMED" as const) : ("PENDING" as const),
     confirmedAt: confirm ? now : null,
     otpProofId: input.otpProofId ?? null,
@@ -216,6 +222,69 @@ export async function getDeliveryFeeView(shipmentId: string): Promise<{
     collectionMethod: shipment.deliveryFeeRecord?.collectionMethod ?? null,
     confirmed: shipment.deliveryFeeRecord?.confirmationStatus === "CONFIRMED",
   };
+}
+
+/**
+ * Confirm the fee record the courier wrote before requesting the completion code. Only the
+ * exact verified OTP proof for this shipment may confirm it, and the record must already
+ * carry the reported amount and method — there is no path from an empty record to CONFIRMED.
+ */
+export async function confirmDeliveryFeeWithProof(input: {
+  shipmentId: string;
+  proofId: string;
+  actorId: string;
+}): Promise<FeeOutcome> {
+  const db = getDatabase();
+
+  const proof = await db.deliveryProof.findUnique({
+    where: { id: input.proofId },
+    select: { shipmentId: true, otpVerifiedAt: true },
+  });
+  if (!proof || proof.shipmentId !== input.shipmentId || !proof.otpVerifiedAt) {
+    return { ok: false, error: "proof_required" };
+  }
+
+  const existing = await db.deliveryFeeRecord.findUnique({
+    where: { shipmentId: input.shipmentId },
+    select: { id: true, confirmationStatus: true, actualFee: true, collectionMethod: true },
+  });
+  if (!existing) return { ok: false, error: "fee_required" };
+  if (existing.actualFee === null || !existing.collectionMethod) {
+    return { ok: false, error: "fee_required" };
+  }
+  if (existing.confirmationStatus === "CONFIRMED") {
+    return { ok: true, feeRecordId: existing.id };
+  }
+
+  try {
+    await db.deliveryFeeRecord.update({
+      where: { id: existing.id },
+      data: {
+        confirmationStatus: "CONFIRMED",
+        confirmedAt: new Date(),
+        otpProofId: input.proofId,
+      },
+    });
+  } catch (error) {
+    // The unique proof link refuses a second confirmation through a different proof.
+    if (isCourierUniqueError(error)) return { ok: false, error: "fee_already_confirmed" };
+    throw error;
+  }
+
+  await auditDelivery(db, {
+    actorId: input.actorId,
+    action: "DELIVERY_FEE_CONFIRMED",
+    targetType: "delivery_fee",
+    targetId: existing.id,
+    metadata: {
+      shipmentId: input.shipmentId,
+      collectionMethod: existing.collectionMethod,
+      confirmationStatus: "CONFIRMED",
+    },
+  });
+
+  logger.info("delivery.fee.confirmed", { shipmentId: input.shipmentId });
+  return { ok: true, feeRecordId: existing.id };
 }
 
 /** Decimal(12,2) at most: plain digits, optionally two places. */

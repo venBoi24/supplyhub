@@ -2,22 +2,30 @@ import type { Metadata } from "next";
 import {
   ClipboardCheck,
   FileCheck2,
+  Flag,
+  Handshake,
   IdCard,
+  MapPinned,
+  PackageSearch,
   ShieldCheck,
   Store,
   Truck,
   UserCog,
   Users,
 } from "lucide-react";
+import Link from "next/link";
 import { Suspense } from "react";
 
 import { ActionForm } from "@/components/delivery/action-form";
+import { ShipmentStatusBadge } from "@/components/delivery/shipment-status-badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { expireAssignmentsAction } from "@/features/delivery/actions";
 import {
+  getDeliveryOpsCounts,
   getDeliveryOverview,
   listDocumentQueue,
   listIdentityReviews,
+  listLiveShipments,
   listPendingCompanyApplications,
   listPendingCourierApplications,
 } from "@/server/delivery/queries";
@@ -44,15 +52,18 @@ export default function AdminDeliveryPage() {
 }
 
 async function AdminContent() {
-  const { t } = await getServerI18n();
+  const { t, formatTime } = await getServerI18n();
   await requireAdmin();
-  const [overview, courierQueue, companyQueue, documents, identityReviews] = await Promise.all([
-    getDeliveryOverview(),
-    listPendingCourierApplications(),
-    listPendingCompanyApplications(),
-    listDocumentQueue(),
-    listIdentityReviews(),
-  ]);
+  const [overview, courierQueue, companyQueue, documents, identityReviews, ops, live] =
+    await Promise.all([
+      getDeliveryOverview(),
+      listPendingCourierApplications(),
+      listPendingCompanyApplications(),
+      listDocumentQueue(),
+      listIdentityReviews(),
+      getDeliveryOpsCounts(),
+      listLiveShipments(),
+    ]);
 
   return (
     <div className="px-4 py-6 sm:px-6 lg:px-8">
@@ -76,11 +87,16 @@ async function AdminContent() {
 
       <DeliveryNav active="/admin/delivery" t={t} />
 
-      <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-5">
         <KpiTile
           href="/admin/delivery/shipments?scope=active"
           label={t("delivery.admin.kpiActive")}
           value={overview.activeShipments}
+        />
+        <KpiTile
+          href="/admin/delivery/shipments?scope=matching"
+          label={t("delivery.admin.kpiMatching")}
+          value={overview.matchingShipments}
         />
         <KpiTile
           href="/admin/delivery/shipments?scope=delivered"
@@ -163,6 +179,14 @@ async function AdminContent() {
         >
           <ul className="divide-y divide-border">
             <SummaryRow
+              icon={PackageSearch}
+              label={t("delivery.admin.kpiMatching")}
+              hint={t("delivery.preview.admin.matchingHint")}
+              value={overview.matchingShipments}
+              href="/admin/delivery/shipments?scope=matching"
+              linkLabel={t("delivery.admin.viewAll")}
+            />
+            <SummaryRow
               icon={Truck}
               label={t("delivery.admin.inTransitActive")}
               value={overview.activeShipments}
@@ -181,6 +205,90 @@ async function AdminContent() {
               label={t("delivery.admin.failedReturned")}
               value={overview.failed}
               href="/admin/delivery/shipments?scope=failed"
+              linkLabel={t("delivery.admin.viewAll")}
+            />
+          </ul>
+        </Section>
+      </div>
+
+      <div className="mt-3">
+        <Section
+          icon={MapPinned}
+          title={t("delivery.admin.liveTracking")}
+          action={
+            <SectionLink
+              href="/admin/delivery/shipments?scope=active"
+              label={t("delivery.admin.viewAll")}
+            />
+          }
+        >
+          {live.length === 0 ? (
+            <p className="px-4 py-8 text-center text-xs text-muted-foreground">
+              {t("delivery.admin.liveEmpty")}
+            </p>
+          ) : (
+            <ul className="divide-y divide-border">
+              {live.map((shipment) => {
+                const courier = shipment.assignments[0]?.courier ?? null;
+                const fixAt = courier?.lastLocationAt ?? null;
+
+                return (
+                  <li key={shipment.id}>
+                    <Link
+                      href={`/admin/delivery/shipments/${shipment.id}`}
+                      className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3.5 transition-colors hover:bg-surface-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset"
+                    >
+                      <span className="min-w-0 flex-1">
+                        <span className="block font-mono text-xs font-medium tabular-nums">
+                          {shipment.shipmentNumber}
+                        </span>
+                        <span className="block text-xs text-muted-foreground">
+                          {shipment.vendor.name} → {shipment.dropoffCity}
+                        </span>
+                      </span>
+                      <span className="text-xs text-muted-foreground">
+                        {courier?.legalName ?? t("delivery.admin.notAssigned")}
+                      </span>
+                      <span className="text-[0.6875rem] text-muted-foreground tabular-nums">
+                        {fixAt
+                          ? t("delivery.admin.liveUpdated", { time: formatTime(fixAt) })
+                          : t("delivery.admin.liveNoFix")}
+                      </span>
+                      <ShipmentStatusBadge status={shipment.status} t={t} />
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </Section>
+      </div>
+
+      <div className="mt-3">
+        <Section icon={Flag} title={t("delivery.admin.opsTitle")}>
+          <ul className="divide-y divide-border">
+            <SummaryRow
+              icon={Flag}
+              label={t("delivery.admin.opsOpenDisputes")}
+              hint={t("delivery.admin.opsOpenDisputesHint")}
+              value={ops.openDisputes}
+              href="/admin/delivery/disputes"
+              linkLabel={t("delivery.admin.viewAll")}
+            />
+            <SummaryRow
+              icon={Handshake}
+              label={t("delivery.admin.opsPendingHandovers")}
+              hint={t("delivery.admin.opsPendingHandoversHint")}
+              value={ops.pendingHandovers}
+              href="/admin/delivery/shipments?scope=active"
+              linkLabel={t("delivery.admin.viewAll")}
+            />
+            <SummaryRow
+              icon={ClipboardCheck}
+              label={t("delivery.admin.opsAwaitingCompletion")}
+              hint={t("delivery.admin.opsAwaitingCompletionHint")}
+              value={ops.awaitingCompletion}
+              href="/admin/delivery/shipments?scope=active"
               linkLabel={t("delivery.admin.viewAll")}
             />
           </ul>

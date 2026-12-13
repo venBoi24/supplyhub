@@ -225,6 +225,44 @@ describe.runIf(Boolean(connectionString))("checkout against PostgreSQL", () => {
     ).toBe(1);
   });
 
+  it("records the delivery fee without adding it to the order total", async () => {
+    const cartId = await createCart([{ productId: carafe, quantity: 1 }]);
+    await database.vendor.update({
+      where: { id: vendorIds[0] },
+      data: { latitude: "-6.7924", longitude: "39.2083" },
+    });
+
+    try {
+      const placed = await placeOrder(database, {
+        customerId: checkoutCustomer,
+        cartId,
+        address: {
+          ...address,
+          deliveryMethod: "DELIVERY",
+          customerLatitude: -6.8,
+          customerLongitude: 39.21,
+        },
+        reservationMinutes: 15,
+      });
+
+      const order = await database.order.findUniqueOrThrow({ where: { id: placed.id } });
+      const subtotal = decimalToCents(order.subtotal);
+      const fee = decimalToCents(order.shippingTotal);
+
+      expect(order.deliveryMethod).toBe("DELIVERY");
+      expect(subtotal).toBe(6800);
+      expect(fee).toBeGreaterThan(0);
+      expect(decimalToCents(order.total)).toBe(subtotal);
+      expect(placed.totalCents).toBe(subtotal);
+      expect(order.deliveryDistanceKm).not.toBeNull();
+    } finally {
+      await database.vendor.update({
+        where: { id: vendorIds[0] },
+        data: { latitude: null, longitude: null },
+      });
+    }
+  });
+
   it("ignores client-supplied prices and snapshots the current database price", async () => {
     const cartId = await createCart([{ productId: carafe, quantity: 1 }]);
     await database.product.update({ where: { id: carafe }, data: { price: "71.00" } });

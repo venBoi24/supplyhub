@@ -138,6 +138,11 @@ export function CheckoutForm({
   const deliveryBlocked =
     deliveryMethod === "DELIVERY" && (!location || quotes.some((quote) => !quote.available));
 
+  const expectedFeeCents =
+    quotes.length > 0 && quotes.every((quote) => quote.available)
+      ? quotes.reduce((total, quote) => total + (quote.feeCents ?? 0), 0)
+      : null;
+
   function inputProps(field: string) {
     return {
       "aria-invalid": errors[field] ? true : undefined,
@@ -260,7 +265,13 @@ export function CheckoutForm({
       <fieldset className="space-y-4 border-t border-border pt-6">
         <legend className="eyebrow text-muted-foreground">{t("checkout.fulfillment")}</legend>
         <div className="grid gap-3 sm:grid-cols-2">
-          <label className="flex cursor-pointer items-start gap-3 rounded-md border border-border p-4">
+          <label
+            className={`flex cursor-pointer items-start gap-3 rounded-md border p-4 transition-colors ${
+              deliveryMethod === "PICKUP"
+                ? "border-accent bg-accent/5"
+                : "border-border hover:border-border-strong"
+            }`}
+          >
             <input
               type="radio"
               name="fulfillmentMethod"
@@ -279,7 +290,13 @@ export function CheckoutForm({
               </span>
             </span>
           </label>
-          <label className="flex cursor-pointer items-start gap-3 rounded-md border border-border p-4">
+          <label
+            className={`flex cursor-pointer items-start gap-3 rounded-md border p-4 transition-colors ${
+              deliveryMethod === "DELIVERY"
+                ? "border-accent bg-accent/5"
+                : "border-border hover:border-border-strong"
+            }`}
+          >
             <input
               type="radio"
               name="fulfillmentMethod"
@@ -300,12 +317,61 @@ export function CheckoutForm({
           </label>
         </div>
 
+        <div
+          aria-live="polite"
+          className="rounded-md border border-accent/40 bg-accent/5 px-4 py-3 text-sm"
+        >
+          <span className="font-medium">{t("checkout.selectedLabel")}: </span>
+          {deliveryMethod === "PICKUP" ? (
+            <span>{t("checkout.selectedPickup")}</span>
+          ) : expectedFeeCents !== null ? (
+            <span>
+              {t("checkout.selectedDelivery", {
+                fee: formatMoney(expectedFeeCents, currency),
+              })}
+            </span>
+          ) : (
+            <span>{t("checkout.selectedDeliveryPending")}</span>
+          )}
+        </div>
+
         <input type="hidden" name="deliveryMethod" value={deliveryMethod} />
         {location ? (
           <>
             <input type="hidden" name="customerLatitude" value={location.latitude} />
             <input type="hidden" name="customerLongitude" value={location.longitude} />
           </>
+        ) : null}
+
+        {deliveryMethod === "PICKUP" ? (
+          <div className="space-y-3 rounded-md border border-border bg-surface-muted/40 p-4">
+            <p className="text-sm font-medium">{t("checkout.pickupInstructionsTitle")}</p>
+            <p className="text-sm text-muted-foreground">{t("checkout.pickupInstructionsBody")}</p>
+            <ul className="space-y-2 text-sm">
+              {vendors.map((vendor) => (
+                <li key={vendor.id} className="flex items-baseline justify-between gap-3">
+                  <span>{vendor.name}</span>
+                  {vendor.latitude !== null && vendor.longitude !== null ? (
+                    <a
+                      href={`https://www.google.com/maps/search/?api=1&query=${vendor.latitude},${vendor.longitude}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-xs font-medium text-accent underline underline-offset-4"
+                    >
+                      {t("checkout.viewOnMaps")}
+                    </a>
+                  ) : (
+                    <span className="text-xs text-muted-foreground">
+                      {t("checkout.locationNotListed")}
+                    </span>
+                  )}
+                </li>
+              ))}
+            </ul>
+            <p className="text-xs leading-5 text-muted-foreground">
+              {t("checkout.pickupReadyNote")}
+            </p>
+          </div>
         ) : null}
 
         {deliveryMethod === "DELIVERY" ? (
@@ -331,29 +397,48 @@ export function CheckoutForm({
             <Button type="button" variant="secondary" onClick={() => setShowDeliveryDialog(true)}>
               {t("checkout.openDeliveryMap")}
             </Button>
+            {expectedFeeCents !== null ? (
+              <div className="border-t border-border pt-3">
+                <div className="flex items-baseline justify-between gap-3 text-sm font-medium">
+                  <span>{t("checkout.expectedFee")}</span>
+                  <span className="tabular-nums">{formatMoney(expectedFeeCents, currency)}</span>
+                </div>
+                <p className="mt-1 text-xs leading-5 text-muted-foreground">
+                  {t("checkout.feePayDirect")}
+                </p>
+              </div>
+            ) : null}
             {quotes.length > 0 ? (
-              <ul className="space-y-2 text-sm">
-                {quotes.map((quote) => (
-                  <li key={quote.id} className="flex items-baseline justify-between gap-3">
-                    <span>{quote.name}</span>
-                    {quote.available ? (
-                      <span className="tabular-nums">
-                        {t("checkout.distanceAndFee", {
-                          distance: quote.distanceKm.toFixed(1),
-                          unit: t("checkout.kilometre"),
-                          fee: formatMoney(quote.feeCents, currency),
-                        })}
-                      </span>
-                    ) : (
-                      <span className="text-danger">{t("checkout.deliveryUnavailable")}</span>
-                    )}
-                  </li>
-                ))}
-              </ul>
+              <div className="border-t border-border pt-3">
+                <p className="eyebrow text-muted-foreground">
+                  {t("checkout.deliveryAvailability")}
+                </p>
+                <ul className="mt-2 space-y-2 text-sm">
+                  {quotes.map((quote) => (
+                    <li key={quote.id} className="flex items-baseline justify-between gap-3">
+                      <span>{quote.name}</span>
+                      {quote.available ? (
+                        <span className="tabular-nums">
+                          {t("checkout.distanceAndFee", {
+                            distance: quote.distanceKm.toFixed(1),
+                            unit: t("checkout.kilometre"),
+                            fee: formatMoney(quote.feeCents, currency),
+                          })}
+                        </span>
+                      ) : (
+                        <span className="text-danger">{t("checkout.deliveryUnavailable")}</span>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </div>
             ) : null}
             {deliveryBlocked ? (
               <p className="text-sm text-danger">{t("checkout.locationRequired")}</p>
             ) : null}
+            <p className="text-xs leading-5 text-muted-foreground">
+              {t("checkout.deliveryPersonReveal")}
+            </p>
           </div>
         ) : null}
       </fieldset>

@@ -257,7 +257,7 @@ async function CartContent({ searchParams }: { searchParams: PageProps<"/cart">[
             </div>
             <div className="flex items-baseline justify-between gap-4">
               <dt className="text-muted-foreground">{t("common.shipping")}</dt>
-              <dd className="text-muted-foreground">{t("common.notCalculated")}</dd>
+              <dd className="text-muted-foreground">{t("common.paidToDeliveryPerson")}</dd>
             </div>
             <div className="flex items-baseline justify-between gap-4">
               <dt className="text-muted-foreground">{t("common.tax")}</dt>

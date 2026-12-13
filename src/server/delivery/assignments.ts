@@ -13,10 +13,14 @@ export interface OfferInput {
   assignedById: string;
   note?: string;
   expiresAt?: Date;
+  /** Set when a seller (not an administrator) makes the offer: independent drivers are matching-only. */
+  sellerInitiated?: boolean;
 }
 
 export interface AcceptResult {
   ok: boolean;
+  /** Set once the offer row is known, so the caller can advance matching. */
+  shipmentId?: string;
   error?:
     | "not_found"
     | "already_taken"
@@ -53,6 +57,7 @@ export async function offerAssignment(
       id: true,
       status: true,
       vendorId: true,
+      providerType: true,
       dropoffRegion: true,
     },
   });
@@ -62,12 +67,26 @@ export async function offerAssignment(
     return { ok: false, error: "invalid_state" };
   }
 
+  // SupplyHub couriers are chosen by the matching engine and by nobody else.
+  if (input.sellerInitiated && shipment.providerType === "SUPPLYHUB_COURIER") {
+    return { ok: false, error: "matching_managed" };
+  }
+
   if (input.courierId) {
     const eligibility = await isCourierEligibleForShipment(input.courierId, {
       vendorId: shipment.vendorId,
       dropoffRegion: shipment.dropoffRegion,
     });
     if (!eligibility.eligible) return { ok: false, error: eligibility.reason };
+    if (input.sellerInitiated) {
+      const courier = await db.courierProfile.findUnique({
+        where: { id: input.courierId },
+        select: { vendorId: true },
+      });
+      if (!courier || courier.vendorId !== shipment.vendorId) {
+        return { ok: false, error: "seller_mismatch" };
+      }
+    }
   }
 
   if (input.companyId) {
@@ -155,11 +174,17 @@ export async function acceptAssignment(
   if (!assignment || !assignment.isActive) return { ok: false, error: "not_found" };
   if (assignment.status !== "PENDING") return { ok: false, error: "already_taken" };
   if (assignment.expiresAt && assignment.expiresAt < new Date()) {
+    // The server owns the clock: a late click expires the offer and puts the
+    // shipment back on the matching board instead of silently doing nothing.
     await db.shipmentAssignment.update({
       where: { id: assignmentId },
       data: { status: "EXPIRED", isActive: false },
     });
-    return { ok: false, error: "expired" };
+    await db.shipment.updateMany({
+      where: { id: assignment.shipmentId, status: "ASSIGNED" },
+      data: { status: "READY_FOR_PICKUP" },
+    });
+    return { ok: false, error: "expired", shipmentId: assignment.shipmentId };
   }
 
   // Ownership check: the accepting courier must be the named courier, OR an ACTIVE
@@ -219,20 +244,22 @@ export async function acceptAssignment(
     });
   });
 
+  await notifySellerOfAcceptance(assignment.shipmentId, actorCourierId);
+
   logger.info("shipment.assignment.accepted", {
     assignmentId,
     shipmentId: assignment.shipmentId,
     courierId: actorCourierId,
   });
 
-  return { ok: true };
+  return { ok: true, shipmentId: assignment.shipmentId };
 }
 
 export async function declineAssignment(
   assignmentId: string,
   actorCourierId: string,
   reason?: string,
-): Promise<{ ok: boolean; error?: string }> {
+): Promise<{ ok: boolean; error?: string; shipmentId?: string }> {
   const db = getDatabase();
 
   const assignment = await db.shipmentAssignment.findUnique({
@@ -287,7 +314,7 @@ export async function declineAssignment(
   });
 
   logger.info("shipment.assignment.declined", { assignmentId, courierId: actorCourierId, reason });
-  return { ok: true };
+  return { ok: true, shipmentId: assignment.shipmentId };
 }
 
 export async function expireAssignment(assignmentId: string): Promise<void> {
@@ -422,6 +449,32 @@ export async function assignCompanyAssignmentToDriver(
   });
 
   return { ok: true };
+}
+
+async function notifySellerOfAcceptance(shipmentId: string, courierId: string): Promise<void> {
+  const db = getDatabase();
+  const shipment = await db.shipment.findUnique({
+    where: { id: shipmentId },
+    select: {
+      shipmentNumber: true,
+      vendor: { select: { ownerId: true } },
+      assignments: {
+        where: { isActive: true },
+        select: { courier: { select: { legalName: true } } },
+        take: 1,
+      },
+    },
+  });
+  if (!shipment) return;
+
+  await notifyUser({
+    userId: shipment.vendor.ownerId,
+    type: "shipment.matched",
+    titleKey: "delivery.notifications.matched.title",
+    bodyKey: "delivery.notifications.matched.body",
+    dedupeKey: `shipment:${shipmentId}:matched:${courierId}`,
+    data: { shipmentNumber: shipment.shipmentNumber },
+  });
 }
 
 async function notifyOffer(

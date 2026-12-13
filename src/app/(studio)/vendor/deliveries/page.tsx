@@ -4,6 +4,7 @@ import {
   CalendarClock,
   ClipboardList,
   Clock3,
+  FlaskConical,
   PackageSearch,
   Truck,
   Users,
@@ -141,12 +142,22 @@ async function DeliveriesContent({
         title={t("delivery.seller.title")}
         description={t("delivery.seller.intro")}
         action={
-          <Button asChild variant="secondary" size="sm">
-            <Link href="/vendor/couriers">
-              <Users className="size-4" aria-hidden="true" />
-              {t("delivery.seller.manageCouriers")}
-            </Link>
-          </Button>
+          <>
+            {process.env.NODE_ENV !== "production" ? (
+              <Button asChild variant="secondary" size="sm">
+                <Link href="/vendor/deliveries/preview">
+                  <FlaskConical className="size-4" aria-hidden="true" />
+                  {t("delivery.preview.seller.pageTitle")}
+                </Link>
+              </Button>
+            ) : null}
+            <Button asChild variant="secondary" size="sm">
+              <Link href="/vendor/couriers">
+                <Users className="size-4" aria-hidden="true" />
+                {t("delivery.seller.manageCouriers")}
+              </Link>
+            </Button>
+          </>
         }
       />
 

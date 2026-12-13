@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { ArrowRight, Truck } from "lucide-react";
+import { ArrowRight, FlaskConical, Truck } from "lucide-react";
 import Link from "next/link";
 import { Suspense } from "react";
 
@@ -59,6 +59,14 @@ async function DeliveriesContent() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {process.env.NODE_ENV !== "production" ? (
+            <Button asChild variant="secondary" size="sm">
+              <Link href="/account/deliveries/preview">
+                <FlaskConical className="size-4" aria-hidden="true" />
+                {t("delivery.preview.buyer.pageTitle")}
+              </Link>
+            </Button>
+          ) : null}
           <RefreshTrackingButton />
           <Button asChild variant="secondary" size="sm">
             <Link href="/account/orders">{t("delivery.buyer.viewOrders")}</Link>
@@ -101,7 +109,13 @@ function ShipmentRow({
   i18n: Pick<ServerI18n, "t" | "formatDate" | "formatTime">;
 }) {
   const { t, formatDate, formatTime } = i18n;
-  const courier = shipment.assignments[0]?.courier ?? null;
+  // Latest attempt, but only a live one or the courier of a finished delivery is shown;
+  // a lapsed offer during an active search is not "who is delivering".
+  const latestAssignment = shipment.assignments[0] ?? null;
+  const courier =
+    latestAssignment?.isActive || shipment.status === "DELIVERED"
+      ? (latestAssignment?.courier ?? null)
+      : null;
   const vehicle = buyerVehicle(shipment.vehicle, courier?.vehicles[0]);
   const deliveredAt = shipment.status === "DELIVERED" ? shipment.deliveredAt : null;
 

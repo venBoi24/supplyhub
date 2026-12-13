@@ -168,10 +168,6 @@ async function CheckoutContent() {
               </dd>
             </div>
             <div className="flex items-baseline justify-between gap-4">
-              <dt className="text-muted-foreground">{t("common.shipping")}</dt>
-              <dd className="text-muted-foreground">{t("common.notCalculated")}</dd>
-            </div>
-            <div className="flex items-baseline justify-between gap-4">
               <dt className="text-muted-foreground">{t("common.tax")}</dt>
               <dd className="text-muted-foreground">{t("common.notCalculated")}</dd>
             </div>
@@ -184,7 +180,7 @@ async function CheckoutContent() {
           </div>
 
           <p className="mt-4 text-xs leading-5 text-muted-foreground">
-            {t("delivery.buyer.feePayDirect")}
+            {t("checkout.summaryFeeNote")}
           </p>
 
           <p className="mt-5 flex items-start gap-2 text-xs leading-5 text-muted-foreground">

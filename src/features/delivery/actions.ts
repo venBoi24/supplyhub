@@ -39,6 +39,7 @@ import {
   transitionShipment,
   withdrawAssignment,
 } from "@/server/delivery/shipments";
+import { startMatching, tickShipmentMatching } from "@/server/delivery/matching";
 import {
   resubmitCourierApplication,
   setCourierAvailability,
@@ -72,13 +73,16 @@ import {
 import { hashPassword } from "@/server/auth/password";
 import { createPasswordField, createPhoneNumberSchema } from "@/features/identity/validation";
 import type { Translator } from "@/i18n/dictionary";
-import { generateOtp, verifyOtp } from "@/server/delivery/proofs";
+import { verifyOtp, requestCompletionOtp } from "@/server/delivery/proofs";
 import {
   FEE_AMOUNT_PATTERN,
+  confirmDeliveryFeeWithProof,
   normalizeFeeCollectionMethods,
   recordDeliveryFee,
   setFeeCollectionMethods,
 } from "@/server/delivery/fees";
+import { confirmPickup } from "@/server/delivery/pickup";
+import { openShipmentDispute, resolveShipmentDispute } from "@/server/delivery/disputes";
 import { reviewCourierApplication } from "@/server/delivery/couriers";
 import { computeQuote } from "@/server/delivery/pricing";
 import { uploadDocument, reviewDocument } from "@/server/delivery/documents";
@@ -132,12 +136,17 @@ const transitionSchema = z.object({
     "PICKED_UP",
     "IN_TRANSIT",
     "OUT_FOR_DELIVERY",
+    "ARRIVED_AT_DESTINATION",
     "DELIVERED",
     "FAILED",
     "RETURNED",
     "CANCELLED",
   ]),
   note: z.string().trim().max(1000).optional(),
+  // Whatever the reporting device measured; absent means the device did not share a fix.
+  latitude: z.coerce.number().min(-90).max(90).optional(),
+  longitude: z.coerce.number().min(-180).max(180).optional(),
+  accuracyMeters: z.coerce.number().int().min(0).max(100_000).optional(),
   failureReason: z
     .enum([
       "BUYER_UNAVAILABLE",
@@ -167,6 +176,9 @@ export async function transitionShipmentAction(
     to: formData.get("to"),
     note: (formData.get("note") as string) || undefined,
     failureReason: (formData.get("failureReason") as string) || undefined,
+    latitude: (formData.get("latitude") as string) || undefined,
+    longitude: (formData.get("longitude") as string) || undefined,
+    accuracyMeters: (formData.get("accuracyMeters") as string) || undefined,
   });
   if (!parsed.success) return { status: "error", message: t("common.errors.invalidInput") };
 
@@ -180,6 +192,8 @@ export async function transitionShipmentAction(
     actorRole: actorRoleFor(viewer.role),
     note: parsed.data.note,
     failureReason: parsed.data.failureReason,
+    latitude: parsed.data.latitude,
+    longitude: parsed.data.longitude,
   });
   if (!result.ok) return { status: "error", message: message(t, result.error) };
 
@@ -237,7 +251,13 @@ export async function acceptAssignmentAction(
   if (!parsed.success) return { status: "error", message: t("common.errors.invalidInput") };
 
   const result = await acceptAssignment(parsed.data.assignmentId, courierId);
-  if (!result.ok) return { status: "error", message: message(t, result.error) };
+  if (!result.ok) {
+    // A late click hands the shipment to the next driver immediately.
+    if (result.error === "expired" && result.shipmentId) {
+      await tickShipmentMatching(result.shipmentId);
+    }
+    return { status: "error", message: message(t, result.error) };
+  }
 
   revalidateDelivery();
   return { status: "success", message: t("delivery.messages.assignmentAccepted") };
@@ -261,8 +281,48 @@ export async function declineAssignmentAction(
   const result = await declineAssignment(parsed.data.assignmentId, courierId, parsed.data.reason);
   if (!result.ok) return { status: "error", message: message(t, result.error) };
 
+  if (result.shipmentId) {
+    try {
+      await startMatching(result.shipmentId);
+    } catch (error) {
+      logger.error("delivery.match.after_decline_failed", {
+        shipmentId: result.shipmentId,
+        error: String(error),
+      });
+    }
+  }
+
   revalidateDelivery();
   return { status: "success", message: t("delivery.messages.assignmentDeclined") };
+}
+
+/**
+ * Seller-triggered retry after a round of independent drivers passed. It re-opens
+ * the search but never lets the seller pick a driver: the engine still ranks and
+ * offers, and drivers who explicitly declined stay out.
+ */
+export async function restartMatchingAction(
+  _previous: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  const { vendorId } = await requireApprovedVendor("/vendor/deliveries");
+  const { t } = await getServerI18n();
+
+  const parsed = z
+    .object({ shipmentId: uuid })
+    .safeParse({ shipmentId: formData.get("shipmentId") });
+  if (!parsed.success) return { status: "error", message: t("common.errors.invalidInput") };
+
+  const resource = await getShipmentAccessResource(parsed.data.shipmentId);
+  if (!resource || resource.vendorId !== vendorId) {
+    return { status: "error", message: message(t, "not_found") };
+  }
+
+  const result = await startMatching(parsed.data.shipmentId, { retry: true });
+  if (!result.ok) return { status: "error", message: message(t, result.error) };
+
+  revalidateDelivery();
+  return { status: "success", message: t("delivery.messages.matchingStarted") };
 }
 
 const offerSchema = z.object({
@@ -301,6 +361,7 @@ export async function offerAssignmentAction(
     companyId: parsed.data.companyId ?? null,
     assignedById: viewer.userId,
     note: parsed.data.note,
+    sellerInitiated: viewer.role === "VENDOR",
   });
   if (!result.ok) return { status: "error", message: message(t, result.error) };
 
@@ -581,58 +642,154 @@ export async function submitIdentityVerificationAction(
   return { status: "success", message: t("delivery.messages.identitySubmitted") };
 }
 
-// ---------------------------------------------------------------- proofs
+// ---------------------------------------------------------------- two-party handover
 
-export async function generateOtpAction(
+const handoverSchema = z.object({
+  shipmentId: uuid,
+  // Whatever the confirming device measured, or absent — never inferred server-side.
+  latitude: z.coerce.number().min(-90).max(90).optional(),
+  longitude: z.coerce.number().min(-180).max(180).optional(),
+  accuracyMeters: z.coerce.number().int().min(0).max(100_000).optional(),
+});
+
+function parseHandover(formData: FormData) {
+  return handoverSchema.safeParse({
+    shipmentId: formData.get("shipmentId"),
+    latitude: (formData.get("latitude") as string) || undefined,
+    longitude: (formData.get("longitude") as string) || undefined,
+    accuracyMeters: (formData.get("accuracyMeters") as string) || undefined,
+  });
+}
+
+/**
+ * The seller's half of the physical handover. The shipment only leaves
+ * `ARRIVED_AT_PICKUP` once the courier records the receiving half too.
+ */
+export async function confirmSellerHandoverAction(
+  _previous: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  const { actor } = await requireApprovedVendor("/vendor/deliveries");
+  const { t } = await getServerI18n();
+
+  const parsed = parseHandover(formData);
+  if (!parsed.success) return { status: "error", message: t("common.errors.invalidInput") };
+
+  const result = await confirmPickup({
+    shipmentId: parsed.data.shipmentId,
+    actorId: actor.id,
+    party: "SELLER",
+    latitude: parsed.data.latitude,
+    longitude: parsed.data.longitude,
+    accuracyMeters: parsed.data.accuracyMeters,
+  });
+  if (!result.ok) return { status: "error", message: message(t, result.error) };
+
+  revalidateDelivery();
+  return {
+    status: "success",
+    message: result.pickedUp
+      ? t("delivery.messages.handoverCompleted")
+      : t("delivery.messages.handoverRecorded"),
+  };
+}
+
+/**
+ * The courier's half of the physical handover. The unique (shipment, party) row makes a
+ * repeated click harmless, and the shipment moves on only when both rows exist.
+ */
+export async function confirmCourierReceiptAction(
+  _previous: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  const { actor } = await requireApprovedCourier("/courier");
+  const { t } = await getServerI18n();
+
+  const parsed = parseHandover(formData);
+  if (!parsed.success) return { status: "error", message: t("common.errors.invalidInput") };
+
+  const result = await confirmPickup({
+    shipmentId: parsed.data.shipmentId,
+    actorId: actor.id,
+    party: "COURIER",
+    latitude: parsed.data.latitude,
+    longitude: parsed.data.longitude,
+    accuracyMeters: parsed.data.accuracyMeters,
+  });
+  if (!result.ok) return { status: "error", message: message(t, result.error) };
+
+  revalidateDelivery();
+  return {
+    status: "success",
+    message: result.pickedUp
+      ? t("delivery.messages.handoverCompleted")
+      : t("delivery.messages.handoverRecorded"),
+  };
+}
+
+// ---------------------------------------------------------------- completion proofs
+
+/**
+ * The courier asks for the single Delivery Completion code. Eligibility is decided on the
+ * server: independent-courier shipments need the arrival at the destination and the fee on
+ * record; the code is bound to the order's buyer and mailed only to them.
+ */
+export async function requestCompletionOtpAction(
   _previous: FormState,
   formData: FormData,
 ): Promise<FormState> {
   const { t } = await getServerI18n();
-  const viewer = await viewerFor();
-  if (!viewer) return { status: "error", message: t("auth.errors.signInRequired") };
+  const actor = await getSessionActor();
+  if (!actor) return { status: "error", message: t("auth.errors.signInRequired") };
 
   const parsed = z
     .object({ shipmentId: uuid })
     .safeParse({ shipmentId: formData.get("shipmentId") });
   if (!parsed.success) return { status: "error", message: t("common.errors.invalidInput") };
 
-  const auth = await authorizeManageShipment(viewer, parsed.data.shipmentId);
-  if (!auth.ok) return { status: "error", message: message(t, auth.error) };
+  const result = await requestCompletionOtp(parsed.data.shipmentId, actor.id);
+  if (!result.ok) return { status: "error", message: message(t, result.error) };
 
   const shipment = await getDatabase().shipment.findUnique({
     where: { id: parsed.data.shipmentId },
-    select: { shipmentNumber: true, recipientEmail: true },
+    select: {
+      shipmentNumber: true,
+      recipientEmail: true,
+      order: { select: { customer: { select: { email: true } } } },
+    },
   });
   if (!shipment) return { status: "error", message: message(t, "not_found") };
 
-  const result = await generateOtp(parsed.data.shipmentId, viewer.userId);
-  if (!result.ok) return { status: "error", message: message(t, result.error) };
-
-  if (shipment.recipientEmail) {
-    await deliverAccountEmail({
-      purpose: "delivery-otp",
-      to: shipment.recipientEmail,
-      otp: result.otp,
-      shipmentNumber: shipment.shipmentNumber,
-    });
-  }
+  // Bound to the buyer's mailbox, never an address supplied by the courier.
+  const email = shipment.recipientEmail ?? shipment.order.customer.email;
+  await deliverAccountEmail({
+    purpose: "delivery-otp",
+    to: email,
+    otp: result.otp,
+    shipmentNumber: shipment.shipmentNumber,
+  });
 
   logger.info("delivery.otp.requested", {
     shipmentId: parsed.data.shipmentId,
-    actorId: viewer.userId,
-    deliveredToEmail: Boolean(shipment.recipientEmail),
+    actorId: actor.id,
+    buyerId: result.recipientUserId,
   });
   revalidateDelivery();
   return { status: "success", message: t("delivery.messages.otpSent") };
 }
 
+/**
+ * The buyer's code is spent here: verified against the exact proof, then the recorded fee is
+ * confirmed through that same proof, and only then does the shipment become DELIVERED.
+ * Only the assigned courier (or the seller on a seller-delivered shipment) may enter it.
+ */
 export async function verifyOtpAndCompleteAction(
   _previous: FormState,
   formData: FormData,
 ): Promise<FormState> {
   const { t } = await getServerI18n();
-  const viewer = await viewerFor();
-  if (!viewer) return { status: "error", message: t("auth.errors.signInRequired") };
+  const actor = await getSessionActor();
+  if (!actor) return { status: "error", message: t("auth.errors.signInRequired") };
 
   const parsed = z
     .object({
@@ -642,34 +799,43 @@ export async function verifyOtpAndCompleteAction(
         .string()
         .trim()
         .regex(/^\d{6}$/),
-      actualFee: z.string().trim().regex(FEE_AMOUNT_PATTERN),
-      collectionMethod: z.enum(["CASH", "MOBILE_MONEY", "OTHER"]),
     })
     .safeParse({
       shipmentId: formData.get("shipmentId"),
       proofId: formData.get("proofId"),
       code: formData.get("code"),
-      actualFee: formData.get("actualFee"),
-      collectionMethod: formData.get("collectionMethod"),
     });
   if (!parsed.success) return { status: "error", message: t("common.errors.invalidInput") };
 
-  const auth = await authorizeManageShipment(viewer, parsed.data.shipmentId);
-  if (!auth.ok) return { status: "error", message: message(t, auth.error) };
-
-  const state = await getDatabase().shipment.findUnique({
+  const db = getDatabase();
+  const state = await db.shipment.findUnique({
     where: { id: parsed.data.shipmentId },
     select: {
       id: true,
       status: true,
-      shipmentNumber: true,
-      recipientEmail: true,
-      assignments: { where: { isActive: true }, select: { courierId: true } },
+      providerType: true,
+      vendor: { select: { ownerId: true } },
+      assignments: {
+        where: { isActive: true },
+        select: {
+          courier: { select: { userId: true } },
+          company: { select: { userId: true } },
+        },
+      },
     },
   });
   if (!state) return { status: "error", message: message(t, "not_found") };
 
-  const proof = await getDatabase().deliveryProof.findUnique({
+  const assignment = state.assignments[0] ?? null;
+  const sellerMayComplete =
+    state.providerType === "SELLER" && state.vendor.ownerId === actor.id;
+  const assignedToActor =
+    assignment?.courier?.userId === actor.id || assignment?.company?.userId === actor.id;
+  if (!sellerMayComplete && !assignedToActor) {
+    return { status: "error", message: message(t, "forbidden") };
+  }
+
+  const proof = await db.deliveryProof.findUnique({
     where: { id: parsed.data.proofId },
     select: { id: true, shipmentId: true, otpVerifiedAt: true },
   });
@@ -685,36 +851,23 @@ export async function verifyOtpAndCompleteAction(
     if (!verified.ok) return { status: "error", message: message(t, verified.error) };
   }
 
-  // The fee record rides the same buyer confirmation: actual fee and collection method are
-  // recorded against the exact proof row the code verified, and only then does the record
-  // become CONFIRMED. The money itself never touches SupplyHub. The record belongs to the
-  // delivering courier — the active assignee — and a company-only handoff has no courier to
-  // pay, so no record is opened.
-  const deliveringCourier = state.assignments
-    .map((assignment) => assignment.courierId)
-    .find((id): id is string => Boolean(id));
-  if (deliveringCourier) {
-    const fee = await recordDeliveryFee({
-      actorId: viewer.userId,
-      courierId: deliveringCourier,
+  // The fee record rides the same buyer confirmation: only the exact proof the code verified
+  // may confirm it, and the money itself never touches SupplyHub.
+  if (state.providerType === "SUPPLYHUB_COURIER") {
+    const fee = await confirmDeliveryFeeWithProof({
       shipmentId: parsed.data.shipmentId,
-      actualFee: parsed.data.actualFee,
-      collectionMethod: parsed.data.collectionMethod,
-      otpProofId: parsed.data.proofId,
+      proofId: parsed.data.proofId,
+      actorId: actor.id,
     });
-    // A resubmission reaching an already-confirmed record is the duplicate the fee module
-    // refuses; the record it kept is the confirmation, so completion continues.
-    if (!fee.ok && fee.error !== "fee_already_confirmed") {
-      return { status: "error", message: message(t, fee.error) };
-    }
+    if (!fee.ok) return { status: "error", message: message(t, fee.error) };
   }
 
   if (state.status !== "DELIVERED") {
     const result = await transitionShipment({
       shipmentId: parsed.data.shipmentId,
       to: "DELIVERED",
-      actorId: viewer.userId,
-      actorRole: actorRoleFor(viewer.role),
+      actorId: actor.id,
+      actorRole: actor.role === "VENDOR" ? "SELLER" : "COURIER",
       note: t("delivery.messages.otpVerifiedNote"),
     });
     if (!result.ok) return { status: "error", message: message(t, result.error) };
@@ -766,11 +919,13 @@ export async function recordDeliveryFeeAction(
       shipmentId: uuid,
       actualFee: z.string().trim().regex(FEE_AMOUNT_PATTERN),
       collectionMethod: z.enum(["CASH", "MOBILE_MONEY", "OTHER"]),
+      transactionReference: z.string().trim().max(120).optional(),
     })
     .safeParse({
       shipmentId: formData.get("shipmentId"),
       actualFee: formData.get("actualFee"),
       collectionMethod: formData.get("collectionMethod"),
+      transactionReference: (formData.get("transactionReference") as string) || undefined,
     });
   if (!parsed.success) return { status: "error", message: t("common.errors.invalidInput") };
 
@@ -780,11 +935,83 @@ export async function recordDeliveryFeeAction(
     shipmentId: parsed.data.shipmentId,
     actualFee: parsed.data.actualFee,
     collectionMethod: parsed.data.collectionMethod,
+    transactionReference: parsed.data.transactionReference ?? null,
   });
   if (!result.ok) return { status: "error", message: message(t, result.error) };
 
   revalidateDelivery();
   return { status: "success", message: t("delivery.messages.feeRecorded") };
+}
+
+// ---------------------------------------------------------------- disputes
+
+const disputeSchema = z.object({
+  shipmentId: uuid,
+  reason: z.string().trim().min(3).max(500),
+  detail: z.string().trim().max(2000).optional(),
+});
+
+/**
+ * The support path for a stuck handover or a disputed fee. The party is derived from the
+ * caller's real relationship to the shipment; the form cannot claim one.
+ */
+export async function openShipmentDisputeAction(
+  _previous: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  const { t } = await getServerI18n();
+  const actor = await getSessionActor();
+  if (!actor) return { status: "error", message: t("auth.errors.signInRequired") };
+
+  const parsed = disputeSchema.safeParse({
+    shipmentId: formData.get("shipmentId"),
+    reason: formData.get("reason"),
+    detail: (formData.get("detail") as string) || undefined,
+  });
+  if (!parsed.success) return { status: "error", message: t("common.errors.invalidInput") };
+
+  const result = await openShipmentDispute({
+    shipmentId: parsed.data.shipmentId,
+    actorId: actor.id,
+    reason: parsed.data.reason,
+    detail: parsed.data.detail ?? null,
+  });
+  if (!result.ok) return { status: "error", message: message(t, result.error) };
+
+  revalidateDelivery();
+  return { status: "success", message: t("delivery.messages.disputeOpened") };
+}
+
+export async function resolveShipmentDisputeAction(
+  _previous: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  const admin = await requireAdmin();
+  const { t } = await getServerI18n();
+
+  const parsed = z
+    .object({
+      disputeId: uuid,
+      outcome: z.enum(["RESOLVED", "REJECTED", "CLOSED"]),
+      resolution: z.string().trim().min(3).max(2000),
+    })
+    .safeParse({
+      disputeId: formData.get("disputeId"),
+      outcome: formData.get("outcome"),
+      resolution: formData.get("resolution"),
+    });
+  if (!parsed.success) return { status: "error", message: t("common.errors.invalidInput") };
+
+  const result = await resolveShipmentDispute({
+    disputeId: parsed.data.disputeId,
+    adminId: admin.id,
+    outcome: parsed.data.outcome,
+    resolution: parsed.data.resolution,
+  });
+  if (!result.ok) return { status: "error", message: message(t, result.error) };
+
+  revalidateDelivery();
+  return { status: "success", message: t("delivery.messages.disputeResolved") };
 }
 
 // ---------------------------------------------------------------- seller couriers

@@ -3,6 +3,7 @@ import "server-only";
 import { getDatabase } from "@/server/db/client";
 import { logger } from "@/lib/logging/logger";
 import { auditDelivery } from "@/server/delivery/audit";
+import { startMatching } from "@/server/delivery/matching";
 import { notifyUser } from "@/server/delivery/notifications";
 import {
   canTransition,
@@ -35,9 +36,16 @@ const ACTIVE_STATUSES = [
   "ASSIGNED",
   "ACCEPTED",
   "ARRIVED_AT_PICKUP",
+  "ARRIVED_AT_DESTINATION",
 ] as const;
 
-const PICKED_UP_STATUSES = ["PICKED_UP", "IN_TRANSIT", "OUT_FOR_DELIVERY", "DELIVERED"] as const;
+const PICKED_UP_STATUSES = [
+  "PICKED_UP",
+  "IN_TRANSIT",
+  "OUT_FOR_DELIVERY",
+  "ARRIVED_AT_DESTINATION",
+  "DELIVERED",
+] as const;
 
 export async function transitionShipment(
   input: TransitionInput,
@@ -75,6 +83,28 @@ export async function transitionShipment(
       select: { id: true },
     });
     if (!verified) return { ok: false, error: "proof_required" };
+  }
+
+  // Independent-courier pickups are two-party: the shipment only becomes PICKED_UP once the
+  // seller's handover and the courier's receipt confirmations both exist. The check runs
+  // here, not only in the UI, so a direct call cannot skip a party.
+  if (input.to === "PICKED_UP" && shipment.providerType === "SUPPLYHUB_COURIER") {
+    const confirmations = await db.shipmentPickupConfirmation.count({
+      where: { shipmentId: shipment.id },
+    });
+    if (confirmations < 2) return { ok: false, error: "pickup_pending" };
+  }
+
+  // Completion needs the fee collection on record: the courier reports the fee before the
+  // buyer is asked for the completion code, and DELIVERED must not exist without it.
+  if (input.to === "DELIVERED" && shipment.providerType === "SUPPLYHUB_COURIER") {
+    const fee = await db.deliveryFeeRecord.findUnique({
+      where: { shipmentId: shipment.id },
+      select: { actualFee: true, collectionMethod: true },
+    });
+    if (!fee || fee.actualFee === null || !fee.collectionMethod) {
+      return { ok: false, error: "fee_required" };
+    }
   }
 
   const retry = isRetryTransition(shipment.status, input.to);
@@ -167,6 +197,19 @@ export async function transitionShipment(
   await recomputeOrderFulfillment(shipment.orderId);
   await notifyShipmentEvent(shipment.id, input.to);
 
+  // Packed and platform-delivered: the matching engine takes over. A failure here
+  // must never undo a valid packing step, so it is logged and left to the sweeps.
+  if (input.to === "READY_FOR_PICKUP" && shipment.providerType === "SUPPLYHUB_COURIER") {
+    try {
+      await startMatching(shipment.id);
+    } catch (error) {
+      logger.error("delivery.match.start_failed", {
+        shipmentId: shipment.id,
+        error: String(error),
+      });
+    }
+  }
+
   return { ok: true };
 }
 
@@ -210,7 +253,13 @@ async function notifyShipmentEvent(shipmentId: string, to: ShipmentStatus): Prom
   } as const;
 
   const targets: string[] = [recipient.buyerId];
-  if (to === "DELIVERED" || to === "FAILED" || to === "RETURNED") {
+  if (
+    to === "DELIVERED" ||
+    to === "FAILED" ||
+    to === "RETURNED" ||
+    to === "ARRIVED_AT_PICKUP" ||
+    to === "PICKED_UP"
+  ) {
     targets.push(recipient.vendorOwnerId);
   }
 

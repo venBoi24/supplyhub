@@ -24,6 +24,7 @@ function hashOtp(otp: string, salt: string): string {
 export async function generateOtp(
   shipmentId: string,
   capturedById: string,
+  recipientUserId?: string | null,
 ): Promise<{ ok: true; otp: string; proofId: string } | { ok: false; error: string }> {
   const db = getDatabase();
 
@@ -52,6 +53,7 @@ export async function generateOtp(
         otpExpiresAt: new Date(Date.now() + OTP_TTL_MS),
         otpAttempts: 0,
         capturedById,
+        recipientUserId: recipientUserId ?? null,
       },
     });
 
@@ -116,4 +118,75 @@ export async function isProofVerified(shipmentId: string): Promise<boolean> {
     select: { id: true },
   });
   return Boolean(verified);
+}
+
+export type CompletionOtpOutcome =
+  | { ok: true; otp: string; proofId: string; recipientUserId: string | null }
+  | { ok: false; error: string };
+
+/**
+ * The courier asks for the single Delivery Completion code. For independent-courier
+ * shipments three facts must already hold before a code exists: the shipment reached the
+ * recorded destination arrival, the courier asking is the active assignee, and the fee
+ * collection is on record. Seller-delivered shipments keep their own flow — the shop's
+ * operator asks once the parcel is out for delivery. The code is bound to the order's buyer
+ * here — not supplied by the caller — so only that buyer's mailbox can receive it.
+ * Premature requests are refused, not merely hidden in the UI.
+ */
+export async function requestCompletionOtp(
+  shipmentId: string,
+  actorId: string,
+): Promise<CompletionOtpOutcome> {
+  const db = getDatabase();
+  const shipment = await db.shipment.findUnique({
+    where: { id: shipmentId },
+    select: {
+      id: true,
+      status: true,
+      providerType: true,
+      deliveryMethod: true,
+      order: { select: { customerId: true } },
+      vendor: { select: { ownerId: true } },
+      assignments: {
+        where: { isActive: true },
+        select: {
+          courier: { select: { userId: true } },
+          company: { select: { userId: true } },
+        },
+      },
+      deliveryFeeRecord: { select: { actualFee: true, collectionMethod: true } },
+    },
+  });
+  if (!shipment) return { ok: false, error: "not_found" };
+
+  const assignment = shipment.assignments[0] ?? null;
+  const assignedUserIds = [assignment?.courier?.userId, assignment?.company?.userId].filter(
+    (id): id is string => Boolean(id),
+  );
+  const sellerMayRequest =
+    shipment.providerType === "SELLER" && shipment.vendor.ownerId === actorId;
+  if (!sellerMayRequest && !assignedUserIds.includes(actorId)) {
+    return { ok: false, error: "forbidden" };
+  }
+
+  if (shipment.providerType === "SUPPLYHUB_COURIER") {
+    if (shipment.status !== "ARRIVED_AT_DESTINATION") return { ok: false, error: "not_arrived" };
+
+    const fee = shipment.deliveryFeeRecord;
+    if (!fee || fee.actualFee === null || !fee.collectionMethod) {
+      return { ok: false, error: "fee_required" };
+    }
+  } else if (shipment.deliveryMethod === "STORE_PICKUP") {
+    // Self pickup has no transit leg: the shop hands the parcel over at READY_FOR_PICKUP.
+    if (shipment.status !== "READY_FOR_PICKUP") return { ok: false, error: "not_arrived" };
+  } else if (
+    shipment.status !== "OUT_FOR_DELIVERY" &&
+    shipment.status !== "ARRIVED_AT_DESTINATION"
+  ) {
+    return { ok: false, error: "not_arrived" };
+  }
+
+  const generated = await generateOtp(shipmentId, actorId, shipment.order.customerId);
+  if (!generated.ok) return generated;
+  return { ...generated, recipientUserId: shipment.order.customerId };
 }

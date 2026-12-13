@@ -313,7 +313,9 @@ async function runCheckout(database: PrismaClient, input: PlaceOrderInput): Prom
       deliveryDistanceKm = totalDistance;
     }
 
-    const totalCents = subtotalCents + shippingCents;
+    // The delivery fee is collected by the assigned courier from the buyer, so it is
+    // recorded on the order but never charged through LynxPay or settled to the seller.
+    const totalCents = subtotalCents;
 
     const order = await transaction.order.create({
       data: {

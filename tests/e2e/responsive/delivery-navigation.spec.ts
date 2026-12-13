@@ -17,11 +17,7 @@ const storefront: LayoutTarget = {
   captured: false,
 };
 
-async function expectDrawerToWork(
-  page: Page,
-  triggerLabel: string,
-  expectedLink: RegExp,
-) {
+async function expectDrawerToWork(page: Page, triggerLabel: string, expectedLink: RegExp) {
   const viewport = page.viewportSize();
   if (!viewport) throw new Error("no viewport");
 

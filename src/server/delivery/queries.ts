@@ -60,6 +60,36 @@ const activeAssignmentSelect = {
   },
 } as const;
 
+/**
+ * Courier-scoped assignment fields. The courier sees their own carried shipment's map, so this
+ * variant carries the position columns that `activeAssignmentSelect` deliberately omits.
+ */
+const courierAssignmentSelect = {
+  where: { isActive: true },
+  select: {
+    id: true,
+    status: true,
+    isActive: true,
+    createdAt: true,
+    acceptedAt: true,
+    expiresAt: true,
+    courier: {
+      select: {
+        id: true,
+        legalName: true,
+        phone: true,
+        availability: true,
+        vendorId: true,
+        locationConsentAt: true,
+        lastLatitude: true,
+        lastLongitude: true,
+        lastLocationAt: true,
+      },
+    },
+    company: { select: { id: true, name: true, phone: true } },
+  },
+} as const;
+
 const buyerVehicleSelect = {
   type: true,
   make: true,
@@ -74,8 +104,11 @@ const buyerVehicleSelect = {
  * out of `activeAssignmentSelect` because that select is shared with seller, company and admin
  * queues that have no use for location data.
  */
+// The latest attempt is what the buyer is shown: failing ones stay out of the UI through
+// `isActive`, but a finished delivery keeps the courier who carried it on the tracking page.
 const buyerAssignmentSelect = {
-  where: { isActive: true },
+  orderBy: { createdAt: "desc" },
+  take: 1,
   select: {
     id: true,
     status: true,
@@ -168,6 +201,34 @@ export async function getBuyerShipment(customerId: string, shipmentId: string) {
       failureReason: true,
       failureNote: true,
       assignments: buyerAssignmentSelect,
+      pickupConfirmations: {
+        select: { party: true, createdAt: true },
+      },
+      deliveryFeeRecord: {
+        select: {
+          expectedFee: true,
+          actualFee: true,
+          currency: true,
+          collectionMethod: true,
+          transactionReference: true,
+          confirmationStatus: true,
+          confirmedAt: true,
+        },
+      },
+      disputes: {
+        orderBy: { createdAt: "desc" },
+        take: 5,
+        select: {
+          id: true,
+          party: true,
+          status: true,
+          reason: true,
+          detail: true,
+          resolution: true,
+          createdAt: true,
+          resolvedAt: true,
+        },
+      },
       statusHistory: {
         orderBy: { createdAt: "asc" },
         select: {
@@ -179,7 +240,9 @@ export async function getBuyerShipment(customerId: string, shipmentId: string) {
         },
       },
       proofs: {
-        select: { id: true, type: true, otpVerifiedAt: true, capturedAt: true },
+        orderBy: { createdAt: "desc" },
+        take: 5,
+        select: { id: true, type: true, otpVerifiedAt: true, capturedAt: true, createdAt: true },
       },
     },
   });
@@ -208,13 +271,27 @@ const assignmentHistorySelect = {
     id: true,
     status: true,
     isActive: true,
+    assignedById: true,
     note: true,
     expiresAt: true,
     acceptedAt: true,
     declinedAt: true,
     declineReason: true,
     createdAt: true,
-    courier: { select: { id: true, legalName: true, phone: true, vendorId: true } },
+    courier: {
+      select: {
+        id: true,
+        legalName: true,
+        phone: true,
+        vendorId: true,
+        vehicles: {
+          where: { active: true },
+          orderBy: { createdAt: "desc" },
+          take: 1,
+          select: buyerVehicleSelect,
+        },
+      },
+    },
     company: { select: { id: true, name: true, phone: true } },
   },
 } as const;
@@ -305,6 +382,41 @@ export async function getVendorShipment(vendorId: string, shipmentId: string) {
       pricingRuleKey: true,
       vendorOrder: { select: { id: true, status: true, subtotal: true, currency: true } },
       assignments: assignmentHistorySelect,
+      pickupConfirmations: {
+        orderBy: { createdAt: "asc" },
+        select: {
+          party: true,
+          createdAt: true,
+          latitude: true,
+          longitude: true,
+          actor: { select: { name: true } },
+        },
+      },
+      deliveryFeeRecord: {
+        select: {
+          expectedFee: true,
+          actualFee: true,
+          currency: true,
+          collectionMethod: true,
+          transactionReference: true,
+          confirmationStatus: true,
+          confirmedAt: true,
+        },
+      },
+      disputes: {
+        orderBy: { createdAt: "desc" },
+        take: 5,
+        select: {
+          id: true,
+          party: true,
+          status: true,
+          reason: true,
+          detail: true,
+          resolution: true,
+          createdAt: true,
+          resolvedAt: true,
+        },
+      },
       statusHistory: {
         orderBy: { createdAt: "asc" },
         select: {
@@ -356,7 +468,10 @@ export async function getVendorDeliveryStats(vendorId: string) {
   const assigned =
     (counts.ASSIGNED ?? 0) + (counts.ACCEPTED ?? 0) + (counts.ARRIVED_AT_PICKUP ?? 0);
   const inTransit =
-    (counts.PICKED_UP ?? 0) + (counts.IN_TRANSIT ?? 0) + (counts.OUT_FOR_DELIVERY ?? 0);
+    (counts.PICKED_UP ?? 0) +
+    (counts.IN_TRANSIT ?? 0) +
+    (counts.OUT_FOR_DELIVERY ?? 0) +
+    (counts.ARRIVED_AT_DESTINATION ?? 0);
   const failed = (counts.FAILED ?? 0) + (counts.CANCELLED ?? 0) + (counts.RETURNED ?? 0);
 
   return {
@@ -698,7 +813,10 @@ export async function getCourierDeliveryStats(courierId: string) {
       where: { ...held, status: { in: ["ASSIGNED", "ACCEPTED", "ARRIVED_AT_PICKUP"] } },
     }),
     db.shipment.count({
-      where: { ...held, status: { in: ["PICKED_UP", "IN_TRANSIT", "OUT_FOR_DELIVERY"] } },
+      where: {
+        ...held,
+        status: { in: ["PICKED_UP", "IN_TRANSIT", "OUT_FOR_DELIVERY", "ARRIVED_AT_DESTINATION"] },
+      },
     }),
     db.shipment.count({ where: { ...held, status: "DELIVERED" } }),
   ]);
@@ -740,7 +858,28 @@ export async function getCourierShipment(courierId: string, shipmentId: string) 
       deliveryInstructions: true,
       failureReason: true,
       failureNote: true,
-      assignments: activeAssignmentSelect,
+      readyForPickupAt: true,
+      pickedUpAt: true,
+      pickupLatitude: true,
+      pickupLongitude: true,
+      dropoffLatitude: true,
+      dropoffLongitude: true,
+      assignments: courierAssignmentSelect,
+      pickupConfirmations: {
+        orderBy: { createdAt: "asc" },
+        select: { party: true, createdAt: true },
+      },
+      deliveryFeeRecord: {
+        select: {
+          expectedFee: true,
+          actualFee: true,
+          currency: true,
+          collectionMethod: true,
+          transactionReference: true,
+          confirmationStatus: true,
+          confirmedAt: true,
+        },
+      },
       statusHistory: {
         orderBy: { createdAt: "asc" },
         select: { id: true, fromStatus: true, toStatus: true, note: true, createdAt: true },
@@ -958,16 +1097,25 @@ export async function getCompanyStats(companyId: string) {
 
 export async function getDeliveryOverview() {
   const db = getDatabase();
-  const [shipments, pendingCouriers, pendingCompanies, pendingDocuments, driverGroups] =
-    await Promise.all([
-      db.shipment.groupBy({ by: ["status"], _count: { _all: true } }),
-      db.courierApplication.count({
-        where: { status: { in: ["PENDING_REVIEW", "UNDER_REVIEW"] } },
-      }),
-      db.deliveryCompany.count({ where: { status: "PENDING" } }),
-      db.courierDocument.count({ where: { status: "PENDING" } }),
-      db.courierProfile.groupBy({ by: ["registrationSource"], _count: { _all: true } }),
-    ]);
+  const [
+    shipments,
+    pendingCouriers,
+    pendingCompanies,
+    pendingDocuments,
+    driverGroups,
+    matchingShipments,
+  ] = await Promise.all([
+    db.shipment.groupBy({ by: ["status"], _count: { _all: true } }),
+    db.courierApplication.count({
+      where: { status: { in: ["PENDING_REVIEW", "UNDER_REVIEW"] } },
+    }),
+    db.deliveryCompany.count({ where: { status: "PENDING" } }),
+    db.courierDocument.count({ where: { status: "PENDING" } }),
+    db.courierProfile.groupBy({ by: ["registrationSource"], _count: { _all: true } }),
+    db.shipment.count({
+      where: { status: "READY_FOR_PICKUP", providerType: "SUPPLYHUB_COURIER" },
+    }),
+  ]);
 
   const counts = Object.fromEntries(shipments.map((g) => [g.status, g._count._all])) as Record<
     string,
@@ -985,9 +1133,11 @@ export async function getDeliveryOverview() {
       (counts.ARRIVED_AT_PICKUP ?? 0) +
       (counts.PICKED_UP ?? 0) +
       (counts.IN_TRANSIT ?? 0) +
-      (counts.OUT_FOR_DELIVERY ?? 0),
+      (counts.OUT_FOR_DELIVERY ?? 0) +
+      (counts.ARRIVED_AT_DESTINATION ?? 0),
     delivered: counts.DELIVERED ?? 0,
     failed: (counts.FAILED ?? 0) + (counts.CANCELLED ?? 0) + (counts.RETURNED ?? 0),
+    matchingShipments,
     independentDrivers: driverCounts.INDEPENDENT ?? 0,
     sellerManagedDrivers: driverCounts.SELLER_MANAGED ?? 0,
     pendingCouriers,
@@ -1361,7 +1511,7 @@ export async function listFailedShipments() {
 
 // ---------------------------------------------------------------- admin listings
 
-export type AdminShipmentScope = "active" | "delivered" | "failed" | "all";
+export type AdminShipmentScope = "active" | "matching" | "delivered" | "failed" | "all";
 
 /**
  * The same status groups `getDeliveryOverview` counts, so a tile and the list behind it can never
@@ -1374,6 +1524,7 @@ const ADMIN_ACTIVE_SHIPMENT_STATUSES: readonly ShipmentStatus[] = [
   "PICKED_UP",
   "IN_TRANSIT",
   "OUT_FOR_DELIVERY",
+  "ARRIVED_AT_DESTINATION",
 ];
 const ADMIN_FAILED_SHIPMENT_STATUSES: readonly ShipmentStatus[] = [
   "FAILED",
@@ -1382,6 +1533,9 @@ const ADMIN_FAILED_SHIPMENT_STATUSES: readonly ShipmentStatus[] = [
 ];
 
 function adminShipmentWhere(scope: AdminShipmentScope): Prisma.ShipmentWhereInput | undefined {
+  if (scope === "matching") {
+    return { providerType: "SUPPLYHUB_COURIER", status: "READY_FOR_PICKUP" };
+  }
   if (scope === "active") return { status: { in: [...ADMIN_ACTIVE_SHIPMENT_STATUSES] } };
   if (scope === "delivered") return { status: "DELIVERED" };
   if (scope === "failed") return { status: { in: [...ADMIN_FAILED_SHIPMENT_STATUSES] } };
@@ -1402,8 +1556,185 @@ export async function listAdminShipments(scope: AdminShipmentScope) {
   });
 }
 
+/**
+ * The operator's live board: active SupplyHub shipments whose courier can report a position. The
+ * rows carry the last fix the courier published; nothing here computes or extrapolates a location.
+ */
+export async function listLiveShipments() {
+  return getDatabase().shipment.findMany({
+    where: {
+      providerType: "SUPPLYHUB_COURIER",
+      status: { in: [...ADMIN_ACTIVE_SHIPMENT_STATUSES] },
+      assignments: { some: { isActive: true, courierId: { not: null } } },
+    },
+    orderBy: { updatedAt: "desc" },
+    take: 8,
+    select: {
+      ...shipmentSummarySelect,
+      assignments: courierAssignmentSelect,
+    },
+  });
+}
+
 export type AdminCourierApplicationFilter =
   "waiting" | "draft" | "approved" | "resubmission" | "closed" | "all";
+
+/**
+ * The three queues an operator needs before opening any list: disputes nobody has answered,
+ * handovers where one side is still outstanding, and parcels parked at the door waiting for
+ * the buyer's code. Shape of the status groups matches the listing queries above.
+ */
+export async function getDeliveryOpsCounts() {
+  const db = getDatabase();
+  const [openDisputes, pendingHandovers, awaitingCompletion] = await Promise.all([
+    db.deliveryDispute.count({
+      where: { status: { in: ["OPEN", "UNDER_REVIEW", "AWAITING_EVIDENCE"] } },
+    }),
+    db.shipment.count({
+      where: {
+        providerType: "SUPPLYHUB_COURIER",
+        status: "ARRIVED_AT_PICKUP",
+        OR: [
+          { pickupConfirmations: { none: { party: "SELLER" } } },
+          { pickupConfirmations: { none: { party: "COURIER" } } },
+        ],
+      },
+    }),
+    db.shipment.count({
+      where: { providerType: "SUPPLYHUB_COURIER", status: "ARRIVED_AT_DESTINATION" },
+    }),
+  ]);
+  return { openDisputes, pendingHandovers, awaitingCompletion };
+}
+
+/**
+ * One shipment as the operator sees it: every handover row, the fee record, the codes (never
+ * plaintext — only hashes exist), the disputes and the audited status trail in one page.
+ */
+export async function loadAdminShipment(shipmentId: string) {
+  return getDatabase().shipment.findUnique({
+    where: { id: shipmentId },
+    select: {
+      ...shipmentSummarySelect,
+      pickupName: true,
+      pickupAddressLine1: true,
+      pickupAddressLine2: true,
+      pickupRegion: true,
+      pickupCountryCode: true,
+      dropoffAddressLine1: true,
+      dropoffAddressLine2: true,
+      dropoffPostalCode: true,
+      dropoffCountryCode: true,
+      recipientPhone: true,
+      deliveryInstructions: true,
+      failureReason: true,
+      failureNote: true,
+      failureCount: true,
+      pickupLatitude: true,
+      pickupLongitude: true,
+      dropoffLatitude: true,
+      dropoffLongitude: true,
+      assignments: {
+        orderBy: { createdAt: "desc" },
+        take: 20,
+        select: {
+          id: true,
+          status: true,
+          isActive: true,
+          assignedById: true,
+          note: true,
+          expiresAt: true,
+          acceptedAt: true,
+          declinedAt: true,
+          declineReason: true,
+          completedAt: true,
+          createdAt: true,
+          courier: {
+            select: {
+              id: true,
+              legalName: true,
+              phone: true,
+              availability: true,
+              user: { select: { email: true } },
+            },
+          },
+          company: { select: { id: true, name: true, phone: true } },
+        },
+      },
+      pickupConfirmations: {
+        orderBy: { createdAt: "asc" },
+        select: {
+          party: true,
+          createdAt: true,
+          latitude: true,
+          longitude: true,
+          accuracyMeters: true,
+          actor: { select: { name: true, email: true } },
+        },
+      },
+      deliveryFeeRecord: {
+        select: {
+          expectedFee: true,
+          actualFee: true,
+          currency: true,
+          collectionMethod: true,
+          transactionReference: true,
+          confirmationStatus: true,
+          confirmedAt: true,
+          createdAt: true,
+          courier: { select: { id: true, legalName: true } },
+          recordedBy: { select: { name: true, email: true } },
+        },
+      },
+      disputes: {
+        orderBy: { createdAt: "desc" },
+        take: 20,
+        select: {
+          id: true,
+          party: true,
+          status: true,
+          reason: true,
+          detail: true,
+          resolution: true,
+          createdAt: true,
+          resolvedAt: true,
+          openedBy: { select: { name: true, email: true } },
+          resolvedBy: { select: { name: true, email: true } },
+        },
+      },
+      statusHistory: {
+        orderBy: { createdAt: "asc" },
+        select: {
+          id: true,
+          fromStatus: true,
+          toStatus: true,
+          failureReason: true,
+          note: true,
+          latitude: true,
+          longitude: true,
+          createdAt: true,
+          actorRole: true,
+          actor: { select: { name: true, email: true } },
+        },
+      },
+      proofs: {
+        orderBy: { createdAt: "desc" },
+        take: 10,
+        select: {
+          id: true,
+          type: true,
+          otpVerifiedAt: true,
+          otpExpiresAt: true,
+          otpAttempts: true,
+          capturedAt: true,
+          recipientUserId: true,
+        },
+      },
+    },
+  });
+}
+
+export type AdminShipmentDetail = NonNullable<Awaited<ReturnType<typeof loadAdminShipment>>>;
 
 function adminCourierApplicationWhere(
   filter: AdminCourierApplicationFilter,

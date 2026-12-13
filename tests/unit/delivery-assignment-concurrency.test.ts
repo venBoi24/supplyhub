@@ -34,7 +34,16 @@ interface Fake {
   } | null;
   company: { status: string } | null;
   driverLink: { status: string } | null;
-  shipment: { id: string; status: string; vendorId: string; dropoffRegion: string } | null;
+  shipment: {
+    id: string;
+    status: string;
+    vendorId: string;
+    providerType: string;
+    dropoffRegion: string;
+    shipmentNumber: string;
+    vendor: { ownerId: string };
+    assignments: unknown[];
+  } | null;
   /** Identity rows on file for the courier, as the document table holds them. */
   identityDocuments: { type: string; status: string; createdAt: Date }[];
   audit: unknown[];
@@ -139,7 +148,11 @@ beforeEach(() => {
       id: "shipment-1",
       status: "ASSIGNED",
       vendorId: "vendor-1",
+      providerType: "SELLER",
       dropoffRegion: "Dar es Salaam",
+      shipmentNumber: "SHP-1",
+      vendor: { ownerId: "owner-1" },
+      assignments: [],
     },
     audit: [],
     identityDocuments: [...VERIFIED].map(([type, status, minutesAgo]) => ({
@@ -156,7 +169,7 @@ beforeEach(() => {
 describe("acceptAssignment concurrency and ownership", () => {
   it("accepts the offer for the named courier", async () => {
     const result = await acceptAssignment("assignment-1", "courier-1");
-    expect(result).toEqual({ ok: true });
+    expect(result).toEqual({ ok: true, shipmentId: "shipment-1" });
     expect(fake.assignment?.status).toBe("ACCEPTED");
     expect(fake.audit).toHaveLength(1);
   });
@@ -184,7 +197,7 @@ describe("acceptAssignment concurrency and ownership", () => {
     fake.assignment!.courierId = null;
     fake.assignment!.companyId = "company-1";
     const result = await acceptAssignment("assignment-1", "courier-1");
-    expect(result).toEqual({ ok: true });
+    expect(result).toEqual({ ok: true, shipmentId: "shipment-1" });
     expect(fake.assignment?.courierId).toBe("courier-1");
   });
 
@@ -199,7 +212,7 @@ describe("acceptAssignment concurrency and ownership", () => {
   it("expires a stale offer and refuses it", async () => {
     fake.assignment!.expiresAt = new Date(Date.now() - 60_000);
     const result = await acceptAssignment("assignment-1", "courier-1");
-    expect(result).toEqual({ ok: false, error: "expired" });
+    expect(result).toEqual({ ok: false, error: "expired", shipmentId: "shipment-1" });
     expect(fake.assignment?.status).toBe("EXPIRED");
     expect(fake.assignment?.isActive).toBe(false);
   });
@@ -246,7 +259,10 @@ describe("acceptAssignment concurrency and ownership", () => {
 
 describe("identity gates new assignments", () => {
   it("accepts while every latest capture is approved", async () => {
-    expect(await acceptAssignment("assignment-1", "courier-1")).toEqual({ ok: true });
+    expect(await acceptAssignment("assignment-1", "courier-1")).toEqual({
+      ok: true,
+      shipmentId: "shipment-1",
+    });
   });
 
   it.each([
@@ -285,7 +301,10 @@ describe("identity gates new assignments", () => {
   it("keeps a courier verified the legacy way eligible", async () => {
     identity(["NATIONAL_ID", "APPROVED", 90]);
 
-    expect(await acceptAssignment("assignment-1", "courier-1")).toEqual({ ok: true });
+    expect(await acceptAssignment("assignment-1", "courier-1")).toEqual({
+      ok: true,
+      shipmentId: "shipment-1",
+    });
   });
 
   it("refuses to create an offer for a courier back under review", async () => {
@@ -363,6 +382,29 @@ describe("offerAssignment safety", () => {
       assignedById: "user-1",
     });
     expect(result).toEqual({ ok: false, error: "seller_mismatch" });
+  });
+
+  it("refuses a seller-initiated offer of an independent courier", async () => {
+    fake.shipment!.status = "READY_FOR_PICKUP";
+    const result = await offerAssignment({
+      shipmentId: "shipment-1",
+      courierId: "courier-1",
+      assignedById: "user-1",
+      sellerInitiated: true,
+    });
+    expect(result).toEqual({ ok: false, error: "seller_mismatch" });
+  });
+
+  it("refuses a seller-initiated manual offer on a SupplyHub courier shipment", async () => {
+    fake.shipment!.status = "READY_FOR_PICKUP";
+    fake.shipment!.providerType = "SUPPLYHUB_COURIER";
+    const result = await offerAssignment({
+      shipmentId: "shipment-1",
+      courierId: "courier-1",
+      assignedById: "user-1",
+      sellerInitiated: true,
+    });
+    expect(result).toEqual({ ok: false, error: "matching_managed" });
   });
 
   it("refuses to offer to an unapproved company", async () => {

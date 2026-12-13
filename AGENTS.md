@@ -84,6 +84,29 @@ phase requirements live in `docs/`. Read `docs/07-development-phases.md` and
   `evaluateSellerManagedApprovalDocuments` wants NIDA + selfie only. Private document reads admit
   the owning seller through live link claims in `canReadPrivateDocument`
   (`tests/unit/delivery-authorization.test.ts`); a cancelled claim reads nothing.
+- SupplyHub courier shipments are matched by the server, one driver at a time. When a
+  `SUPPLYHUB_COURIER` shipment reaches `READY_FOR_PICKUP`, `startMatching()` in
+  `src/server/delivery/matching.ts` ranks approved, online, free independent drivers
+  (`vendorId: null`) by distance to the pickup point through the ring ladder in
+  `src/features/delivery/matching-policy.ts` and creates a normal `PENDING` assignment with
+  `assignedById: null` and `expiresAt = now + 20s` — the offer the courier dashboard already
+  renders. The expiry is enforced by `acceptAssignment()`; a decline (and a lapsed offer, via
+  `tickMatching()`/`tickShipmentMatching()` driven by the seller panel poll and the courier
+  heartbeat) hands the shipment to the next ranked driver, and an empty board sends the seller
+  a `shipment.no_driver` notice plus a `matching_exhausted` audit entry. The seller never picks
+  an independent driver: `offerAssignment({ sellerInitiated: true })` refuses
+  `SUPPLYHUB_COURIER` shipments and non-owned couriers, and the vendor page only offers the
+  seller's own managed delivery persons (plus delivery companies on `SELLER` shipments).
+  Self-pickup/seller-delivered shipments never enter matching. The countdown components only
+  display the server clock; never let a browser decide that an offer stands. Advancement is not
+  tied to any open tab: `instrumentation.ts` starts an in-process sweeper
+  (`src/server/delivery/matching-background.ts`) on long-lived Node servers, and serverless
+  deployments call the secret-guarded `GET /api/delivery/matching/cron`
+  (`DELIVERY_CRON_SECRET`; the route is inert without it). The seller-panel poll and courier
+  heartbeat remain only as extra sweep triggers. Because the delivery fee is collected by the
+  courier from the buyer, `orders.total` is the product money charged through LynxPay and
+  `orders.shippingTotal` is the expected fee recorded for the shipment; commission and seller
+  settlement are computed from vendor subtotals, so no fee reaches them.
 - The studio mobile bar is Overview / Products / Orders / Settings plus a More sheet
   (`src/components/vendor/studio-nav.tsx`); `studioBottomTabs` and `studioMobileTabs` are the
   approved split. It renders below `lg`, not `md`.

@@ -99,6 +99,15 @@ const serverEnvSchema = z
       .string()
       .regex(/^[a-z0-9][a-z0-9-]{1,63}$/, "must be a lowercase rule version")
       .default("configurable-default-v1"),
+    // Background driver for automatic courier matching. "auto" runs an in-process
+    // sweep on any long-lived Node server and skips serverless platforms, where the
+    // secret-guarded cron route drives the same sweep instead.
+    DELIVERY_MATCHING_SCHEDULER: z.enum(["auto", "off", "on"]).default("auto"),
+    DELIVERY_MATCHING_TICK_MS: optionalInteger(5000, 60_000),
+    DELIVERY_CRON_SECRET: z.preprocess(
+      (value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
+      z.string().min(16).optional(),
+    ),
   })
   .superRefine((value, context) => {
     if (value.STORAGE_DRIVER === "s3") {

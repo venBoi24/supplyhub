@@ -1,10 +1,21 @@
 import type { Metadata } from "next";
-import { ArrowLeft, ClipboardCheck, MapPin, Package, Phone, Truck } from "lucide-react";
+import {
+  ArrowLeft,
+  ClipboardCheck,
+  Flag,
+  MapPin,
+  Package,
+  Phone,
+  ShieldCheck,
+  Truck,
+} from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 
 import { ActionForm } from "@/components/delivery/action-form";
+import { LocateFields } from "@/components/delivery/courier-location";
+import { MatchingWatcher } from "@/components/delivery/matching-watcher";
 import { ShipmentStatusBadge } from "@/components/delivery/shipment-status-badge";
 import { ShipmentTimeline } from "@/components/delivery/shipment-timeline";
 import { OrderStatusPill } from "@/components/vendor/order-status-pill";
@@ -20,16 +31,21 @@ import {
   assignmentStatusTone,
   DELIVERY_METHOD_LABEL_KEYS,
   PROVIDER_TYPE_LABEL_KEYS,
+  VEHICLE_TYPE_LABEL_KEYS,
 } from "@/features/delivery/status";
 import {
   cancelShipmentAction,
-  generateOtpAction,
+  confirmSellerHandoverAction,
   offerAssignmentAction,
+  openShipmentDisputeAction,
+  requestCompletionOtpAction,
+  restartMatchingAction,
   transitionShipmentAction,
   verifyOtpAndCompleteAction,
   withdrawAssignmentAction,
 } from "@/features/delivery/actions";
 import { isWithinServiceArea } from "@/server/delivery/assignments";
+import { getShipmentMatchingState } from "@/server/delivery/matching";
 import { canTransition, requiresProof } from "@/server/delivery/transitions";
 import {
   getVendorShipment,
@@ -38,7 +54,7 @@ import {
 } from "@/server/delivery/queries";
 import { requireApprovedVendor } from "@/server/auth/guards";
 import { getServerI18n } from "@/i18n/server";
-import type { ShipmentStatus } from "@/generated/prisma/enums";
+import type { DeliveryDisputeStatus, ShipmentStatus } from "@/generated/prisma/enums";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getServerI18n();
@@ -65,6 +81,13 @@ const CANCELLABLE: readonly ShipmentStatus[] = [
   "ARRIVED_AT_PICKUP",
 ];
 
+function disputeTone(status: DeliveryDisputeStatus) {
+  if (status === "RESOLVED" || status === "CLOSED") return "success" as const;
+  if (status === "REJECTED") return "danger" as const;
+  if (status === "AWAITING_EVIDENCE") return "clay" as const;
+  return "accent" as const;
+}
+
 export default function VendorShipmentPage(props: PageProps<"/vendor/deliveries/[shipmentId]">) {
   return (
     <Suspense fallback={<ShipmentSkeleton />}>
@@ -90,11 +113,19 @@ async function ShipmentContent({
   ]);
   if (!shipment) notFound();
 
-  const eligibleCouriers = couriers.filter((courier) =>
-    isWithinServiceArea(
-      { region: courier.region, district: courier.district },
-      { region: shipment.dropoffRegion },
-    ),
+  const isSupplyHub = shipment.providerType === "SUPPLYHUB_COURIER";
+  const matching = isSupplyHub ? await getShipmentMatchingState(vendorId, shipment.id) : null;
+  const matchingSignature = matching
+    ? `${matching.state}:${matching.offer?.expiresAt ?? ""}:${matching.attempts}`
+    : "";
+
+  const eligibleCouriers = couriers.filter(
+    (courier) =>
+      courier.vendorId === vendorId &&
+      isWithinServiceArea(
+        { region: courier.region, district: courier.district },
+        { region: shipment.dropoffRegion },
+      ),
   );
 
   const isSellerDelivery =
@@ -112,6 +143,14 @@ async function ShipmentContent({
     (["PENDING", "READY_FOR_PICKUP", "FAILED"] as ShipmentStatus[]).includes(shipment.status);
   const canCancel = CANCELLABLE.includes(shipment.status);
   const proof = shipment.proofs[0] ?? null;
+
+  const sellerConfirmed = shipment.pickupConfirmations.some((row) => row.party === "SELLER");
+  const courierConfirmed = shipment.pickupConfirmations.some((row) => row.party === "COURIER");
+  const handoverOpen = isSupplyHub && shipment.status === "ARRIVED_AT_PICKUP";
+
+  const fee = shipment.deliveryFeeRecord;
+  const showFee = isSupplyHub || fee !== null;
+  const activeVehicle = activeAssignment?.courier?.vehicles[0] ?? null;
 
   return (
     <>
@@ -213,7 +252,7 @@ async function ShipmentContent({
               <h2 className="text-[0.8125rem] font-semibold">{t("delivery.common.actions")}</h2>
             </div>
             <div className="space-y-4 px-4 py-4">
-              {transitions.length === 0 ? (
+              {transitions.length === 0 && !handoverOpen ? (
                 <p className="text-xs text-muted-foreground">{t("delivery.common.noActions")}</p>
               ) : (
                 <div className="flex flex-wrap gap-2">
@@ -235,6 +274,52 @@ async function ShipmentContent({
                 </div>
               )}
 
+              {handoverOpen ? (
+                <div className="rounded-lg border border-border bg-surface-muted/40 p-4">
+                  <p className="flex items-center gap-2 text-xs font-medium">
+                    <ShieldCheck className="size-4 text-muted-foreground" aria-hidden="true" />
+                    {t("delivery.seller.handoverTitle")}
+                  </p>
+                  <p className="mt-1 text-xs leading-5 text-muted-foreground">
+                    {t("delivery.seller.handoverHint")}
+                  </p>
+                  <ul className="mt-3 space-y-1 text-xs">
+                    <li className="flex items-center justify-between gap-3">
+                      <span>{t("delivery.seller.handoverSeller")}</span>
+                      <span className={sellerConfirmed ? "font-medium" : "text-muted-foreground"}>
+                        {sellerConfirmed
+                          ? t("delivery.seller.handoverConfirmed")
+                          : t("delivery.seller.handoverPending")}
+                      </span>
+                    </li>
+                    <li className="flex items-center justify-between gap-3">
+                      <span>{t("delivery.seller.handoverCourier")}</span>
+                      <span className={courierConfirmed ? "font-medium" : "text-muted-foreground"}>
+                        {courierConfirmed
+                          ? t("delivery.seller.handoverConfirmed")
+                          : t("delivery.seller.handoverPending")}
+                      </span>
+                    </li>
+                  </ul>
+                  {!sellerConfirmed ? (
+                    <div className="mt-3">
+                      <ActionForm
+                        action={confirmSellerHandoverAction}
+                        submitLabel={t("delivery.seller.actionConfirmHandover")}
+                        pendingLabel={t("delivery.common.saving")}
+                      >
+                        <input type="hidden" name="shipmentId" value={shipment.id} />
+                        <LocateFields />
+                      </ActionForm>
+                    </div>
+                  ) : !courierConfirmed ? (
+                    <p className="mt-3 text-xs text-muted-foreground">
+                      {t("delivery.seller.handoverWaitingHint")}
+                    </p>
+                  ) : null}
+                </div>
+              ) : null}
+
               {needsProof ? (
                 <div className="rounded-lg border border-border bg-surface-muted/40 p-4">
                   <p className="flex items-center gap-2 text-xs font-medium">
@@ -246,7 +331,7 @@ async function ShipmentContent({
                   </p>
                   <div className="mt-3 flex flex-wrap items-start gap-3">
                     <ActionForm
-                      action={generateOtpAction}
+                      action={requestCompletionOtpAction}
                       submitLabel={t("delivery.common.sendCode")}
                       pendingLabel={t("delivery.common.sending")}
                       variant="secondary"
@@ -274,27 +359,6 @@ async function ShipmentContent({
                             autoComplete="one-time-code"
                           />
                         </Field>
-                        <Field label={t("delivery.fee.actualLabel")} htmlFor="seller-actual-fee">
-                          <Input
-                            id="seller-actual-fee"
-                            name="actualFee"
-                            inputMode="decimal"
-                            pattern="\d{1,10}(\.\d{1,2})?"
-                            required
-                          />
-                        </Field>
-                        <Field label={t("delivery.fee.methodLabel")} htmlFor="seller-fee-method">
-                          <Select id="seller-fee-method" name="collectionMethod" required>
-                            {(["CASH", "MOBILE_MONEY", "OTHER"] as const).map((method) => (
-                              <option key={method} value={method}>
-                                {t(`delivery.fee.methods.${method}`)}
-                              </option>
-                            ))}
-                          </Select>
-                        </Field>
-                        <p className="text-xs leading-5 text-muted-foreground">
-                          {t("delivery.fee.payDirectNote")}
-                        </p>
                       </ActionForm>
                     ) : null}
                   </div>
@@ -343,11 +407,31 @@ async function ShipmentContent({
                     {activeAssignment.courier?.vendorId ? (
                       <Badge tone="neutral">{t("delivery.seller.managed")}</Badge>
                     ) : null}
+                    {activeAssignment.assignedById === null ? (
+                      <Badge tone="accent">{t("delivery.matching.badge")}</Badge>
+                    ) : null}
                   </div>
+                  {activeAssignment.assignedById === null &&
+                  activeAssignment.status === "PENDING" ? (
+                    <p className="text-xs text-muted-foreground">
+                      {t("delivery.matching.offerSent", {
+                        driver: activeAssignment.courier?.legalName ?? "",
+                      })}
+                    </p>
+                  ) : null}
                   {activeAssignment.courier?.phone || activeAssignment.company?.phone ? (
                     <p className="flex items-center gap-2 text-xs text-muted-foreground">
                       <Phone className="size-3.5" aria-hidden="true" />
                       {activeAssignment.courier?.phone ?? activeAssignment.company?.phone}
+                    </p>
+                  ) : null}
+                  {activeVehicle ? (
+                    <p className="flex items-center gap-2 text-xs text-muted-foreground">
+                      <Truck className="size-3.5" aria-hidden="true" />
+                      {t("delivery.seller.vehicleLabel")}:{" "}
+                      {[activeVehicle.make, activeVehicle.model].filter(Boolean).join(" ") ||
+                        t(VEHICLE_TYPE_LABEL_KEYS[activeVehicle.type])}
+                      {activeVehicle.plateNumber ? ` · ${activeVehicle.plateNumber}` : ""}
                     </p>
                   ) : null}
                   <p className="text-xs text-muted-foreground">
@@ -355,18 +439,52 @@ async function ShipmentContent({
                       date: formatDate(activeAssignment.createdAt),
                     })}
                   </p>
-                  <p className="text-[0.6875rem] leading-5 text-muted-foreground">
-                    {t("delivery.seller.reassignHint")}
+                  {activeAssignment.assignedById === null &&
+                  activeAssignment.status === "PENDING" ? null : (
+                    <>
+                      <p className="text-[0.6875rem] leading-5 text-muted-foreground">
+                        {t("delivery.seller.reassignHint")}
+                      </p>
+                      <ActionForm
+                        action={withdrawAssignmentAction}
+                        submitLabel={t("delivery.seller.withdraw")}
+                        pendingLabel={t("delivery.common.saving")}
+                        variant="secondary"
+                      >
+                        <input type="hidden" name="shipmentId" value={shipment.id} />
+                        <ConfirmCheckbox label={t("delivery.seller.confirmWithdraw")} />
+                      </ActionForm>
+                    </>
+                  )}
+                </div>
+              ) : canOffer && isSupplyHub ? (
+                <div className="space-y-3">
+                  <p className="text-xs leading-5 text-muted-foreground">
+                    {matching?.state === "waiting"
+                      ? t("delivery.matching.waiting")
+                      : matching?.state === "exhausted"
+                        ? t("delivery.matching.exhausted")
+                        : t("delivery.matching.searching")}
                   </p>
-                  <ActionForm
-                    action={withdrawAssignmentAction}
-                    submitLabel={t("delivery.seller.withdraw")}
-                    pendingLabel={t("delivery.common.saving")}
-                    variant="secondary"
-                  >
-                    <input type="hidden" name="shipmentId" value={shipment.id} />
-                    <ConfirmCheckbox label={t("delivery.seller.confirmWithdraw")} />
-                  </ActionForm>
+                  {matching?.state === "exhausted" ? (
+                    <>
+                      <p className="text-xs leading-5 text-muted-foreground">
+                        {t("delivery.matching.exhaustedHint")}
+                      </p>
+                      <ActionForm
+                        action={restartMatchingAction}
+                        submitLabel={t("delivery.matching.retry")}
+                        pendingLabel={t("delivery.common.saving")}
+                      >
+                        <input type="hidden" name="shipmentId" value={shipment.id} />
+                      </ActionForm>
+                    </>
+                  ) : null}
+                  {matching && matching.attempts > 0 ? (
+                    <p className="text-[0.6875rem] text-muted-foreground tabular-nums">
+                      {t("delivery.matching.attempts", { count: matching.attempts })}
+                    </p>
+                  ) : null}
                 </div>
               ) : canOffer ? (
                 <div className="space-y-4">
@@ -395,7 +513,7 @@ async function ShipmentContent({
                     </p>
                   )}
 
-                  {companies.length > 0 ? (
+                  {!isSupplyHub && companies.length > 0 ? (
                     <div className="border-t border-border pt-4">
                       <ActionForm
                         action={offerAssignmentAction}
@@ -423,8 +541,134 @@ async function ShipmentContent({
               ) : (
                 <p className="text-xs text-muted-foreground">{t("delivery.seller.unassigned")}</p>
               )}
+              {isSupplyHub && matching?.applicable ? (
+                <div className="mt-3">
+                  <MatchingWatcher
+                    shipmentId={shipment.id}
+                    signature={matchingSignature}
+                    expiresAt={matching.offer?.expiresAt || null}
+                  />
+                </div>
+              ) : null}
             </div>
           </section>
+
+          {showFee ? (
+            <section className="overflow-hidden rounded-xl border border-border bg-surface">
+              <div className="border-b border-border px-4 py-3.5">
+                <h2 className="text-[0.8125rem] font-semibold">
+                  {t("delivery.seller.feeHeading")}
+                </h2>
+              </div>
+              <dl className="space-y-2 px-4 py-4 text-xs">
+                <div className="flex items-center justify-between gap-3">
+                  <dt className="text-muted-foreground">{t("delivery.fee.expectedLabel")}</dt>
+                  <dd className="tabular-nums">
+                    {formatMoney(
+                      decimalToCents(fee?.expectedFee ?? shipment.deliveryFee),
+                      shipment.currency,
+                    )}
+                  </dd>
+                </div>
+                <div className="flex items-center justify-between gap-3">
+                  <dt className="text-muted-foreground">{t("delivery.fee.actualLabel")}</dt>
+                  <dd className="tabular-nums">
+                    {fee?.actualFee != null
+                      ? formatMoney(decimalToCents(fee.actualFee), shipment.currency)
+                      : "—"}
+                  </dd>
+                </div>
+                <div className="flex items-center justify-between gap-3">
+                  <dt className="text-muted-foreground">{t("delivery.fee.methodLabel")}</dt>
+                  <dd>
+                    {fee?.collectionMethod
+                      ? t(`delivery.fee.methods.${fee.collectionMethod}`)
+                      : "—"}
+                  </dd>
+                </div>
+                <div className="flex items-center justify-between gap-3">
+                  <dt className="text-muted-foreground">{t("delivery.fee.statusLabel")}</dt>
+                  <dd>
+                    {fee?.confirmationStatus === "CONFIRMED"
+                      ? t("delivery.fee.statusConfirmed")
+                      : t("delivery.fee.statusPending")}
+                  </dd>
+                </div>
+              </dl>
+            </section>
+          ) : null}
+
+          {!shipment.deliveredAt && shipment.status !== "CANCELLED" ? (
+            <section className="overflow-hidden rounded-xl border border-border bg-surface">
+              <div className="border-b border-border px-4 py-3.5">
+                <h2 className="flex items-center gap-2 text-[0.8125rem] font-semibold">
+                  <Flag className="size-4 text-muted-foreground" aria-hidden="true" />
+                  {t("delivery.seller.disputesHeading")}
+                </h2>
+              </div>
+              <div className="space-y-3 px-4 py-4">
+                {shipment.disputes.length === 0 ? (
+                  <p className="text-xs text-muted-foreground">
+                    {t("delivery.seller.disputeEmpty")}
+                  </p>
+                ) : (
+                  <ul className="space-y-3">
+                    {shipment.disputes.map((dispute) => (
+                      <li key={dispute.id} className="rounded-lg border border-border p-3 text-xs">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <Badge tone={disputeTone(dispute.status)}>
+                            {t(`delivery.statuses.dispute.${dispute.status}`)}
+                          </Badge>
+                          <Badge tone="neutral">
+                            {t(`delivery.statuses.disputeParty.${dispute.party}`)}
+                          </Badge>
+                          <span className="text-[0.6875rem] text-muted-foreground">
+                            {t("delivery.seller.disputeOpenedAt")} {formatDate(dispute.createdAt)}
+                          </span>
+                        </div>
+                        <p className="mt-1.5 font-medium">{dispute.reason}</p>
+                        {dispute.detail ? (
+                          <p className="mt-0.5 text-muted-foreground">{dispute.detail}</p>
+                        ) : null}
+                        {dispute.resolution ? (
+                          <p className="mt-1.5 text-muted-foreground">
+                            {t("delivery.seller.disputeResolution")}: {dispute.resolution}
+                          </p>
+                        ) : null}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <div className="rounded-lg border border-border bg-surface-muted/40 p-4">
+                  <p className="text-xs font-medium">{t("delivery.seller.disputeTitle")}</p>
+                  <p className="mt-1 text-xs leading-5 text-muted-foreground">
+                    {t("delivery.seller.disputeHint")}
+                  </p>
+                  <ActionForm
+                    action={openShipmentDisputeAction}
+                    submitLabel={t("delivery.dispute.open")}
+                    pendingLabel={t("delivery.common.saving")}
+                    variant="secondary"
+                    className="mt-3"
+                  >
+                    <input type="hidden" name="shipmentId" value={shipment.id} />
+                    <Field
+                      label={t("delivery.dispute.reasonLabel")}
+                      htmlFor="seller-dispute-reason"
+                    >
+                      <Input id="seller-dispute-reason" name="reason" maxLength={500} required />
+                    </Field>
+                    <Field
+                      label={t("delivery.dispute.detailLabel")}
+                      htmlFor="seller-dispute-detail"
+                    >
+                      <Input id="seller-dispute-detail" name="detail" maxLength={2000} />
+                    </Field>
+                  </ActionForm>
+                </div>
+              </div>
+            </section>
+          ) : null}
 
           <section className="overflow-hidden rounded-xl border border-border bg-surface">
             <div className="border-b border-border px-4 py-3.5">

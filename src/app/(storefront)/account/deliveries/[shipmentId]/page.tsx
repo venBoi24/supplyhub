@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { ArrowLeft, Banknote, MapPin, Package } from "lucide-react";
+import { ArrowLeft, Banknote, Clock3, Flag, KeyRound, MapPin, Package } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
@@ -9,20 +9,26 @@ import { BuyerCourierCard } from "@/components/delivery/buyer-courier-card";
 import { RefreshTrackingButton } from "@/components/delivery/refresh-tracking-button";
 import { ShipmentStatusBadge } from "@/components/delivery/shipment-status-badge";
 import { ShipmentTimeline } from "@/components/delivery/shipment-timeline";
+import { TrackingAutoRefresh } from "@/components/delivery/tracking-auto-refresh";
 import { Badge } from "@/components/ui/badge";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Notice } from "@/components/ui/notice";
 import { Skeleton } from "@/components/ui/skeleton";
-import { cancelShipmentAction } from "@/features/delivery/actions";
+import { cancelShipmentAction, openShipmentDisputeAction } from "@/features/delivery/actions";
 import { decimalToCents, formatMoney } from "@/features/catalog/money";
-import { buyerVehicle, shipmentMapPoints } from "@/features/delivery/shipment-location";
+import {
+  buyerVehicle,
+  courierLastKnownPosition,
+  shipmentMapPoints,
+} from "@/features/delivery/shipment-location";
 import { PROVIDER_TYPE_LABEL_KEYS } from "@/features/delivery/status";
+import { etaMinutes, haversineKm, isLocationFresh } from "@/features/delivery/matching-policy";
 import { getBuyerShipment } from "@/server/delivery/queries";
 import { getDeliveryFeeView } from "@/server/delivery/fees";
 import { requireActor } from "@/server/auth/guards";
 import { getServerI18n } from "@/i18n/server";
-import type { ShipmentStatus } from "@/generated/prisma/enums";
+import type { DeliveryDisputeStatus, ShipmentStatus } from "@/generated/prisma/enums";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getServerI18n();
@@ -40,6 +46,29 @@ const CANCELLABLE: readonly ShipmentStatus[] = [
   "ACCEPTED",
   "ARRIVED_AT_PICKUP",
 ];
+
+const IN_DELIVERY: readonly ShipmentStatus[] = [
+  "PICKED_UP",
+  "IN_TRANSIT",
+  "OUT_FOR_DELIVERY",
+  "ARRIVED_AT_DESTINATION",
+];
+
+const ACTIVE: readonly ShipmentStatus[] = [
+  "PENDING",
+  "READY_FOR_PICKUP",
+  "ASSIGNED",
+  "ACCEPTED",
+  "ARRIVED_AT_PICKUP",
+  ...IN_DELIVERY,
+];
+
+function disputeTone(status: DeliveryDisputeStatus) {
+  if (status === "RESOLVED" || status === "CLOSED") return "success" as const;
+  if (status === "REJECTED") return "danger" as const;
+  if (status === "AWAITING_EVIDENCE") return "clay" as const;
+  return "accent" as const;
+}
 
 export default function BuyerShipmentPage(props: PageProps<"/account/deliveries/[shipmentId]">) {
   return (
@@ -64,7 +93,12 @@ async function ShipmentContent({
 
   const feeView = await getDeliveryFeeView(shipment.id);
 
-  const assignment = shipment.assignments[0] ?? null;
+  const latestAssignment = shipment.assignments[0] ?? null;
+  const activeAssignment = latestAssignment?.isActive ? latestAssignment : null;
+  // The latest attempt is only displayed once the shipment is done with it: a lapsed or
+  // declined offer while we are still searching is not "who is delivering".
+  const assignment =
+    activeAssignment ?? (shipment.status === "DELIVERED" ? latestAssignment : null);
   const courier = assignment?.courier ?? null;
   const company = assignment?.company ?? null;
   // Prefer the vehicle stamped on the shipment; fall back to the courier's own active vehicle.
@@ -78,6 +112,31 @@ async function ShipmentContent({
     courier,
   });
   const canCancel = CANCELLABLE.includes(shipment.status);
+
+  const isStorePickup = shipment.deliveryMethod === "STORE_PICKUP";
+  const isIndependent = shipment.providerType === "SUPPLYHUB_COURIER";
+  const matchingOpen =
+    isIndependent &&
+    !activeAssignment &&
+    (shipment.status === "PENDING" || shipment.status === "READY_FOR_PICKUP");
+
+  const dropoffPoint = mapPoints.find((point) => point.id === "dropoff") ?? null;
+  const courierPosition = courierLastKnownPosition(courier);
+  const completionProof = shipment.proofs.find((proof) => proof.type === "OTP") ?? null;
+  const now = new Date();
+  const locationFresh = courier ? isLocationFresh(courier.lastLocationAt, now) : false;
+  const eta =
+    courierPosition && dropoffPoint && IN_DELIVERY.includes(shipment.status)
+      ? Math.max(1, Math.round(etaMinutes(haversineKm(courierPosition, dropoffPoint))))
+      : null;
+
+  const sellerConfirmed = shipment.pickupConfirmations.some((row) => row.party === "SELLER");
+  const courierConfirmed = shipment.pickupConfirmations.some((row) => row.party === "COURIER");
+  const showHandover =
+    isIndependent &&
+    (shipment.pickupConfirmations.length > 0 || shipment.status === "ARRIVED_AT_PICKUP");
+
+  const showDisputes = !shipment.deliveredAt && shipment.status !== "CANCELLED";
 
   return (
     <div>
@@ -110,7 +169,17 @@ async function ShipmentContent({
         </div>
       </div>
 
+      <TrackingAutoRefresh active={ACTIVE.includes(shipment.status)} />
+
       <div className="mt-6 space-y-3">
+        {matchingOpen ? (
+          <Notice tone="info">
+            <span className="font-medium">{t("delivery.buyer.matchingTitle")}</span>
+            <span className="mt-0.5 block text-xs leading-5">
+              {t("delivery.buyer.matchingBody")}
+            </span>
+          </Notice>
+        ) : null}
         {shipment.status === "DELIVERED" && shipment.deliveredAt ? (
           <Notice tone="success">
             {t("delivery.buyer.deliveredNotice", { date: formatDate(shipment.deliveredAt) })}
@@ -136,6 +205,9 @@ async function ShipmentContent({
             {t("delivery.buyer.viewOrder")}
           </Link>
         </p>
+        {ACTIVE.includes(shipment.status) ? (
+          <p className="text-xs text-muted-foreground">{t("delivery.buyer.autoRefreshNote")}</p>
+        ) : null}
       </div>
 
       <div className="mt-6 grid items-start gap-6 xl:grid-cols-[1.15fr_0.85fr] xl:gap-10">
@@ -193,29 +265,109 @@ async function ShipmentContent({
         </div>
 
         <div className="space-y-6">
-          <BuyerCourierCard
-            shipmentNumber={shipment.shipmentNumber}
-            providerLabel={t(PROVIDER_TYPE_LABEL_KEYS[shipment.providerType])}
-            courier={
-              courier
-                ? {
-                    name: courier.legalName,
-                    phone: courier.phone,
-                    availability: courier.availability,
-                    region: courier.region,
-                    district: courier.district,
-                  }
-                : null
-            }
-            company={company ? { name: company.name, phone: company.phone } : null}
-            vehicle={vehicle}
-            points={mapPoints.map((point) => ({
-              id: point.id,
-              latitude: point.latitude,
-              longitude: point.longitude,
-              observedAt: point.observedAt ? point.observedAt.toISOString() : null,
-            }))}
-          />
+          {!isStorePickup && shipment.status !== "DELIVERED" ? (
+            <section
+              aria-labelledby="eta-heading"
+              className="rounded-xl border border-border bg-surface p-6 sm:p-8"
+            >
+              <div className="flex items-center gap-2">
+                <Clock3 className="size-4 text-muted-foreground" aria-hidden="true" />
+                <h2 id="eta-heading" className="eyebrow text-muted-foreground">
+                  {t("delivery.buyer.etaHeading")}
+                </h2>
+              </div>
+              <p className="mt-3 font-display text-lg font-medium tabular-nums">
+                {eta !== null
+                  ? t("delivery.buyer.etaValue", { minutes: eta })
+                  : t("delivery.buyer.etaUnavailable")}
+              </p>
+              {courier?.lastLocationAt ? (
+                <p className="mt-2 text-xs text-muted-foreground">
+                  {t("delivery.buyer.locationUpdated", {
+                    time: `${formatDate(courier.lastLocationAt)} ${formatTime(courier.lastLocationAt)}`,
+                  })}
+                </p>
+              ) : null}
+              {courierPosition && !locationFresh ? (
+                <p className="mt-1 text-xs leading-5 text-clay">
+                  {t("delivery.buyer.locationStale")}
+                </p>
+              ) : null}
+            </section>
+          ) : null}
+
+          {isStorePickup ? (
+            <section
+              aria-labelledby="store-heading"
+              className="rounded-xl border border-border bg-surface p-6 sm:p-8"
+            >
+              <div className="flex items-center gap-2">
+                <Package className="size-4 text-muted-foreground" aria-hidden="true" />
+                <h2 id="store-heading" className="eyebrow text-muted-foreground">
+                  {t("delivery.buyer.storePickupTitle")}
+                </h2>
+              </div>
+              <p className="mt-3 text-sm leading-6 text-muted-foreground">
+                {t("delivery.buyer.storePickupBody")}
+              </p>
+            </section>
+          ) : (
+            <BuyerCourierCard
+              shipmentNumber={shipment.shipmentNumber}
+              providerLabel={t(PROVIDER_TYPE_LABEL_KEYS[shipment.providerType])}
+              courier={
+                courier
+                  ? {
+                      name: courier.legalName,
+                      phone: courier.phone,
+                      availability: courier.availability,
+                      region: courier.region,
+                      district: courier.district,
+                    }
+                  : null
+              }
+              company={company ? { name: company.name, phone: company.phone } : null}
+              vehicle={vehicle}
+              points={mapPoints.map((point) => ({
+                id: point.id,
+                latitude: point.latitude,
+                longitude: point.longitude,
+                observedAt: point.observedAt ? point.observedAt.toISOString() : null,
+              }))}
+            />
+          )}
+
+          {showHandover ? (
+            <section
+              aria-labelledby="handover-heading"
+              className="rounded-xl border border-border bg-surface p-6 sm:p-8"
+            >
+              <h2 id="handover-heading" className="eyebrow text-muted-foreground">
+                {t("delivery.buyer.handoverTitle")}
+              </h2>
+              <p className="mt-2 text-sm leading-6 text-muted-foreground">
+                {t("delivery.buyer.handoverBody")}
+              </p>
+              <ul className="mt-4 space-y-2 text-sm">
+                <li className="flex items-center justify-between gap-3">
+                  <span>{t("delivery.buyer.handoverSeller")}</span>
+                  <span className={sellerConfirmed ? "font-medium" : "text-muted-foreground"}>
+                    {sellerConfirmed
+                      ? t("delivery.buyer.handoverConfirmed")
+                      : t("delivery.buyer.handoverPending")}
+                  </span>
+                </li>
+                <li className="flex items-center justify-between gap-3">
+                  <span>{t("delivery.buyer.handoverCourier")}</span>
+                  <span className={courierConfirmed ? "font-medium" : "text-muted-foreground"}>
+                    {courierConfirmed
+                      ? t("delivery.buyer.handoverConfirmed")
+                      : t("delivery.buyer.handoverPending")}
+                  </span>
+                </li>
+              </ul>
+            </section>
+          ) : null}
 
           <section
             aria-labelledby="pickup-heading"
@@ -334,6 +486,41 @@ async function ShipmentContent({
             </section>
           ) : null}
 
+          {isIndependent &&
+          (shipment.status === "ARRIVED_AT_DESTINATION" ||
+            shipment.status === "DELIVERED" ||
+            completionProof) ? (
+            <section
+              aria-labelledby="completion-code-heading"
+              className="rounded-xl border border-border bg-surface p-6 sm:p-8"
+            >
+              <div className="flex items-center gap-2">
+                <KeyRound className="size-4 text-muted-foreground" aria-hidden="true" />
+                <h2 id="completion-code-heading" className="eyebrow text-muted-foreground">
+                  {t("delivery.buyer.codeTitle")}
+                </h2>
+              </div>
+              <div className="mt-4 space-y-2 text-sm leading-6">
+                {completionProof?.otpVerifiedAt ? (
+                  <>
+                    <p>
+                      {t("delivery.buyer.codeVerified", {
+                        date: formatDate(completionProof.otpVerifiedAt),
+                      })}
+                    </p>
+                    <p className="text-xs leading-5 text-muted-foreground">
+                      {t("delivery.buyer.codeVerifiedNoDate")}
+                    </p>
+                  </>
+                ) : completionProof ? (
+                  <p>{t("delivery.buyer.codeActive")}</p>
+                ) : (
+                  <p>{t("delivery.buyer.codePending")}</p>
+                )}
+              </div>
+            </section>
+          ) : null}
+
           {shipment.failureReason ? (
             <section className="rounded-xl border border-danger/30 bg-danger/5 p-6 text-sm">
               <p className="font-medium text-danger">{t("delivery.common.failure")}</p>
@@ -343,6 +530,71 @@ async function ShipmentContent({
               {shipment.failureNote ? (
                 <p className="mt-1 text-muted-foreground">{shipment.failureNote}</p>
               ) : null}
+            </section>
+          ) : null}
+
+          {showDisputes ? (
+            <section
+              aria-labelledby="disputes-heading"
+              className="rounded-xl border border-border bg-surface p-6 sm:p-8"
+            >
+              <div className="flex items-center gap-2">
+                <Flag className="size-4 text-muted-foreground" aria-hidden="true" />
+                <h2 id="disputes-heading" className="eyebrow text-muted-foreground">
+                  {t("delivery.buyer.disputesHeading")}
+                </h2>
+              </div>
+              {shipment.disputes.length === 0 ? (
+                <p className="mt-3 text-sm text-muted-foreground">
+                  {t("delivery.buyer.disputeEmpty")}
+                </p>
+              ) : (
+                <ul className="mt-4 space-y-3">
+                  {shipment.disputes.map((dispute) => (
+                    <li key={dispute.id} className="rounded-lg border border-border p-3 text-sm">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <Badge tone={disputeTone(dispute.status)}>
+                          {t(`delivery.statuses.dispute.${dispute.status}`)}
+                        </Badge>
+                        <Badge tone="neutral">
+                          {t(`delivery.statuses.disputeParty.${dispute.party}`)}
+                        </Badge>
+                        <span className="text-xs text-muted-foreground">
+                          {formatDate(dispute.createdAt)}
+                        </span>
+                      </div>
+                      <p className="mt-2 font-medium">{dispute.reason}</p>
+                      {dispute.detail ? (
+                        <p className="mt-0.5 text-xs text-muted-foreground">{dispute.detail}</p>
+                      ) : null}
+                      {dispute.resolution ? (
+                        <p className="mt-1.5 text-xs text-muted-foreground">
+                          {t("delivery.buyer.disputeResolution")}: {dispute.resolution}
+                        </p>
+                      ) : null}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <p className="mt-4 text-sm font-medium">{t("delivery.buyer.disputeTitle")}</p>
+              <p className="mt-1 text-sm leading-6 text-muted-foreground">
+                {t("delivery.buyer.disputeHint")}
+              </p>
+              <ActionForm
+                action={openShipmentDisputeAction}
+                submitLabel={t("delivery.dispute.open")}
+                pendingLabel={t("delivery.common.saving")}
+                variant="secondary"
+                buttonClassName="mt-4"
+              >
+                <input type="hidden" name="shipmentId" value={shipment.id} />
+                <Field label={t("delivery.dispute.reasonLabel")} htmlFor="buyer-dispute-reason">
+                  <Input id="buyer-dispute-reason" name="reason" maxLength={500} required />
+                </Field>
+                <Field label={t("delivery.dispute.detailLabel")} htmlFor="buyer-dispute-detail">
+                  <Input id="buyer-dispute-detail" name="detail" maxLength={2000} />
+                </Field>
+              </ActionForm>
             </section>
           ) : null}
 

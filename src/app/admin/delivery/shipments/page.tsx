@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Truck } from "lucide-react";
+import Link from "next/link";
 import { Suspense } from "react";
 
 import { ShipmentStatusBadge } from "@/components/delivery/shipment-status-badge";
@@ -27,10 +28,11 @@ export default function AdminShipmentsPage(props: PageProps<"/admin/delivery/shi
   );
 }
 
-const SCOPES: readonly AdminShipmentScope[] = ["active", "delivered", "failed", "all"];
+const SCOPES: readonly AdminShipmentScope[] = ["active", "matching", "delivered", "failed", "all"];
 
 const SCOPE_LABEL_KEYS: Record<AdminShipmentScope, string> = {
   active: "delivery.admin.scopeActive",
+  matching: "delivery.admin.scopeMatching",
   delivered: "delivery.admin.kpiDelivered",
   failed: "delivery.admin.kpiFailed",
   all: "delivery.admin.scopeAll",
@@ -140,7 +142,12 @@ function ShipmentRow({
     <li className="px-4 py-4">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
-          <p className="font-mono text-xs font-medium tabular-nums">{shipment.shipmentNumber}</p>
+          <Link
+            href={`/admin/delivery/shipments/${shipment.id}`}
+            className="rounded-sm font-mono text-xs font-medium tabular-nums underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+          >
+            {shipment.shipmentNumber}
+          </Link>
           <p className="mt-1 text-xs text-muted-foreground">
             {shipment.vendor.name} → {shipment.dropoffCity}
             {shipment.dropoffRegion ? `, ${shipment.dropoffRegion}` : ""}

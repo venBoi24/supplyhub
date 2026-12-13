@@ -151,6 +151,34 @@ describe.runIf(Boolean(connectionString))("payments against PostgreSQL", () => {
       await database.auditLog.deleteMany({ where: { targetId: { in: orderIds } } });
       await database.refund.deleteMany({ where: { orderId: { in: orderIds } } });
       await database.payment.deleteMany({ where: { orderId: { in: orderIds } } });
+
+      // A paid order now creates one shipment per vendor order, and shipments
+      // hold that vendor order with Restrict, so they must go first.
+      const vendorOrders = await database.vendorOrder.findMany({
+        where: { orderId: { in: orderIds } },
+        select: { id: true },
+      });
+      const vendorOrderIds = vendorOrders.map((vendorOrder) => vendorOrder.id);
+      const shipments = await database.shipment.findMany({
+        where: { vendorOrderId: { in: vendorOrderIds } },
+        select: { id: true },
+      });
+      const shipmentIds = shipments.map((shipment) => shipment.id);
+      if (shipmentIds.length > 0) {
+        await database.shipmentAssignment.deleteMany({
+          where: { shipmentId: { in: shipmentIds } },
+        });
+        await database.shipmentStatusHistory.deleteMany({
+          where: { shipmentId: { in: shipmentIds } },
+        });
+        await database.deliveryProof.deleteMany({ where: { shipmentId: { in: shipmentIds } } });
+        await database.deliveryFeeRecord.deleteMany({
+          where: { shipmentId: { in: shipmentIds } },
+        });
+        await database.deliveryDispute.deleteMany({ where: { shipmentId: { in: shipmentIds } } });
+        await database.shipment.deleteMany({ where: { id: { in: shipmentIds } } });
+      }
+
       await database.vendorOrder.deleteMany({ where: { orderId: { in: orderIds } } });
       await database.order.deleteMany({ where: { id: { in: orderIds } } });
     }
