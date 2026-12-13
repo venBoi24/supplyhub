@@ -14,8 +14,11 @@ import { Field } from "@/components/ui/field";
 import { FormMessage } from "@/components/ui/form-message";
 import { Input } from "@/components/ui/input";
 import { signUpAction } from "@/features/identity/actions";
+import { LegalAcceptanceChecks } from "@/features/legal/legal-acceptance-form";
+import type { LegalAcceptanceControl } from "@/features/legal/ticks";
 import { initialFormState } from "@/features/identity/form-state";
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "@/features/identity/validation";
+import { SELLER_ACCOUNT_STEP_HREF } from "@/features/vendors/onboarding";
 import { useT } from "@/i18n/client";
 
 const NON_RESTORED_FIELDS = new Set(["password", "confirmPassword"]);
@@ -87,20 +90,21 @@ function captureTextValues(formData: FormData): Record<string, string> {
 export function SignUpForm({
   initialAccountType,
   socialProviders = [],
+  acceptance = [],
 }: {
   initialAccountType?: string;
   /** Computed on the server: empty when the Google credentials are not configured. */
   socialProviders?: readonly SocialProviderEntry[];
+  /** Computed on the server for the buyer capacity: empty while no document in the pack is published. */
+  acceptance?: readonly LegalAcceptanceControl[];
 }) {
   const t = useT();
   const [state, action] = useActionState(signUpAction, initialFormState);
 
   // A validated `?accountType=` deep link may answer step 1 up front; anything
-  // else leaves the choice genuinely open instead of pre-filling a guess.
-  // A courier applicant never gets past this component: the page above redirects them, and choosing
-  // the role below pushes them there. Courier registration is one URL per step so that answers
-  // survive a refresh, a browser-back and a sign-out — none of which an in-page step could offer,
-  // and which is what turned a late server error into a jump back to the password field.
+  // else leaves the choice genuinely open instead of pre-filling a guess. Only a buyer can be
+  // answered this way: the roles with a page-per-step flow of their own are redirected, in the page
+  // above and in `chooseRole` below.
   const [accountType, setAccountType] = useState(() =>
     ROLE_OPTIONS.some((option) => option.value === initialAccountType)
       ? (initialAccountType ?? "")
@@ -175,8 +179,18 @@ export function SignUpForm({
   }
 
   function chooseRole(value: string) {
+    // A courier and a seller applicant never get past this component: the page above redirects
+    // them, and choosing the role below pushes them there. Both registrations are one URL per step
+    // so that answers survive a refresh, a browser-back and a sign-out — none of which an in-page
+    // step could offer, and which is what turned a late server error into a jump back to the
+    // password field.
     if (value === "COURIER") {
       router.push("/courier/register/account");
+      return;
+    }
+
+    if (value === "SELLER") {
+      router.push(SELLER_ACCOUNT_STEP_HREF);
       return;
     }
 
@@ -435,10 +449,16 @@ export function SignUpForm({
         </dl>
       ) : null}
 
-      {/* Step 1 advances by choosing, so it carries no navigation row. */}
-      {step !== ROLE ? (
+      {step === REVIEW ? (
+        <LegalAcceptanceChecks documents={acceptance} heading={t("legal.acceptHeading")} />
+      ) : null}
+
+      {/* Choosing is how step 1 normally advances, so the row only appears there after someone
+          presses "Change": a radio that is already selected fires no change event, and without this
+          row a buyer who stepped back could not step forward again. */}
+      {step !== ROLE || accountType ? (
         <div className="flex flex-wrap items-center gap-3">
-          {stepIndex > 0 ? (
+          {stepIndex > 0 && step !== ROLE ? (
             <button
               type="button"
               onClick={() => goToStep(stepIndex - 1)}

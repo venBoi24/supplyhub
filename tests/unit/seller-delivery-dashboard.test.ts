@@ -54,6 +54,16 @@ vi.mock("@/server/db/client", () => {
     return true;
   }
 
+  function matchCourier(clause: any, row: any): boolean {
+    if (clause.vendorId) return row.vendorId === clause.vendorId;
+    if (clause.vendorLinks?.some?.vendorId) {
+      return (row.vendorLinks ?? []).some(
+        (link: any) => link.vendorId === clause.vendorLinks.some.vendorId,
+      );
+    }
+    return false;
+  }
+
   const db = {
     shipment: {
       findMany: async (args: any) => {
@@ -124,8 +134,16 @@ vi.mock("@/server/db/client", () => {
       findMany: async (args: any) => {
         state.calls.push({ model: "courierProfile", method: "findMany", args });
         return state.couriers.filter((row) => {
-          if (args.where.vendorId && row.vendorId !== args.where.vendorId) return false;
+          if (
+            args.where.registrationSource &&
+            row.registrationSource !== args.where.registrationSource
+          ) {
+            return false;
+          }
           if (args.where.status && row.status !== args.where.status) return false;
+          if (args.where.OR && !args.where.OR.some((clause: any) => matchCourier(clause, row))) {
+            return false;
+          }
           return true;
         });
       },
@@ -249,8 +267,30 @@ beforeEach(() => {
     }),
   ];
   state.couriers = [
-    { id: "courier-a", vendorId: "vendor-a", legalName: "Courier A", status: "APPROVED" },
-    { id: "courier-b", vendorId: "vendor-b", legalName: "Courier B", status: "APPROVED" },
+    {
+      id: "courier-a",
+      vendorId: "vendor-a",
+      legalName: "Courier A",
+      status: "APPROVED",
+      registrationSource: "SELLER_MANAGED",
+      vendorLinks: [],
+    },
+    {
+      id: "courier-b",
+      vendorId: "vendor-b",
+      legalName: "Courier B",
+      status: "APPROVED",
+      registrationSource: "SELLER_MANAGED",
+      vendorLinks: [],
+    },
+    {
+      id: "courier-p",
+      vendorId: null,
+      legalName: "Pending Driver",
+      status: "PENDING",
+      registrationSource: "SELLER_MANAGED",
+      vendorLinks: [{ vendorId: "vendor-a", status: "PENDING_ACTIVATION" }],
+    },
   ];
   state.companies = [
     { id: "company-a", name: "Company A", status: "APPROVED" },
@@ -373,12 +413,20 @@ describe("seller dashboard statistics", () => {
 });
 
 describe("seller courier and assignment isolation", () => {
-  it("lists only couriers owned by the seller", async () => {
+  it("lists only couriers owned by or linked to the seller", async () => {
     const couriers = await listVendorCouriers("vendor-a");
-    expect(couriers.map((courier) => courier.id)).toEqual(["courier-a"]);
+    // courier-a owns the pointer, courier-p is the seller's pending activation;
+    // courier-b belongs to another seller and never appears.
+    expect(couriers.map((courier) => courier.id)).toEqual(["courier-a", "courier-p"]);
 
     const where = state.calls.at(-1)?.args.where;
-    expect(where).toEqual({ vendorId: "vendor-a" });
+    expect(where).toEqual({
+      registrationSource: "SELLER_MANAGED",
+      OR: [{ vendorId: "vendor-a" }, { vendorLinks: { some: { vendorId: "vendor-a" } } }],
+    });
+
+    const theirs = await listVendorCouriers("vendor-b");
+    expect(theirs.map((courier) => courier.id)).toEqual(["courier-b"]);
   });
 
   it("lists only assignments attached to the seller's shipments", async () => {

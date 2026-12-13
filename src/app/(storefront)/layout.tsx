@@ -21,7 +21,9 @@ export default function StorefrontLayout({ children }: LayoutProps<"/">) {
           <Suspense fallback={<SiteHeaderSkeleton />}>
             <SiteHeader />
           </Suspense>
-          <main id="main" className="bottom-nav-clearance flex-1">
+          {/* A buyer's address, checkout and account fields are typed on a phone, so the whole
+              storefront content area carries the app-wide 16px-below-`lg` field rule. */}
+          <main id="main" className="mobile-fields bottom-nav-clearance flex-1">
             {children}
           </main>
           <Suspense fallback={<SiteFooterSkeleton />}>

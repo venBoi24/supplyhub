@@ -83,6 +83,7 @@ import {
   courierReviewStepAction,
   courierServiceStepAction,
   courierVehicleStepAction,
+  skipCourierVerificationAction,
 } from "@/features/delivery/courier-onboarding-actions";
 
 /**
@@ -171,6 +172,7 @@ beforeEach(() => {
       deleteMany: vi.fn(async () => ({ count: 0 })),
       createMany: vi.fn(async () => ({ count: 0 })),
     },
+    auditLog: { create: vi.fn(async () => ({})) },
   };
   state.db = {
     $transaction: state.transaction,
@@ -503,10 +505,76 @@ describe("courierReviewStepAction", () => {
       "redirect:/courier/register/review?submitted=1",
     );
 
-    expect(state.submitApplication).toHaveBeenCalledWith("courier-1", { actorId: "user-1" });
+    expect(state.submitApplication).toHaveBeenCalledWith(
+      "courier-1",
+      expect.objectContaining({ actorId: "user-1", affirmed: false }),
+    );
     // The role is granted inside the service's own transaction, beside the application row and any
     // acceptance, so a handed-in application can never exist without the capacity it was made in.
     // courier-registration-service.test.ts asserts that write; here it must not happen twice.
     expect(state.db.user.update).not.toHaveBeenCalled();
+  });
+});
+
+describe("skipCourierVerificationAction", () => {
+  it("records the skip on the profile, audits it, and says so on the page", async () => {
+    state.row = draftRow({
+      documentTypes: ["NATIONAL_ID", "DRIVING_LICENCE", "VEHICLE_PHOTO", "VEHICLE_REGISTRATION"],
+    });
+
+    await expect(skipCourierVerificationAction({ status: "idle" }, new FormData())).rejects.toThrow(
+      "redirect:/courier/register/verification?skipped=1",
+    );
+
+    expect(state.tx.courierProfile.update).toHaveBeenCalledWith({
+      where: { id: "courier-1" },
+      data: { verificationSkippedAt: expect.any(Date) },
+    });
+    expect(state.tx.auditLog.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          action: "USER_UPDATED",
+          targetType: "courier",
+          targetId: "courier-1",
+          metadata: expect.objectContaining({ event: "courier_verification_skipped" }),
+        }),
+      }),
+    );
+  });
+
+  it("refuses the skip for a seller-managed driver, whose seller decides the selfie", async () => {
+    state.row = draftRow({
+      registrationSource: "SELLER_MANAGED",
+      documentTypes: ["NATIONAL_ID"],
+    });
+
+    const result = await skipCourierVerificationAction({ status: "idle" }, new FormData());
+
+    expect(result.status).toBe("error");
+    expect(result.message).toBe("delivery.courierOnboarding.errors.skipUnavailable");
+    expect(state.transaction).not.toHaveBeenCalled();
+  });
+
+  it("does nothing once the capture has landed", async () => {
+    state.row = draftRow();
+
+    await expect(skipCourierVerificationAction({ status: "idle" }, new FormData())).rejects.toThrow(
+      "redirect:/courier/register/verification",
+    );
+
+    expect(state.transaction).not.toHaveBeenCalled();
+  });
+
+  it("closes the step to an application already out of draft", async () => {
+    state.row = draftRow({
+      applicationStatus: "PENDING_REVIEW",
+      documentTypes: ["NATIONAL_ID", "VEHICLE_PHOTO"],
+    });
+
+    await expect(skipCourierVerificationAction({ status: "idle" }, new FormData())).rejects.toThrow(
+      "redirect:/courier/register/review",
+    );
+
+    expect(state.transaction).not.toHaveBeenCalled();
   });
 });

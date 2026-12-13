@@ -172,6 +172,27 @@ async function ShipmentContent({
                             autoComplete="one-time-code"
                           />
                         </Field>
+                        <Field label={t("delivery.fee.actualLabel")} htmlFor="courier-actual-fee">
+                          <Input
+                            id="courier-actual-fee"
+                            name="actualFee"
+                            inputMode="decimal"
+                            pattern="\d{1,10}(\.\d{1,2})?"
+                            required
+                          />
+                        </Field>
+                        <Field label={t("delivery.fee.methodLabel")} htmlFor="courier-fee-method">
+                          <Select id="courier-fee-method" name="collectionMethod" required>
+                            {(["CASH", "MOBILE_MONEY", "OTHER"] as const).map((method) => (
+                              <option key={method} value={method}>
+                                {t(`delivery.fee.methods.${method}`)}
+                              </option>
+                            ))}
+                          </Select>
+                        </Field>
+                        <p className="text-xs leading-5 text-muted-foreground">
+                          {t("delivery.fee.payDirectNote")}
+                        </p>
                       </ActionForm>
                     ) : null}
                   </div>

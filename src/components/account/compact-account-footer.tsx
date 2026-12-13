@@ -14,6 +14,7 @@ export async function CompactAccountFooter() {
     { href: "/products", labelKey: "bottomNav.shop" },
     { href: "/vendors", labelKey: "bottomNav.studios" },
     { href: "/cart", labelKey: "bottomNav.cart" },
+    { href: "/legal", labelKey: "footer.legal" },
   ] as const;
 
   return (

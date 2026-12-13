@@ -66,7 +66,7 @@ describe("createVerificationHandoffAction", () => {
 
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(result.href).toContain("/vendor/onboarding/verification?handoff=");
+    expect(result.href).toContain("/vendor/onboarding/verification/selfie?handoff=");
     expect(result.viewBox).toMatch(/^0 0 \d+ \d+$/);
     expect(result.darkPath).toContain("M");
     expect(Number.isNaN(Date.parse(result.expiresAt))).toBe(false);

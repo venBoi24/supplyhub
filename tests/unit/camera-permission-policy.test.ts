@@ -37,7 +37,7 @@ describe("camera permission policy", () => {
     "/courier/identity",
     "/courier/register/verification",
     "/courier/register/verification/handoff",
-    "/vendor/onboarding/verification",
+    "/vendor/onboarding/verification/selfie",
   ])("opens the camera to its own origin on %s", (pathname) => {
     expect(permissionPolicy(pathname)).toContain("camera=(self)");
   });
@@ -56,6 +56,10 @@ describe("camera permission policy", () => {
     "/courier/register/verification/review",
     "/courier/register/verification/handoff/extra",
     "/vendor/onboarding/shop",
+    "/vendor/onboarding/verification",
+    "/vendor/onboarding/verification/nida",
+    "/vendor/onboarding/verification/licence",
+    "/vendor/onboarding/verification/summary",
     "/vendor/onboarding/review",
   ])("keeps the camera closed on %s", (pathname) => {
     expect(permissionPolicy(pathname)).toContain("camera=()");
@@ -66,7 +70,7 @@ describe("camera permission policy", () => {
       "/courier/identity",
       "/courier/register/verification",
       "/courier/register/verification/handoff",
-      "/vendor/onboarding/verification",
+      "/vendor/onboarding/verification/selfie",
       "/account",
       "/admin/vendors",
     ]) {

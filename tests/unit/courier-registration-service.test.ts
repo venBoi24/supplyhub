@@ -441,6 +441,41 @@ describe("courier application review", () => {
     expect(state.db.$transaction).not.toHaveBeenCalled();
   });
 
+  it("still demands a live selfie while the deferred-skip column is not migrated", async () => {
+    state.db.application.courier.verificationSkippedAt = new Date("2026-12-13T09:00:00.000Z");
+    state.db.application.documents = state.db.application.documents.filter(
+      (document: any) => document.type !== "SELFIE",
+    );
+
+    const result = await reviewCourierApplication("application-1", "admin-user-1", "APPROVED");
+
+    expect(result).toMatchObject({
+      ok: false,
+      error: "approval_documents_not_approved",
+      blocking: [expect.objectContaining({ type: "SELFIE", outcome: "MISSING", status: null })],
+    });
+    expect(state.db.$transaction).not.toHaveBeenCalled();
+  });
+
+  it("still refuses a deferred-selfie application whose other captures are unapproved", async () => {
+    state.db.application.courier.verificationSkippedAt = new Date("2026-12-13T09:00:00.000Z");
+    state.db.application.documents = [
+      { type: "NATIONAL_ID", status: "APPROVED" },
+      { type: "DRIVING_LICENCE", status: "PENDING" },
+      { type: "VEHICLE_REGISTRATION", status: "APPROVED" },
+    ];
+
+    const result = await reviewCourierApplication("application-1", "admin-user-1", "APPROVED");
+
+    expect(result).toMatchObject({ ok: false, error: "approval_documents_not_approved" });
+    expect((result as { blocking?: unknown }).blocking).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ type: "DRIVING_LICENCE", outcome: "PENDING" }),
+      ]),
+    );
+    expect(state.db.$transaction).not.toHaveBeenCalled();
+  });
+
   it("does not demand a licence from a cyclist", async () => {
     state.db.application.courier.vehicles = [{ type: "BICYCLE" }];
     state.db.application.documents = [
@@ -567,7 +602,7 @@ describe("courier resubmission", () => {
   });
 });
 
-const submission = { actorId: "courier-user-1" };
+const submission = { actorId: "courier-user-1", locale: "en", affirmed: true };
 
 describe("courier draft submission", () => {
   it("alerts administrators when a drafted application is submitted", async () => {

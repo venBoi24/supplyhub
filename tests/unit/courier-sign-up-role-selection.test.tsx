@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("@/features/identity/actions", () => ({
   signUpAction: vi.fn(),
 }));
+vi.mock("@/features/legal/actions", () => ({ acceptLegalDocumentsAction: vi.fn() }));
 
 vi.mock("next/navigation", () => ({
   useRouter: vi.fn(() => ({ push: vi.fn() })),
@@ -34,13 +35,13 @@ describe("Create Account role selection", () => {
     expect(screen.queryByRole("button", { name: "common.next" })).not.toBeInTheDocument();
   });
 
-  it("advances to the details step when a role is chosen", () => {
+  it("advances to the details step when a buyer role is chosen", () => {
     render(<SignUpForm />);
 
-    fireEvent.click(screen.getByLabelText(/auth\.sellProducts/));
+    fireEvent.click(screen.getByLabelText(/auth\.buyProducts/));
 
-    expect(screen.getByLabelText(/auth\.sellProducts/)).toBeChecked();
-    expect(screen.getByLabelText(/auth\.buyProducts/)).not.toBeChecked();
+    expect(screen.getByLabelText(/auth\.buyProducts/)).toBeChecked();
+    expect(screen.getByLabelText(/auth\.sellProducts/)).not.toBeChecked();
     expect(screen.getByLabelText("auth.name").closest("[hidden]")).toBeNull();
     expect(screen.getByText("auth.stepBasics")).toBeInTheDocument();
   });
@@ -48,63 +49,34 @@ describe("Create Account role selection", () => {
   it("returns to the role step without losing the answers already typed", () => {
     render(<SignUpForm />);
 
-    fireEvent.click(screen.getByLabelText(/auth\.sellProducts/));
+    fireEvent.click(screen.getByLabelText(/auth\.buyProducts/));
     fireEvent.change(screen.getByLabelText("auth.name"), { target: { value: "Amina Juma" } });
 
     fireEvent.click(screen.getByRole("button", { name: "auth.changeRole" }));
 
-    expect(screen.getByLabelText(/auth\.sellProducts/)).toBeChecked();
+    expect(screen.getByLabelText(/auth\.buyProducts/)).toBeChecked();
     expect(screen.getByLabelText("auth.name").closest("[hidden]")).not.toBeNull();
 
-    fireEvent.click(screen.getByLabelText(/auth\.buyProducts/));
+    // Stepping back to an already-chosen role cannot be a dead end: the radio fires no change
+    // event when it is already selected, so the step needs its own way forward.
+    fireEvent.click(screen.getByRole("button", { name: "common.next" }));
 
     expect(screen.getByLabelText("auth.name").closest("[hidden]")).toBeNull();
     expect(screen.getByLabelText("auth.name")).toHaveValue("Amina Juma");
   });
 
-  it("gives a seller the review step before submission", () => {
-    render(<SignUpForm initialAccountType="SELLER" />);
+  it("sends a seller applicant to the page-per-step registration instead of this form", () => {
+    const push = vi.fn();
+    vi.mocked(useRouter).mockReturnValue({ push } as unknown as ReturnType<typeof useRouter>);
 
-    expect(screen.getByLabelText(/auth\.sellProducts/)).toBeChecked();
+    render(<SignUpForm />);
+    fireEvent.click(screen.getByLabelText(/auth\.sellProducts/));
 
-    fireEvent.change(screen.getByLabelText("auth.name"), { target: { value: "Amina Juma" } });
-    fireEvent.change(screen.getByLabelText("auth.email"), {
-      target: { value: "amina@example.com" },
-    });
-    fireEvent.change(screen.getByLabelText("auth.password"), {
-      target: { value: "twelve-characters" },
-    });
-    fireEvent.change(screen.getByLabelText("auth.confirmPassword"), {
-      target: { value: "twelve-characters" },
-    });
-
-    fireEvent.click(screen.getByRole("button", { name: "common.next" }));
-
-    expect(screen.getByText("auth.stepReview")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "auth.createAnAccount" })).toBeInTheDocument();
-  });
-
-  it("lets a seller through the details step without a phone number", () => {
-    render(<SignUpForm initialAccountType="SELLER" />);
-
-    // Both the buyer and the seller schema accept an absent phone, so demanding one in
-    // this form would stop a registration the server is happy to finish.
-    expect(screen.getByLabelText("auth.phone")).not.toBeRequired();
-
-    fireEvent.change(screen.getByLabelText("auth.name"), { target: { value: "Amina Juma" } });
-    fireEvent.change(screen.getByLabelText("auth.email"), {
-      target: { value: "amina@example.com" },
-    });
-    fireEvent.change(screen.getByLabelText("auth.password"), {
-      target: { value: "twelve-characters" },
-    });
-    fireEvent.change(screen.getByLabelText("auth.confirmPassword"), {
-      target: { value: "twelve-characters" },
-    });
-
-    fireEvent.click(screen.getByRole("button", { name: "common.next" }));
-
-    expect(screen.getByText("auth.stepReview")).toBeInTheDocument();
+    // The seller application is one URL per step, so a refresh, a browser-back and a late server
+    // error each stay on the page that owns the field instead of reopening this wizard.
+    expect(push).toHaveBeenCalledWith("/vendor/register/account");
+    expect(screen.getByLabelText(/auth\.sellProducts/)).not.toBeChecked();
+    expect(screen.getByLabelText("auth.name").closest("[hidden]")).not.toBeNull();
   });
 
   it("offers buyer, seller and independent courier accounts only", () => {

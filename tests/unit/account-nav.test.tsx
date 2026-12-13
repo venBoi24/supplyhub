@@ -22,6 +22,8 @@ const DESTINATIONS: [string, string][] = [
   ["Orders", "/account/orders"],
   ["Cart", "/cart"],
   ["Settings", "/account/settings"],
+  // Public reading material, so it rides the desktop rail but never the five-target bar.
+  ["Legal", "/legal"],
 ];
 
 function renderNav() {
@@ -41,7 +43,7 @@ afterEach(() => {
 });
 
 describe("AccountNav", () => {
-  it("exposes the six buyer destinations under the account menu landmark", () => {
+  it("exposes all seven destinations under the account menu landmark", () => {
     renderNav();
 
     const nav = screen.getByRole("navigation", { name: "Account menu" });

@@ -8,69 +8,57 @@ import {
   FileUp,
   Loader2,
   RotateCcw,
-  ShieldCheck,
   Smartphone,
   X,
 } from "lucide-react";
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  useSyncExternalStore,
-  useActionState,
-} from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 
 import { Button } from "@/components/ui/button";
-import { SubmitButton } from "@/components/forms/submit-button";
-import { FormMessage } from "@/components/ui/form-message";
 import { QrCode } from "@/components/ui/qr-code";
+import { VerificationStepActions } from "@/components/vendor/verification-step-actions";
 import { useSelfieWatch, type SelfieWatchState } from "@/components/vendor/use-selfie-watch";
 import type { ReceivedCapture } from "@/features/vendors/capture-watch";
-import { initialFormState, type FormState } from "@/features/identity/form-state";
-import {
-  createVerificationHandoffAction,
-  submitSellerVerificationAction,
-} from "@/features/vendors/onboarding-actions";
+import { createVerificationHandoffAction } from "@/features/vendors/onboarding-actions";
 import {
   VERIFICATION_STEPS,
+  VERIFICATION_SUMMARY_HREF,
   acceptForSlot,
   evaluateVerificationProgress,
   isUnderReview,
   selfieRouteFor,
   slotFieldForType,
   slotRequirementLabel,
+  verificationStepOf,
   type SelfieRoute,
   type VerificationDocumentLike,
   type VerificationSlotField,
+  type VerificationStepId,
   type VerificationVendorState,
 } from "@/features/vendors/verification";
 import { useI18n, useT } from "@/i18n/client";
 import { cn } from "@/lib/utils/cn";
 
 /**
- * Step four of seller onboarding: the three verification captures.
+ * One capture, on its own page.
  *
- * Nothing about a document is carried in the form any more. Each capture is uploaded the moment
- * it is taken, through the same-origin route that validates it, so a phone that dies mid-flow, a
- * laptop that closes, or a seller who finishes on the device they started on all see the same
- * saved rows. That is also why no part of this panel writes a document, a blob or a filename to
- * `localStorage`/`sessionStorage`: the only durable copy is the private row on the server, and the
- * only local copies are object URLs that are revoked when this component unmounts.
+ * Step four is three of these plus a summary, and each one owns only its own slots. Nothing about a
+ * document is carried in a form: the capture is uploaded the moment it is taken, through the same
+ * route that validates it, and only then is the address allowed to move. That ordering is what makes
+ * separate pages safe here — a phone that dies between the shutter and the next URL has already put
+ * the photo in private storage, so Back and a refresh rebuild the screen from the seller's rows
+ * rather than from memory that no longer exists.
  *
- * The selfie is the one slot a desktop may not fill. A webcam on a laptop proves nothing about
- * who is in front of it, so a coarse pointer (a finger) plus a secure context plus the camera API
- * decides which interface the seller gets — never a user-agent string — and everything else is
- * handed off to the seller's own phone through a single-use QR.
+ * The selfie is the one slot a desktop may not fill. A webcam on a laptop proves nothing about who is
+ * in front of it, so a coarse pointer (a finger) plus a secure context plus the camera API decides
+ * which interface the seller gets — never a user-agent string — and everything else is handed off to
+ * the seller's own phone through a single-use QR.
  *
- * The desktop then watches for the result instead of waiting to be told. The phone writes the
- * capture to the server, the server is the only copy that counts, and `useSelfieWatch` re-reads that
- * answer on a backing-off schedule until the photo appears — at which point the waiting panel is
- * replaced by the photo itself, without the seller touching a button. Nothing about the wait is
- * trusted to memory in the browser: reload the page, come back from another tab, or hand the laptop
- * off to a colleague, and the same saved rows produce the same screen.
+ * The desktop then watches for the result instead of waiting to be told. The phone writes the capture
+ * to the server, the server is the only copy that counts, and `useSelfieWatch` re-reads that answer on
+ * a backing-off schedule until the photo appears. The camera preview is the one thing a page change
+ * cannot survive — releasing the stream on unmount is the whole point of a permission prompt — so
+ * leaving this page closes it, and returning opens it again.
  */
 
 type SlotField = VerificationSlotField;
@@ -136,7 +124,9 @@ function emptySlotRecord<T>(value: T): Record<SlotField, T> {
   };
 }
 
-export interface SellerVerificationFormProps {
+export interface VerificationCaptureStepProps {
+  /** Which capture this page is. The route decides it; nothing here reads it back from state. */
+  step: VerificationStepId;
   intro: string;
   /** Live `vendor_documents` rows for this shop, newest wins per slot. */
   documents: VerificationDocumentLike[];
@@ -145,16 +135,32 @@ export interface SellerVerificationFormProps {
   handoffClaimed?: boolean;
 }
 
-export function SellerVerificationForm({
+/** `Back` from the first capture is the shop step, because that is the page the seller came from. */
+function previousCaptureHref(step: VerificationStepId): string {
+  const order = verificationStepOf(step)?.order ?? 0;
+  return (
+    VERIFICATION_STEPS.find((entry) => entry.order === order - 1)?.href ?? "/vendor/onboarding/shop"
+  );
+}
+
+/** The last capture has nothing left to photograph, so its Continue goes to the summary. */
+function nextCaptureHref(step: VerificationStepId): string {
+  const order = verificationStepOf(step)?.order ?? 0;
+  return (
+    VERIFICATION_STEPS.find((entry) => entry.order === order + 1)?.href ?? VERIFICATION_SUMMARY_HREF
+  );
+}
+
+export function VerificationCaptureStep({
+  step,
   intro,
   documents,
   vendor,
   handoffClaimed = false,
-}: SellerVerificationFormProps) {
+}: VerificationCaptureStepProps) {
   const t = useT();
   const { formatDate } = useI18n();
   const router = useRouter();
-  const [state, formAction] = useActionState(submitSellerVerificationAction, initialFormState);
 
   const [docs, setDocs] = useState<VerificationDocumentLike[]>(documents);
   const [status, setStatus] = useState<Record<SlotField, SlotStatus>>(
@@ -163,8 +169,6 @@ export function SellerVerificationForm({
   const [slotErrors, setSlotErrors] = useState<Record<SlotField, string | null>>(
     emptySlotRecord<string | null>(null),
   );
-  const [stepIndex, setStepIndex] = useState(0);
-  const [consent, setConsent] = useState(false);
 
   // A fresh server render (a refresh after the phone finished) replaces the local copy. Ordinary
   // client re-renders keep the array identity, so an upload in flight is never rolled back. The
@@ -180,14 +184,9 @@ export function SellerVerificationForm({
   const progress = useMemo(() => evaluateVerificationProgress(docs, vendor), [docs, vendor]);
   const frozen = isUnderReview(vendor);
 
-  const isPanelStep = stepIndex < VERIFICATION_STEPS.length;
-  const panelStep = isPanelStep ? progress.steps[stepIndex] : null;
-
-  const goTo = useCallback((index: number) => {
-    setStepIndex(Math.max(0, Math.min(VERIFICATION_STEPS.length, index)));
-    // Changing panels is a page-level change of context; announce it to a screen reader.
-    requestAnimationFrame(() => document.getElementById("verification-panel")?.focus());
-  }, []);
+  const panelStep =
+    progress.steps.find((entry) => entry.step.id === step) ?? progress.steps[0] ?? null;
+  const isSelfieStep = step === "selfie";
 
   // ---------------------------------------------------------------------------
   // One upload at a time
@@ -317,7 +316,7 @@ export function SellerVerificationForm({
     () => SELFIE_SERVER_SNAPSHOT,
   );
   const selfie = useMemo(() => parseSelfieEnvironment(environment), [environment]);
-  const selfieRoute = selfie?.route ?? null;
+  const selfieRoute = isSelfieStep ? (selfie?.route ?? null) : null;
   const insecureDevice = selfie?.insecure ?? false;
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -408,7 +407,7 @@ export function SellerVerificationForm({
     context.drawImage(video, 0, 0, canvas.width, canvas.height);
     canvas.toBlob(
       (blob) => {
-        // The stream is released whether or not the frame materialised.
+        // The stream is released whether or not the frame materialises.
         stopCamera();
         if (!blob) {
           setCameraError("unavailable");
@@ -515,9 +514,9 @@ export function SellerVerificationForm({
       });
       setPhoneReceived(true);
 
-      // Then the authoritative re-read, so the preview, the step counters and the submit gate are all
-      // the server's answer rather than anything this tab guessed. The waiting panel is replaced in
-      // place by the capture itself, so the seller is never moved somewhere they did not ask to go.
+      // Then the authoritative re-read, so the preview and the step counters are the server's answer
+      // rather than anything this tab guessed. The waiting panel is replaced in place by the capture
+      // itself, so the seller is never moved somewhere they did not ask to go.
       router.refresh();
     },
     [applyDocument, router],
@@ -534,17 +533,18 @@ export function SellerVerificationForm({
   // Rendering
   // ---------------------------------------------------------------------------
 
-  const missingOnPanel = panelStep
-    ? panelStep.slots.filter((slot) => slot.missing).map((slot) => slot.field)
-    : [];
-  const canContinue = !panelStep || (panelStep.complete && missingOnPanel.length === 0);
+  if (!panelStep) return null;
+
+  const canContinue = panelStep.slots.every((slot) => !slot.missing);
 
   return (
-    <form action={formAction} onSubmit={stopCamera} className="grid gap-4">
-      <p className="text-sm leading-6 text-muted-foreground">{intro}</p>
-
-      <StepTracker current={stepIndex} progress={progress} onSelect={frozen ? undefined : goTo} />
-
+    <div
+      className={cn(
+        "mobile-fields grid gap-3 rounded-xl border border-border bg-surface p-4 sm:p-5",
+        // A phone keyboard must never cover the capture control the seller is reaching for.
+        "pb-[max(1.25rem,env(safe-area-inset-bottom))]",
+      )}
+    >
       {handoffClaimed ? (
         <p
           className="flex items-start gap-2 rounded-lg border border-accent/25 bg-accent-soft px-3 py-2.5 text-xs leading-5 text-accent"
@@ -561,265 +561,95 @@ export function SellerVerificationForm({
         </p>
       ) : null}
 
-      {panelStep ? (
-        <div
-          id="verification-panel"
-          tabIndex={-1}
-          className="grid gap-3 rounded-xl border border-border bg-surface p-4 focus-visible:outline-none sm:p-5"
-        >
-          <div className="flex flex-wrap items-start justify-between gap-2">
-            <div className="min-w-0">
-              <h3 className="text-sm font-semibold">{t(panelStep.step.titleKey)}</h3>
-              <p className="mt-0.5 text-xs leading-5 text-muted-foreground">
-                {t(panelStep.step.hintKey)}
-              </p>
-            </div>
-            <span className="font-mono text-[0.625rem] tracking-[0.12em] text-muted-foreground uppercase">
-              {t("studio.onboarding.stepCounter", {
-                current: String(panelStep.step.order),
-                total: String(VERIFICATION_STEPS.length),
-              })}
-            </span>
-          </div>
+      <p className="text-sm leading-6 text-muted-foreground">{intro}</p>
 
-          {panelStep.slots.map((slot) => (
-            <CaptureSlot
-              key={slot.field}
-              field={slot.field}
-              slot={slot.slot}
-              document={slot.document}
-              status={status[slot.field]}
-              error={slotErrors[slot.field] ?? state.fieldErrors?.[slot.field] ?? null}
-              needsAttention={slot.needsAttention}
-              frozen={frozen}
-              selfieRoute={slot.field === "selfie" ? selfieRoute : null}
-              insecureDevice={insecureDevice}
-              cameraOpen={cameraOpen}
-              cameraError={cameraError}
-              shotUrl={slot.field === "selfie" ? (shot?.url ?? null) : null}
-              registerInput={registerInput}
-              handoff={handoff}
-              handoffState={handoffState}
-              handoffCopied={copied}
-              handoffRemaining={remaining}
-              watch={watch}
-              phoneReceived={slot.field === "selfie" ? phoneReceived : false}
-              formatDate={formatDate}
-              onPick={(file) => {
-                if (!file) return;
-                void upload(slot.field, file);
-              }}
-              onRetry={(file) => void upload(slot.field, file)}
-              retryFile={retryFiles[slot.field]}
-              onRemove={(documentId) => void removeDocument(slot.field, documentId)}
-              onOpenCamera={() => void openCamera()}
-              onCapture={captureFrame}
-              onCancelCamera={() => {
+      {panelStep.slots.map((slot) => (
+        <CaptureSlot
+          key={slot.field}
+          field={slot.field}
+          slot={slot.slot}
+          document={slot.document}
+          status={status[slot.field]}
+          error={slotErrors[slot.field] ?? null}
+          needsAttention={slot.needsAttention}
+          frozen={frozen}
+          selfieRoute={slot.field === "selfie" ? selfieRoute : null}
+          insecureDevice={insecureDevice}
+          cameraOpen={cameraOpen}
+          cameraError={cameraError}
+          shotUrl={slot.field === "selfie" ? (shot?.url ?? null) : null}
+          registerInput={registerInput}
+          handoff={handoff}
+          handoffState={handoffState}
+          handoffCopied={copied}
+          handoffRemaining={remaining}
+          watch={watch}
+          phoneReceived={slot.field === "selfie" ? phoneReceived : false}
+          formatDate={formatDate}
+          onPick={(file) => {
+            if (!file) return;
+            void upload(slot.field, file);
+          }}
+          onRetry={(file) => void upload(slot.field, file)}
+          retryFile={retryFiles[slot.field]}
+          onRemove={(documentId) => void removeDocument(slot.field, documentId)}
+          onOpenCamera={() => void openCamera()}
+          onCapture={captureFrame}
+          onCancelCamera={() => {
+            stopCamera();
+            setCameraError(null);
+          }}
+          onConfirmShot={confirmShot}
+          onRetake={() => void openCamera()}
+          onDiscardShot={clearShot}
+          onRequestHandoff={() => void requestHandoff()}
+          onCopyLink={() => void copyLink()}
+          onRefresh={() => router.refresh()}
+        />
+      ))}
+
+      {/* Kept mounted so the stream has a preview element the moment it opens. */}
+      {isSelfieStep ? (
+        <div
+          className={cameraOpen ? "rounded-lg border border-border bg-background p-3" : "hidden"}
+        >
+          <p className="text-xs font-medium">{t("studio.onboarding.livePreview")}</p>
+          {/* Mirrored so moving left feels like a mirror; the saved frame is not mirrored. */}
+          <video
+            ref={videoRef}
+            autoPlay
+            playsInline
+            muted
+            className="mt-2 max-h-80 w-full rounded-lg bg-black object-contain"
+            style={{ transform: "scaleX(-1)" }}
+          />
+          <div className="mt-3 flex flex-wrap gap-2">
+            <Button type="button" size="md" onClick={captureFrame}>
+              <Camera className="size-4" aria-hidden="true" />
+              {t("studio.onboarding.capture")}
+            </Button>
+            <Button
+              type="button"
+              size="md"
+              variant="secondary"
+              onClick={() => {
                 stopCamera();
                 setCameraError(null);
               }}
-              onConfirmShot={confirmShot}
-              onRetake={() => void openCamera()}
-              onDiscardShot={clearShot}
-              onRequestHandoff={() => void requestHandoff()}
-              onCopyLink={() => void copyLink()}
-              onRefresh={() => router.refresh()}
-            />
-          ))}
-
-          {/* Kept mounted so the stream has a preview element the moment it opens. */}
-          {panelStep.step.id === "selfie" ? (
-            <div
-              className={
-                cameraOpen ? "rounded-lg border border-border bg-background p-3" : "hidden"
-              }
             >
-              <p className="text-xs font-medium">{t("studio.onboarding.livePreview")}</p>
-              {/* Mirrored so moving left feels like a mirror; the saved frame is not mirrored. */}
-              <video
-                ref={videoRef}
-                autoPlay
-                playsInline
-                muted
-                className="mt-2 max-h-80 w-full rounded-lg bg-black object-contain"
-                style={{ transform: "scaleX(-1)" }}
-              />
-              <div className="mt-3 flex flex-wrap gap-2">
-                <Button type="button" size="md" onClick={captureFrame}>
-                  <Camera className="size-4" aria-hidden="true" />
-                  {t("studio.onboarding.capture")}
-                </Button>
-                <Button
-                  type="button"
-                  size="md"
-                  variant="secondary"
-                  onClick={() => {
-                    stopCamera();
-                    setCameraError(null);
-                  }}
-                >
-                  <X className="size-4" aria-hidden="true" />
-                  {t("studio.onboarding.cancel")}
-                </Button>
-              </div>
-            </div>
-          ) : null}
-
-          <PanelActions
-            stepIndex={stepIndex}
-            complete={canContinue}
-            onBack={() => goTo(stepIndex - 1)}
-            onNext={() => goTo(stepIndex + 1)}
-          />
+              <X className="size-4" aria-hidden="true" />
+              {t("studio.onboarding.cancel")}
+            </Button>
+          </div>
         </div>
-      ) : (
-        <SummaryPanel
-          progress={progress}
-          consent={consent}
-          onConsent={setConsent}
-          state={state}
-          goTo={goTo}
-        />
-      )}
-    </form>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Progress
-// ---------------------------------------------------------------------------
-
-function StepTracker({
-  current,
-  progress,
-  onSelect,
-}: {
-  current: number;
-  progress: ReturnType<typeof evaluateVerificationProgress>;
-  onSelect?: (index: number) => void;
-}) {
-  const t = useT();
-  const isSummary = current >= VERIFICATION_STEPS.length;
-  const done = progress.completedSteps;
-
-  return (
-    <div>
-      <p className="text-[0.6875rem] font-medium tracking-[0.08em] text-muted-foreground uppercase">
-        {t("studio.onboarding.stepOfCaptures", {
-          current: String(isSummary ? VERIFICATION_STEPS.length : current + 1),
-          total: String(VERIFICATION_STEPS.length),
-          done: String(done),
-        })}
-      </p>
-
-      <div
-        role="progressbar"
-        aria-label={t("studio.onboarding.captureProgressAria", {
-          done: String(done),
-          total: String(VERIFICATION_STEPS.length),
-        })}
-        aria-valuemin={0}
-        aria-valuemax={VERIFICATION_STEPS.length}
-        aria-valuenow={done}
-        className="mt-2 h-1.5 overflow-hidden rounded-full bg-surface-muted"
-      >
-        <span
-          className="block h-full rounded-full bg-accent transition-[width] duration-500 ease-out"
-          style={{ width: `${(done / VERIFICATION_STEPS.length) * 100}%` }}
-        />
-      </div>
-
-      <ol
-        className="mt-3 flex items-center gap-1.5"
-        aria-label={t("studio.onboarding.captureStepsAria")}
-      >
-        {progress.steps.map((entry, index) => {
-          const active = index === current;
-          const body = (
-            <>
-              <span
-                aria-hidden="true"
-                className={cn(
-                  "grid size-5 shrink-0 place-items-center rounded-full text-[0.625rem] font-semibold",
-                  entry.complete && !active
-                    ? "bg-accent text-primary-foreground"
-                    : active
-                      ? "border-2 border-accent text-accent"
-                      : "border border-border text-muted-foreground",
-                )}
-              >
-                {entry.complete && !active ? <Check className="size-3" /> : entry.step.order}
-              </span>
-              <span
-                className={cn(
-                  "hidden truncate text-xs sm:inline",
-                  active ? "font-semibold text-foreground" : "text-muted-foreground",
-                )}
-              >
-                {t(entry.step.labelKey)}
-              </span>
-            </>
-          );
-
-          return (
-            <li
-              key={entry.step.id}
-              className="flex min-w-0 flex-1 items-center gap-1.5 last:flex-none"
-            >
-              {onSelect && (index <= current || entry.complete) ? (
-                <button
-                  type="button"
-                  onClick={() => onSelect(index)}
-                  className="flex min-w-0 items-center gap-1.5 rounded-full px-1 py-1 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-none"
-                >
-                  {body}
-                </button>
-              ) : (
-                <span
-                  className="flex min-w-0 items-center gap-1.5 px-1 py-1"
-                  aria-current={active ? "step" : undefined}
-                >
-                  {body}
-                </span>
-              )}
-            </li>
-          );
-        })}
-      </ol>
-    </div>
-  );
-}
-
-function PanelActions({
-  stepIndex,
-  complete,
-  onBack,
-  onNext,
-}: {
-  stepIndex: number;
-  complete: boolean;
-  onBack: () => void;
-  onNext: () => void;
-}) {
-  const t = useT();
-  const isLast = stepIndex === VERIFICATION_STEPS.length - 1;
-
-  return (
-    <div className="mt-1 flex flex-wrap items-center gap-2 border-t border-border pt-4">
-      {stepIndex > 0 ? (
-        <Button type="button" size="md" variant="secondary" onClick={onBack}>
-          {t("studio.onboarding.back")}
-        </Button>
       ) : null}
-      <Button
-        type="button"
-        size="md"
-        onClick={onNext}
-        disabled={!complete}
-        className={cn(stepIndex > 0 ? "ms-auto" : "w-full sm:w-auto")}
-      >
-        {t(isLast ? "studio.onboarding.reviewCaptures" : "studio.onboarding.continue")}
-      </Button>
+
+      <VerificationStepActions
+        backHref={previousCaptureHref(step)}
+        nextHref={nextCaptureHref(step)}
+        complete={canContinue}
+        isLastCapture={panelStep.step.order === VERIFICATION_STEPS.length}
+      />
     </div>
   );
 }
@@ -1356,172 +1186,6 @@ function WatchStatus({ watch }: { watch: SelfieWatchState }) {
           {t("studio.onboarding.handoff.watchPhoneOpened")}
         </p>
       ) : null}
-    </div>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Summary + consent
-// ---------------------------------------------------------------------------
-
-function SummaryPanel({
-  progress,
-  consent,
-  onConsent,
-  state,
-  goTo,
-}: {
-  progress: ReturnType<typeof evaluateVerificationProgress>;
-  consent: boolean;
-  onConsent: (value: boolean) => void;
-  state: FormState;
-  goTo: (index: number) => void;
-}) {
-  const t = useT();
-  const consentId = "verification-consent";
-
-  return (
-    <div
-      id="verification-panel"
-      tabIndex={-1}
-      className="grid gap-3 rounded-xl border border-border bg-surface p-4 focus-visible:outline-none sm:p-5"
-    >
-      <div>
-        <h3 className="text-sm font-semibold">{t("studio.onboarding.summaryTitle")}</h3>
-        <p className="mt-0.5 text-xs leading-5 text-muted-foreground">
-          {t("studio.onboarding.summaryIntro")}
-        </p>
-      </div>
-
-      {progress.missing.length > 0 ? (
-        <div className="space-y-2 rounded-lg border border-clay/40 bg-clay-soft p-3.5">
-          <p className="text-xs font-medium text-clay" role="alert">
-            {t("studio.onboarding.remaining", {
-              count: String(progress.missing.length),
-            })}
-          </p>
-          <ul className="flex flex-wrap gap-2">
-            {progress.missing.map((field) => (
-              <li key={field}>
-                <Button
-                  type="button"
-                  size="md"
-                  variant="secondary"
-                  onClick={() =>
-                    goTo(VERIFICATION_STEPS.findIndex((step) => step.fields.includes(field)))
-                  }
-                >
-                  {t(`studio.onboarding.slots.${field}.label`)}
-                </Button>
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
-
-      {progress.outstanding.length > 0 ? (
-        <div className="space-y-2 rounded-lg border border-clay/40 bg-clay-soft p-3.5">
-          <p className="text-xs font-medium text-clay" role="alert">
-            {t("studio.onboarding.outstandingNote", {
-              count: String(progress.outstanding.length),
-            })}
-          </p>
-          <ul className="flex flex-wrap gap-2">
-            {progress.outstanding.map((field) => (
-              <li key={field}>
-                <Button
-                  type="button"
-                  size="md"
-                  variant="secondary"
-                  onClick={() =>
-                    goTo(VERIFICATION_STEPS.findIndex((step) => step.fields.includes(field)))
-                  }
-                >
-                  {t(`studio.onboarding.slots.${field}.label`)}
-                </Button>
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
-
-      <ul className="grid gap-2">
-        {progress.slots.map((slot) => (
-          <li
-            key={slot.field}
-            className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-background px-3.5 py-2.5 text-sm"
-          >
-            <span className="min-w-0 truncate">
-              {t(`studio.onboarding.slots.${slot.field}.label`)}
-            </span>
-            <span
-              className={cn(
-                "shrink-0 font-mono text-[0.625rem] tracking-[0.1em] uppercase",
-                slot.missing || slot.needsAttention ? "text-clay" : "text-success",
-              )}
-            >
-              {t(
-                slot.missing
-                  ? "studio.onboarding.summaryAbsent"
-                  : slot.needsAttention
-                    ? "studio.onboarding.summaryReplace"
-                    : "studio.onboarding.summaryReady",
-              )}
-            </span>
-          </li>
-        ))}
-      </ul>
-
-      <div className="flex items-start gap-2.5 rounded-lg bg-accent-soft p-3.5">
-        <ShieldCheck className="mt-0.5 size-4 shrink-0 text-accent" aria-hidden="true" />
-        <p className="text-xs leading-5 text-accent">{t("studio.onboarding.summaryManualNote")}</p>
-      </div>
-
-      <label htmlFor={consentId} className="flex items-start gap-2.5 text-sm leading-6">
-        <input
-          id={consentId}
-          name="consent"
-          type="checkbox"
-          value="true"
-          checked={consent}
-          onChange={(event) => onConsent(event.target.checked)}
-          aria-invalid={state.fieldErrors?.consent ? true : undefined}
-          className="mt-1 size-4 shrink-0 accent-[var(--color-accent)]"
-        />
-        <span>{t("studio.onboarding.consent")}</span>
-      </label>
-
-      {state.fieldErrors?.consent ? (
-        <p className="text-xs leading-5 text-danger">{state.fieldErrors.consent}</p>
-      ) : null}
-      {state.fieldErrors?.documents ? (
-        <p className="text-xs leading-5 text-danger">{state.fieldErrors.documents}</p>
-      ) : null}
-
-      <FormMessage state={state} />
-
-      <p className="text-[0.6875rem] leading-5 text-muted-foreground">
-        {t("studio.onboarding.reviewWindow")}
-      </p>
-
-      <div className="mt-1 flex flex-wrap items-center gap-2 border-t border-border pt-4">
-        <Button
-          type="button"
-          size="md"
-          variant="secondary"
-          onClick={() => goTo(VERIFICATION_STEPS.length - 1)}
-        >
-          {t("studio.onboarding.back")}
-        </Button>
-        <SubmitButton
-          pendingLabel={t("studio.onboarding.submitting")}
-          size="md"
-          className="ms-auto w-full sm:w-auto"
-          disabled={!progress.canSubmit || !consent}
-        >
-          {t("studio.onboarding.submit")}
-        </SubmitButton>
-      </div>
     </div>
   );
 }

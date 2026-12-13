@@ -3,22 +3,31 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  VERIFICATION_HANDOFF_PATH,
+  VERIFICATION_STEPS,
   VERIFICATION_SLOTS,
+  VERIFICATION_SUMMARY_HREF,
   acceptForSlot,
+  canOpenVerificationStep,
   canPublishProducts,
   canReadStudio,
   currentVerificationDocuments,
+  currentVerificationFlowStep,
   evaluateApprovalReadiness,
   evaluateVerificationProgress,
   isDraftDocument,
   isUnderReview,
   isVerificationSlotField,
+  isVerificationStepComplete,
   needsResubmission,
   selfieRouteFor,
   slotFieldForType,
   slotRequirementLabel,
   verificationHandoffHref,
   verificationPhaseOf,
+  verificationPositionOf,
+  verificationStepHref,
+  verificationStepOf,
   type VerificationDocumentLike,
   type VerificationVendorState,
 } from "@/features/vendors/verification";
@@ -345,11 +354,103 @@ describe("selfieRouteFor", () => {
 describe("verificationHandoffHref", () => {
   it("builds one absolute link without doubling the slash", () => {
     expect(verificationHandoffHref("https://supplyhub.app", "token-1")).toBe(
-      "https://supplyhub.app/vendor/onboarding/verification?handoff=token-1",
+      "https://supplyhub.app/vendor/onboarding/verification/selfie?handoff=token-1",
     );
     expect(verificationHandoffHref("https://supplyhub.app/", "token-1")).toBe(
-      "https://supplyhub.app/vendor/onboarding/verification?handoff=token-1",
+      "https://supplyhub.app/vendor/onboarding/verification/selfie?handoff=token-1",
     );
+  });
+});
+
+describe("the verification route table", () => {
+  const front = capture({
+    id: "d_front",
+    type: "NATIONAL_ID_FRONT",
+    contentType: "application/pdf",
+  });
+  const licence = capture({ id: "d_licence", type: "BUSINESS_LICENCE" });
+  const selfie = capture({ id: "d_selfie", type: "SELFIE" });
+
+  const pack = (...documents: VerificationDocumentLike[]) =>
+    evaluateVerificationProgress(documents, DRAFT_VENDOR);
+
+  it("gives each capture and the summary one route, in order", () => {
+    expect(VERIFICATION_STEPS.map((step) => step.href)).toEqual([
+      "/vendor/onboarding/verification/nida",
+      "/vendor/onboarding/verification/licence",
+      "/vendor/onboarding/verification/selfie",
+    ]);
+    expect(verificationStepHref("nida")).toBe("/vendor/onboarding/verification/nida");
+    expect(verificationStepHref("summary")).toBe(VERIFICATION_SUMMARY_HREF);
+    expect(VERIFICATION_HANDOFF_PATH).toBe("/vendor/onboarding/verification/selfie");
+    expect([
+      verificationPositionOf("nida"),
+      verificationPositionOf("selfie"),
+      verificationPositionOf("summary"),
+    ]).toEqual([1, 3, 4]);
+  });
+
+  it("names a step it can build a page for and refuses one it cannot", () => {
+    expect(verificationStepOf("licence")?.titleKey).toBe("studio.onboarding.stepTitles.licence");
+    expect(verificationStepOf("summary")).toBeNull();
+  });
+
+  it("starts a seller with nothing on file on the card page", () => {
+    expect(currentVerificationFlowStep(pack())).toBe("nida");
+    expect(canOpenVerificationStep("nida", pack())).toBe(true);
+    expect(canOpenVerificationStep("licence", pack())).toBe(false);
+    expect(canOpenVerificationStep("selfie", pack())).toBe(false);
+    expect(canOpenVerificationStep("summary", pack())).toBe(false);
+  });
+
+  it("opens one page at a time as each capture is saved", () => {
+    const withCard = pack(front);
+    expect(currentVerificationFlowStep(withCard)).toBe("licence");
+    expect(canOpenVerificationStep("licence", withCard)).toBe(true);
+    expect(canOpenVerificationStep("selfie", withCard)).toBe(false);
+    // The card page stays reachable: a wrong photo is corrected where it was taken.
+    expect(canOpenVerificationStep("nida", withCard)).toBe(true);
+
+    const withLicence = pack(front, licence);
+    expect(currentVerificationFlowStep(withLicence)).toBe("selfie");
+    expect(canOpenVerificationStep("summary", withLicence)).toBe(false);
+
+    const complete = pack(front, licence, selfie);
+    expect(currentVerificationFlowStep(complete)).toBe("summary");
+    expect(isVerificationStepComplete("summary", complete)).toBe(true);
+    expect(canOpenVerificationStep("summary", complete)).toBe(true);
+  });
+
+  it("sends a deep link past a missing capture back to the page that is owed", () => {
+    // The guard's whole argument: typing the summary URL is not a way around the card.
+    const withCard = pack(front);
+    expect(canOpenVerificationStep("summary", withCard)).toBe(false);
+    expect(currentVerificationFlowStep(withCard)).toBe("licence");
+  });
+
+  it("holds a sent-back capture at the summary instead of letting it be submitted again", () => {
+    const refusedSelfie = capture({
+      id: "d_selfie",
+      type: "SELFIE",
+      status: "RESUBMISSION_REQUIRED",
+    });
+    const progress = pack(front, licence, refusedSelfie);
+
+    // Ready means the rows exist, so the page is open; canSubmit is what the summary still withholds.
+    expect(isVerificationStepComplete("selfie", progress)).toBe(true);
+    expect(progress.canSubmit).toBe(false);
+    expect(progress.outstanding).toEqual(["selfie"]);
+    expect(currentVerificationFlowStep(progress)).toBe("summary");
+  });
+
+  it("treats a two-page card scan as the whole card step", () => {
+    expect(isVerificationStepComplete("nida", pack(front))).toBe(true);
+    expect(
+      isVerificationStepComplete(
+        "nida",
+        pack(capture({ id: "d_front", type: "NATIONAL_ID_FRONT", contentType: "image/jpeg" })),
+      ),
+    ).toBe(false);
   });
 });
 

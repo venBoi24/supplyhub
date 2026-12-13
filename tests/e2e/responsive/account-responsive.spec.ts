@@ -35,7 +35,14 @@ for (const target of captured) {
     const result = await auditLayout(page);
     testInfo.annotations.push({ type: "layout", description: JSON.stringify(result) });
 
-    expect.soft(result.rendered > 200, "page is still showing its loading state").toBe(true);
+    expect
+      .soft(
+        result.rendered > 200,
+        target.captured
+          ? `${target.name} was saved before its streamed content arrived — re-capture it`
+          : "page is still showing its loading state",
+      )
+      .toBe(true);
     if (target.captured) {
       expect
         .soft(renderedHeading, "page was replaced during hydration (expected its captured heading)")
@@ -45,6 +52,14 @@ for (const target of captured) {
       .soft(result.offenders, `${result.overflow}px wider than the ${result.viewport}px viewport`)
       .toEqual([]);
     expect.soft(result.clipped, "content does not fit its box").toEqual([]);
+    if (!target.captured) {
+      // A replayed capture is markup from before the shell carried `.mobile-fields`, and its stylesheet
+      // links are the build that was running when it was saved, so it cannot prove a field rule. The
+      // measurement is still recorded in the layout annotation; the assertion runs on live pages.
+      expect
+        .soft(result.smallFields, "a field under 16px makes a phone zoom when it is focused")
+        .toEqual([]);
+    }
     expect.soft(result.wideTables, "a table overflows its container without scrolling").toEqual([]);
   });
 }

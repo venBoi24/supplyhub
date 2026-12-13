@@ -21,6 +21,9 @@ import {
   createCourierVehicleStepSchema,
 } from "@/features/delivery/courier-onboarding-validation";
 import { firstFieldErrors, formValue, type FormState } from "@/features/identity/form-state";
+import { courierAcceptanceView, isAffirming } from "@/features/legal/acceptance-view";
+import { LEGAL_ACCEPTANCE_FIELD } from "@/features/legal/ticks";
+import { recordAcceptanceDecline } from "@/server/legal/acceptance";
 import { hashPassword } from "@/server/auth/password";
 import { signIn } from "@/server/auth/config";
 import { getDatabase } from "@/server/db/client";
@@ -30,6 +33,7 @@ import {
   isCourierUniqueError,
   loadCourierOnboardingRow,
 } from "@/server/delivery/courier-onboarding-row";
+import { auditDelivery } from "@/server/delivery/audit";
 import {
   createCourierProfile,
   parseCourierServiceAreas,
@@ -153,6 +157,7 @@ export async function courierAccountStepAction(
           region: parsed.data.region,
           district: parsed.data.district,
           vendorId: null,
+          registrationSource: "INDEPENDENT",
           status: "PENDING",
           availability: "OFFLINE",
         },
@@ -524,7 +529,7 @@ export async function courierReviewStepAction(
   _previous: FormState,
   formData: FormData,
 ): Promise<FormState> {
-  const { t } = await getServerI18n();
+  const { t, locale } = await getServerI18n();
   const { actor } = await requireCourierOnboardingAccess("service");
 
   if (formValue(formData, "consent") !== "true") {
@@ -565,7 +570,34 @@ export async function courierReviewStepAction(
     redirect("/courier/register/review");
   }
 
-  const submitted = await submitCourierApplication(row.courierId, { actorId: actor.id });
+  // Becoming a delivery partner is a capacity of its own, so the acceptance belongs to the moment the
+  // application is handed in rather than the account step that opened the draft. Which of the two
+  // delivery documents binds the applicant is decided from their own profile, not from this form.
+  const acceptance = await courierAcceptanceView(actor.id);
+  const affirmed = isAffirming(acceptance, formData);
+
+  if (acceptance.controls.length > 0 && !affirmed) {
+    // The applicant has an account, so the refusal is recorded against it; handing in the application
+    // without the capacity's documents agreed to stays impossible.
+    await recordAcceptanceDecline({
+      subjectReference: actor.id,
+      documentCodes: acceptance.controls.map((control) => control.code),
+      source: "COURIER_APPLICATION",
+    });
+
+    return {
+      status: "error",
+      message: t("legal.acceptMissingTick"),
+      fieldErrors: { [LEGAL_ACCEPTANCE_FIELD]: t("legal.acceptMissingTick") },
+      values: { consent: "true" },
+    };
+  }
+
+  const submitted = await submitCourierApplication(row.courierId, {
+    actorId: actor.id,
+    locale,
+    affirmed,
+  });
   if (!submitted.ok) {
     logger.warn("courier.onboarding.submit_rejected", { error: submitted.error });
     return {
@@ -591,6 +623,58 @@ export async function courierReviewStepAction(
   revalidatePath("/courier");
   revalidatePath("/admin/delivery");
   redirect("/courier/register/review?submitted=1");
+}
+
+/**
+ * "Skip the live selfie for now" on the verification step. Nothing is removed: the slot stays
+ * on the page, and this only records that the applicant deferred it, so the review page can
+ * hand the application in and the administrator sees the gap on the approval card. It waives
+ * the selfie slot alone — every other capture keeps gating. Seller-managed drivers never get
+ * this path, because their owning seller decides on exactly the NIDA and the live selfie.
+ */
+export async function skipCourierVerificationAction(
+  _previous: FormState,
+  _formData: FormData,
+): Promise<FormState> {
+  const { t } = await getServerI18n();
+  const { actor } = await requireCourierOnboardingAccess("verification");
+  const row = await loadCourierOnboardingRow(actor.id);
+
+  if (!row?.courierId || !row.applicationId) {
+    return { status: "error", message: t("delivery.courierOnboarding.errors.noApplication") };
+  }
+
+  if (row.applicationStatus !== "DRAFT") {
+    redirect("/courier/register/review");
+  }
+
+  if (row.registrationSource === "SELLER_MANAGED") {
+    return { status: "error", message: t("delivery.courierOnboarding.errors.skipUnavailable") };
+  }
+
+  // The capture already landed; there is nothing left to defer.
+  if (row.documentTypes.includes("SELFIE")) {
+    redirect("/courier/register/verification");
+  }
+
+  await getDatabase().$transaction(async (tx) => {
+    await tx.courierProfile.update({
+      where: { id: row.courierId },
+      data: { verificationSkippedAt: new Date() },
+    });
+    await auditDelivery(tx, {
+      actorId: actor.id,
+      action: "USER_UPDATED",
+      targetType: "courier",
+      targetId: row.courierId,
+      metadata: { event: "courier_verification_skipped", applicationId: row.applicationId },
+    });
+  });
+
+  logger.info("courier.verification.skipped", { courierId: row.courierId });
+  revalidatePath("/courier/register");
+  revalidatePath("/admin/delivery");
+  redirect("/courier/register/verification?skipped=1");
 }
 
 function dedupeAreas(

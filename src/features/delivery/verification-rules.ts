@@ -1,4 +1,5 @@
 import type {
+  CourierRegistrationSource,
   DeliveryDocumentType,
   DocumentCaptureMethod,
   DocumentCaptureSurface,
@@ -135,14 +136,32 @@ export function isCourierHandoffAllowed(type: string): boolean {
 }
 
 /**
+ * The registration source decides who reviews the courier and what they must
+ * show. Stored explicitly on `courier_profiles.registration_source`; the
+ * `vendor_id` pointer alone is never the answer.
+ */
+export function isSellerManagedCourier(registrationSource: string | null | undefined): boolean {
+  return registrationSource === "SELLER_MANAGED";
+}
+
+/**
  * The slots a given application must hold. `ownerType` is null for applicants
  * who have not stated ownership yet (legacy rows), which never adds the
  * authorization demand retroactively.
+ *
+ * A seller-managed driver is vetted by their own seller against two items
+ * only — the NIDA document (both card faces; a legacy single image satisfies)
+ * and a live selfie. Driving licence, licence class, vehicle registration and
+ * the independent vehicle-verification demands must never leak into that flow.
  */
 export function requiredVerificationSlots(input: {
   vehicleType: VehicleType | null;
   ownerType: VehicleOwnerType | null;
+  registrationSource?: CourierRegistrationSource | string | null;
 }): DeliveryDocumentType[] {
+  if (isSellerManagedCourier(input.registrationSource)) {
+    return ["NATIONAL_ID_FRONT", "NATIONAL_ID_BACK", "SELFIE"];
+  }
   const slots: DeliveryDocumentType[] = ["NATIONAL_ID_FRONT", "NATIONAL_ID_BACK", "SELFIE"];
   if (isLicenceRequired(input.vehicleType)) slots.push("DRIVING_LICENCE");
   slots.push("VEHICLE_PHOTO", "VEHICLE_REGISTRATION");

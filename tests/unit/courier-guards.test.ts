@@ -7,7 +7,17 @@ import type { Actor } from "@/server/auth/actor";
 const state = vi.hoisted(() => ({
   actor: null as Actor | null,
   profile: null as { id: string; status: string } | null,
+  onboardingRow: null as { applicationStatus: string } | null,
 }));
+
+vi.mock("@/server/delivery/courier-onboarding-row", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/server/delivery/courier-onboarding-row")>();
+  return {
+    ...actual,
+    loadCourierOnboardingRow: vi.fn(async () => state.onboardingRow),
+    courierResumeStep: vi.fn(() => "personal"),
+  };
+});
 
 vi.mock("next/navigation", () => ({
   redirect: vi.fn((url: string) => {
@@ -42,6 +52,7 @@ const courierActor: Actor = {
 beforeEach(() => {
   state.actor = courierActor;
   state.profile = null;
+  state.onboardingRow = null;
 });
 
 describe("courier dashboard access", () => {
@@ -94,6 +105,13 @@ describe("courier dashboard access", () => {
 
     state.actor = { ...courierActor, role: "VENDOR" };
     await expect(requireCourier("/courier")).rejects.toThrow("redirect:/account?denied=courier");
+  });
+
+  it("resumes a buyer who already started courier registration instead of denying them", async () => {
+    state.actor = { ...courierActor, role: "CUSTOMER" };
+    state.onboardingRow = { applicationStatus: "DRAFT" };
+
+    await expect(requireCourier("/courier")).rejects.toThrow("redirect:/courier/register/personal");
   });
 
   it("sends guests to sign in with the courier dashboard preserved", async () => {

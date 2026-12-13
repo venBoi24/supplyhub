@@ -23,6 +23,7 @@ const base: CourierOnboardingRow = {
   applicationId: "application-1",
   userId: "user-1",
   email: "delivery.test@supplyhub.local",
+  registrationSource: "INDEPENDENT",
   legalName: "Synthetic Test Courier",
   phone: "+255714000123",
   region: "Dar es Salaam",
@@ -38,6 +39,7 @@ const base: CourierOnboardingRow = {
   availabilityPreference: null,
   profileStatus: "PENDING",
   applicationStatus: "DRAFT",
+  verificationSkippedAt: null,
   vehicleCount: 0,
   vehicle: null,
   serviceAreaCount: 0,
@@ -90,10 +92,12 @@ describe("courierStateOf", () => {
   it("reports an empty state for somebody with no profile row", () => {
     expect(courierStateOf(null)).toEqual({
       profile: null,
+      registrationSource: null,
       documentTypes: [],
       vehicle: null,
       vehicleCount: 0,
       serviceAreaCount: 0,
+      verificationSkipped: false,
       submitted: false,
     });
   });
@@ -111,6 +115,14 @@ describe("courierStateOf", () => {
     expect(courierStateOf({ ...completed, applicationStatus: "APPROVED" }).submitted).toBe(true);
     expect(courierStateOf(completed).submitted).toBe(false);
   });
+
+  it("carries a recorded selfie skip into the state", () => {
+    expect(courierStateOf(completed).verificationSkipped).toBe(false);
+    expect(
+      courierStateOf({ ...completed, verificationSkippedAt: new Date("2026-12-13T09:00:00.000Z") })
+        .verificationSkipped,
+    ).toBe(true);
+  });
 });
 
 describe("courierResumeStep", () => {
@@ -124,6 +136,16 @@ describe("courierResumeStep", () => {
       "verification",
     );
     expect(courierResumeStep(completed)).toBe("review");
+  });
+
+  it("moves a deferred-selfie application on to review without the selfie capture", () => {
+    expect(
+      courierResumeStep({
+        ...completed,
+        verificationSkippedAt: new Date("2026-12-13T09:00:00.000Z"),
+        documentTypes: VERIFIED_DOCS.filter((type) => type !== "SELFIE"),
+      }),
+    ).toBe("review");
   });
 
   it("holds a half-documented vehicle back on the verification page instead of review", () => {

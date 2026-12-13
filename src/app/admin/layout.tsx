@@ -26,7 +26,9 @@ export default async function AdminLayout({ children }: { children: ReactNode })
       <div className="lg:flex">
         <AdminSidebar />
         <div className="min-w-0 flex-1">
-          <main className="bottom-nav-clearance min-w-0">{children}</main>
+          {/* The filter selects and decision notes an administrator types on a phone, held at 16px
+              below `lg` by the app-wide `.mobile-fields` rule so focusing one never zooms the page. */}
+          <main className="mobile-fields bottom-nav-clearance min-w-0">{children}</main>
         </div>
       </div>
 

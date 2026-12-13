@@ -13,7 +13,14 @@ type AccountEmail =
   | { purpose: "verification"; to: string; token: string }
   | { purpose: "password-reset"; to: string; token: string }
   | { purpose: "delivery-otp"; to: string; otp: string; shipmentNumber: string }
-  | { purpose: "sign-in-otp"; to: string; otp: string };
+  | { purpose: "sign-in-otp"; to: string; otp: string }
+  | {
+      purpose: "driver-activation";
+      to: string;
+      token: string;
+      sellerName: string;
+      driverName: string;
+    };
 
 function isLocalOrigin(value: string): boolean {
   try {
@@ -86,6 +93,26 @@ function buildEmail(input: AccountEmail, env: ServerEnv): { subject: string; bod
         "",
         "The code expires in 10 minutes and works once.",
         "If you did not try to sign in, ignore this message; your account stays signed out.",
+      ].join("\n"),
+    };
+  }
+
+  if (input.purpose === "driver-activation") {
+    const url = new URL(`/courier/activate/${encodeURIComponent(input.token)}`, baseUrl);
+    const seller = input.sellerName || "A SupplyHub seller";
+
+    return {
+      subject: `${seller} created your SupplyHub delivery account`,
+      body: [
+        `${input.driverName ? `${input.driverName}, ` : ""}${seller} created a delivery person account for you on SupplyHub.`,
+        "",
+        "Open the link below to accept the association with this seller and choose your",
+        "own password. Your seller never sees or sets your password.",
+        "",
+        url.toString(),
+        "",
+        "This link expires in 3 days and works once.",
+        "If you were not expecting this, ignore this message and the account stays unopened.",
       ].join("\n"),
     };
   }

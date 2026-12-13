@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 // The provider switches Server Components with router.refresh(), so stub the router the
@@ -7,7 +7,7 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh: vi.fn() }),
 }));
 
-import { I18nProvider, useI18n } from "@/i18n/client";
+import { I18nProvider, localeCookie, useI18n } from "@/i18n/client";
 import { LOCALE_COOKIE, localeDir, matchAcceptLanguage } from "@/i18n/config";
 import { loadDictionary } from "@/i18n/dictionary";
 import ar from "@/i18n/messages/ar.json";
@@ -123,6 +123,74 @@ describe("I18nProvider seeded by the server", () => {
   it("keeps a lazily loaded dictionary in step with a reconciled locale", async () => {
     const dictionary = await loadDictionary("sw");
     expect(dictionary.bottomNav.home).toBe(sw.bottomNav.home);
+  });
+});
+
+describe("locale cookie security", () => {
+  it("carries Secure when the page is served over HTTPS", () => {
+    const secure = localeCookie("ar", "https:");
+    expect(secure.startsWith(`${LOCALE_COOKIE}=ar; `)).toBe(true);
+    expect(secure).toContain("path=/");
+    expect(secure).toContain("max-age=31536000");
+    expect(secure).toContain("samesite=lax");
+    expect(secure).toMatch(/;\s*secure$/i);
+  });
+
+  it("omits Secure over plain HTTP so a local preview still persists the choice", () => {
+    const plain = localeCookie("ar", "http:");
+    // A browser drops a Secure cookie written from an insecure scheme, which would silently
+    // break language persistence on http://localhost rather than merely downgrade it.
+    expect(plain).not.toMatch(/secure/i);
+    expect(plain).toContain("path=/");
+    expect(plain).toContain("max-age=31536000");
+    expect(plain).toContain("samesite=lax");
+  });
+
+  it("writes the live-scheme form through the provider and the browser keeps it", async () => {
+    const writes: string[] = [];
+    const original = Object.getOwnPropertyDescriptor(
+      Object.getPrototypeOf(document) as Document,
+      "cookie",
+    ) as PropertyDescriptor;
+    Object.defineProperty(document, "cookie", {
+      configurable: true,
+      get: () => original.get?.call(document),
+      set: (value: string) => {
+        writes.push(value);
+        original.set?.call(document, value);
+      },
+    });
+
+    function Switcher() {
+      const { setLocale } = useI18n();
+      return (
+        <button type="button" onClick={() => setLocale("ar")}>
+          switch to Arabic
+        </button>
+      );
+    }
+
+    try {
+      render(
+        <I18nProvider initialLocale="en">
+          <Switcher />
+        </I18nProvider>,
+      );
+      fireEvent.click(screen.getByRole("button", { name: "switch to Arabic" }));
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      });
+
+      const write = writes.find((entry) => entry.startsWith(`${LOCALE_COOKIE}=ar`));
+      expect(write, "switching language writes the locale cookie").toBeDefined();
+      // The provider passes the document's own scheme in, so this is the string a real browser
+      // receives here — under jsdom that scheme is HTTP, and the write has to land.
+      expect(write).toBe(localeCookie("ar", window.location.protocol));
+      expect(document.cookie).toContain(`${LOCALE_COOKIE}=ar`);
+    } finally {
+      Reflect.deleteProperty(document, "cookie");
+      document.cookie = `${LOCALE_COOKIE}=; path=/; max-age=0`;
+    }
   });
 });
 

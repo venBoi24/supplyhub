@@ -102,7 +102,17 @@ beforeEach(() => {
     t: (key: string) => key,
     formatDate: (value: Date) => value.toISOString(),
   });
-  state.getDatabase.mockReturnValue({ user: { create: state.userCreate } });
+  // The buyer account and the acceptance that authorises it are created in one transaction, so the
+  // stub offers the shape the action walks: a client that is also its own transaction.
+  interface FakeClient {
+    user: { create: typeof state.userCreate };
+    $transaction: (run: (client: FakeClient) => Promise<unknown>) => Promise<unknown>;
+  }
+  const database: FakeClient = {
+    user: { create: state.userCreate },
+    $transaction: async (run) => run(database),
+  };
+  state.getDatabase.mockReturnValue(database);
   state.userCreate.mockResolvedValue({ id: "buyer-1", email: "amina@example.com" });
   state.signIn.mockResolvedValue(undefined);
   state.signOut.mockResolvedValue(undefined);
@@ -142,12 +152,17 @@ describe("shared sign-up action", () => {
       signUpAction({ status: "idle" }, buildForm({ accountType: "SELLER", phone: "" })),
     ).rejects.toThrow("redirect:/vendor/onboarding");
 
-    expect(state.createSellerAccount).toHaveBeenCalledWith({
-      name: "Amina Juma",
-      email: "amina@example.com",
-      phone: null,
-      passwordHash: "hashed-password",
-    });
+    expect(state.createSellerAccount).toHaveBeenCalledWith(
+      expect.objectContaining({
+        name: "Amina Juma",
+        email: "amina@example.com",
+        phone: null,
+        passwordHash: "hashed-password",
+        // The registration moment is decided on the server and carried into the seller service, which
+        // writes the evidence beside the account row. Nothing was ticked here, so nothing is affirmed.
+        affirmed: false,
+      }),
+    );
     expect(state.userCreate).not.toHaveBeenCalled();
     expect(state.signIn).toHaveBeenCalledWith(
       "credentials",

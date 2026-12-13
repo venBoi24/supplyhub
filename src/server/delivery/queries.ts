@@ -2,7 +2,14 @@ import "server-only";
 
 import { IDENTITY_SLOTS, hasPendingIdentityCapture } from "@/features/delivery/identity-rules";
 import type { Prisma } from "@/generated/prisma/client";
-import type { DeliveryDocumentType, ShipmentStatus } from "@/generated/prisma/enums";
+import {
+  AuditAction,
+  type CourierAccountStatus,
+  type CourierApplicationStatus,
+  type CourierLinkStatus,
+  type DeliveryDocumentType,
+  type ShipmentStatus,
+} from "@/generated/prisma/enums";
 import { getDatabase } from "@/server/db/client";
 
 const identityReviewTypes: DeliveryDocumentType[] = IDENTITY_SLOTS.map((slot) => slot.type);
@@ -230,10 +237,10 @@ export function buildVendorShipmentWhere(
     const search = filters.search.trim();
     if (search) {
       where.OR = [
-        { shipmentNumber: { contains: search, mode: "insensitive" } },
-        { trackingNumber: { contains: search, mode: "insensitive" } },
-        { order: { orderNumber: { contains: search, mode: "insensitive" } } },
-        { recipientName: { contains: search, mode: "insensitive" } },
+        { shipmentNumber: { contains: search, mode: "insensitive" as const } },
+        { trackingNumber: { contains: search, mode: "insensitive" as const } },
+        { order: { orderNumber: { contains: search, mode: "insensitive" as const } } },
+        { recipientName: { contains: search, mode: "insensitive" as const } },
       ];
     }
   }
@@ -461,7 +468,14 @@ export async function listAssignableCompanies() {
 
 export async function listVendorCouriers(vendorId: string) {
   return getDatabase().courierProfile.findMany({
-    where: { vendorId },
+    // Ownership is the vendor pointer, and the pending claim is the link row: a
+    // driver the seller created but who has not activated yet has no pointer to
+    // filter on, and a detached driver stays visible as history. An independent
+    // courier can never appear here — no link and no pointer ever names them.
+    where: {
+      registrationSource: "SELLER_MANAGED",
+      OR: [{ vendorId }, { vendorLinks: { some: { vendorId } } }],
+    },
     orderBy: { createdAt: "desc" },
     select: {
       id: true,
@@ -471,13 +485,64 @@ export async function listVendorCouriers(vendorId: string) {
       district: true,
       status: true,
       availability: true,
+      registrationSource: true,
+      vendorId: true,
+      nationalIdNumber: true,
+      identityConfirmedAt: true,
       createdAt: true,
       user: { select: { email: true } },
       applications: {
         orderBy: { createdAt: "desc" },
         take: 1,
-        select: { id: true, status: true, reviewNote: true },
+        select: {
+          id: true,
+          status: true,
+          reviewNote: true,
+          rejectionReason: true,
+          submittedAt: true,
+          documents: {
+            where: { deletedAt: null },
+            orderBy: { createdAt: "desc" },
+            select: {
+              id: true,
+              type: true,
+              status: true,
+              contentType: true,
+              byteSize: true,
+              createdAt: true,
+            },
+          },
+        },
       },
+      // Association history for this seller: created, activated, removed — never another seller's links.
+      vendorLinks: {
+        where: { vendorId },
+        orderBy: { createdAt: "desc" },
+        take: 10,
+        select: {
+          id: true,
+          status: true,
+          createdAt: true,
+          acceptedAt: true,
+          removedAt: true,
+          revokedAt: true,
+          removalReason: true,
+          createdBy: { select: { id: true, name: true, email: true } },
+        },
+      },
+      // The last few jobs, so the panel can show delivery history without a second round trip.
+      assignments: {
+        orderBy: { createdAt: "desc" },
+        take: 5,
+        select: {
+          id: true,
+          status: true,
+          createdAt: true,
+          completedAt: true,
+          shipment: { select: { id: true, shipmentNumber: true, status: true } },
+        },
+      },
+      _count: { select: { assignments: true } },
     },
   });
 }
@@ -487,7 +552,10 @@ export async function listAssignableCouriers(vendorId: string) {
     where: {
       status: "APPROVED",
       user: { status: "ACTIVE" },
-      OR: [{ vendorId }, { vendorId: null }],
+      // The vendor's own couriers plus the open independent pool. A detached seller-managed
+      // courier (provenance kept, ownership cleared) is deliberately absent: they never
+      // satisfied the independent vehicle-and-licence demands, so nothing may assign them.
+      OR: [{ vendorId }, { registrationSource: "INDEPENDENT" }],
     },
     orderBy: { legalName: "asc" },
     select: {
@@ -516,9 +584,16 @@ export async function getCourierProfileByUser(userId: string) {
       district: true,
       residentialAddress: true,
       experienceNote: true,
+      emergencyContactName: true,
+      emergencyContactPhone: true,
+      nationalIdNumber: true,
+      identityConfirmedAt: true,
       status: true,
       availability: true,
       vendorId: true,
+      registrationSource: true,
+      feeCollectionMethods: true,
+      vendor: { select: { id: true, name: true, companyName: true } },
       approvedAt: true,
       suspendedAt: true,
       suspensionReason: true,
@@ -598,6 +673,37 @@ export async function listCourierOffers(courierId: string) {
       },
     },
   });
+}
+
+/**
+ * The dashboard's four counters. Each one is a real count against the delivery state model
+ * rather than the length of a capped list, so a busy driver never sees a number that quietly
+ * stopped at a page size.
+ */
+export async function getCourierDeliveryStats(courierId: string) {
+  const db = getDatabase();
+  const held: Prisma.ShipmentWhereInput = {
+    assignments: { some: { courierId, status: { in: ["ACCEPTED", "COMPLETED"] } } },
+  };
+
+  const [available, assigned, inProgress, completed] = await Promise.all([
+    db.shipmentAssignment.count({
+      where: {
+        status: "PENDING",
+        isActive: true,
+        OR: [{ courierId }, { company: { drivers: { some: { courierId, status: "ACTIVE" } } } }],
+      },
+    }),
+    db.shipment.count({
+      where: { ...held, status: { in: ["ASSIGNED", "ACCEPTED", "ARRIVED_AT_PICKUP"] } },
+    }),
+    db.shipment.count({
+      where: { ...held, status: { in: ["PICKED_UP", "IN_TRANSIT", "OUT_FOR_DELIVERY"] } },
+    }),
+    db.shipment.count({ where: { ...held, status: "DELIVERED" } }),
+  ]);
+
+  return { available, assigned, inProgress, completed };
 }
 
 export async function listCourierShipments(courierId: string) {
@@ -852,17 +958,24 @@ export async function getCompanyStats(companyId: string) {
 
 export async function getDeliveryOverview() {
   const db = getDatabase();
-  const [shipments, pendingCouriers, pendingCompanies, pendingDocuments] = await Promise.all([
-    db.shipment.groupBy({ by: ["status"], _count: { _all: true } }),
-    db.courierApplication.count({ where: { status: { in: ["PENDING_REVIEW", "UNDER_REVIEW"] } } }),
-    db.deliveryCompany.count({ where: { status: "PENDING" } }),
-    db.courierDocument.count({ where: { status: "PENDING" } }),
-  ]);
+  const [shipments, pendingCouriers, pendingCompanies, pendingDocuments, driverGroups] =
+    await Promise.all([
+      db.shipment.groupBy({ by: ["status"], _count: { _all: true } }),
+      db.courierApplication.count({
+        where: { status: { in: ["PENDING_REVIEW", "UNDER_REVIEW"] } },
+      }),
+      db.deliveryCompany.count({ where: { status: "PENDING" } }),
+      db.courierDocument.count({ where: { status: "PENDING" } }),
+      db.courierProfile.groupBy({ by: ["registrationSource"], _count: { _all: true } }),
+    ]);
 
   const counts = Object.fromEntries(shipments.map((g) => [g.status, g._count._all])) as Record<
     string,
     number
   >;
+  const driverCounts = Object.fromEntries(
+    driverGroups.map((g) => [g.registrationSource, g._count._all]),
+  ) as Record<string, number>;
 
   return {
     totalShipments: shipments.reduce((acc, g) => acc + g._count._all, 0),
@@ -875,6 +988,8 @@ export async function getDeliveryOverview() {
       (counts.OUT_FOR_DELIVERY ?? 0),
     delivered: counts.DELIVERED ?? 0,
     failed: (counts.FAILED ?? 0) + (counts.CANCELLED ?? 0) + (counts.RETURNED ?? 0),
+    independentDrivers: driverCounts.INDEPENDENT ?? 0,
+    sellerManagedDrivers: driverCounts.SELLER_MANAGED ?? 0,
     pendingCouriers,
     pendingCompanies,
     pendingDocuments,
@@ -1049,8 +1164,56 @@ export async function listIdentityReviews() {
   return applications.filter((application) => hasPendingIdentityCapture(application.documents));
 }
 
-export async function listCourierDirectory() {
+export interface CourierDirectoryFilters {
+  registrationSource?: "INDEPENDENT" | "SELLER_MANAGED";
+  status?: CourierAccountStatus;
+  vendorId?: string;
+  /** Free text over name, email, phone and NIDA number. */
+  q?: string;
+  /** Filter on the state of the seller association (link row). */
+  linkStatus?: CourierLinkStatus;
+}
+
+export async function listCourierDirectory(filters: CourierDirectoryFilters = {}) {
+  const q = filters.q?.trim();
+  const where: Prisma.CourierProfileWhereInput = {
+    ...(filters.registrationSource ? { registrationSource: filters.registrationSource } : {}),
+    ...(filters.status ? { status: filters.status } : {}),
+    ...(filters.linkStatus ? { vendorLinks: { some: { status: filters.linkStatus } } } : {}),
+    // A pending-activation driver has no vendor pointer yet and a detached one has
+    // lost theirs, so the seller filter has to see through the link rows. The two
+    // optional OR groups live under AND so one can never overwrite the other.
+    ...(filters.vendorId || q
+      ? {
+          AND: [
+            ...(filters.vendorId
+              ? [
+                  {
+                    OR: [
+                      { vendorId: filters.vendorId },
+                      { vendorLinks: { some: { vendorId: filters.vendorId } } },
+                    ],
+                  },
+                ]
+              : []),
+            ...(q
+              ? [
+                  {
+                    OR: [
+                      { legalName: { contains: q, mode: "insensitive" as const } },
+                      { phone: { contains: q, mode: "insensitive" as const } },
+                      { nationalIdNumber: { contains: q, mode: "insensitive" as const } },
+                      { user: { email: { contains: q, mode: "insensitive" as const } } },
+                    ],
+                  },
+                ]
+              : []),
+          ],
+        }
+      : {}),
+  };
   return getDatabase().courierProfile.findMany({
+    where,
     orderBy: { createdAt: "desc" },
     take: 200,
     select: {
@@ -1062,10 +1225,76 @@ export async function listCourierDirectory() {
       status: true,
       availability: true,
       vendorId: true,
+      registrationSource: true,
+      nationalIdNumber: true,
+      identityConfirmedAt: true,
       createdAt: true,
       user: { select: { email: true, status: true } },
+      vendor: {
+        select: {
+          id: true,
+          name: true,
+          companyName: true,
+          owner: { select: { email: true } },
+        },
+      },
+      applications: {
+        orderBy: { createdAt: "desc" },
+        take: 1,
+        select: {
+          id: true,
+          status: true,
+          reviewNote: true,
+          rejectionReason: true,
+          submittedAt: true,
+          reviewedAt: true,
+          reviewedBy: { select: { name: true, email: true } },
+          documents: {
+            where: { deletedAt: null },
+            orderBy: { createdAt: "desc" },
+            select: {
+              id: true,
+              type: true,
+              status: true,
+              contentType: true,
+              byteSize: true,
+              createdAt: true,
+            },
+          },
+        },
+      },
+      vendorLinks: {
+        orderBy: { createdAt: "desc" },
+        take: 10,
+        select: {
+          id: true,
+          status: true,
+          createdAt: true,
+          acceptedAt: true,
+          removedAt: true,
+          revokedAt: true,
+          removalReason: true,
+          vendor: { select: { id: true, name: true, companyName: true } },
+          createdBy: { select: { id: true, name: true, email: true } },
+          acceptedBy: { select: { name: true, email: true } },
+          removedBy: { select: { name: true, email: true } },
+        },
+      },
       _count: { select: { assignments: true, companyLinks: true } },
     },
+  });
+}
+
+export type CourierDirectoryRow = Awaited<ReturnType<typeof listCourierDirectory>>[number];
+
+/** Sellers that have ever held a delivery person, for the admin directory's seller filter. */
+export async function listManagedDriverVendors() {
+  return getDatabase().vendor.findMany({
+    where: {
+      OR: [{ managedCouriers: { some: {} } }, { courierLinks: { some: {} } }],
+    },
+    orderBy: { name: "asc" },
+    select: { id: true, name: true, companyName: true },
   });
 }
 
@@ -1130,35 +1359,277 @@ export async function listFailedShipments() {
   });
 }
 
-export async function listDeliveryAudit(limit = 50) {
-  return getDatabase().auditLog.findMany({
-    where: {
-      action: {
-        in: [
-          "SHIPMENT_CREATED",
-          "SHIPMENT_READY_FOR_PICKUP",
-          "SHIPMENT_ASSIGNED",
-          "SHIPMENT_REASSIGNED",
-          "SHIPMENT_ASSIGNMENT_ACCEPTED",
-          "SHIPMENT_ASSIGNMENT_DECLINED",
-          "SHIPMENT_STATUS_UPDATED",
-          "SHIPMENT_DELIVERED",
-          "SHIPMENT_FAILED",
-          "SHIPMENT_RETURNED",
-          "SHIPMENT_CANCELLED",
-          "COURIER_APPROVED",
-          "COURIER_REJECTED",
-          "COURIER_SUSPENDED",
-          "COURIER_DOCUMENT_REVIEWED",
-          "DELIVERY_COMPANY_APPROVED",
-          "DELIVERY_COMPANY_REJECTED",
-          "DELIVERY_COMPANY_DRIVER_LINKED",
-          "DELIVERY_COMPANY_DRIVER_REMOVED",
-        ],
+// ---------------------------------------------------------------- admin listings
+
+export type AdminShipmentScope = "active" | "delivered" | "failed" | "all";
+
+/**
+ * The same status groups `getDeliveryOverview` counts, so a tile and the list behind it can never
+ * disagree about what "active" or "failed or returned" means.
+ */
+const ADMIN_ACTIVE_SHIPMENT_STATUSES: readonly ShipmentStatus[] = [
+  "ASSIGNED",
+  "ACCEPTED",
+  "ARRIVED_AT_PICKUP",
+  "PICKED_UP",
+  "IN_TRANSIT",
+  "OUT_FOR_DELIVERY",
+];
+const ADMIN_FAILED_SHIPMENT_STATUSES: readonly ShipmentStatus[] = [
+  "FAILED",
+  "CANCELLED",
+  "RETURNED",
+];
+
+function adminShipmentWhere(scope: AdminShipmentScope): Prisma.ShipmentWhereInput | undefined {
+  if (scope === "active") return { status: { in: [...ADMIN_ACTIVE_SHIPMENT_STATUSES] } };
+  if (scope === "delivered") return { status: "DELIVERED" };
+  if (scope === "failed") return { status: { in: [...ADMIN_FAILED_SHIPMENT_STATUSES] } };
+  return undefined;
+}
+
+export async function listAdminShipments(scope: AdminShipmentScope) {
+  return getDatabase().shipment.findMany({
+    where: adminShipmentWhere(scope),
+    orderBy: { createdAt: "desc" },
+    take: 100,
+    select: {
+      ...shipmentSummarySelect,
+      failureReason: true,
+      failureNote: true,
+      assignments: activeAssignmentSelect,
+    },
+  });
+}
+
+export type AdminCourierApplicationFilter =
+  "waiting" | "draft" | "approved" | "resubmission" | "closed" | "all";
+
+function adminCourierApplicationWhere(
+  filter: AdminCourierApplicationFilter,
+): Prisma.CourierApplicationWhereInput | undefined {
+  const status: CourierApplicationStatus | { in: CourierApplicationStatus[] } | undefined =
+    filter === "waiting"
+      ? { in: ["PENDING_REVIEW", "UNDER_REVIEW"] }
+      : filter === "draft"
+        ? "DRAFT"
+        : filter === "approved"
+          ? "APPROVED"
+          : filter === "resubmission"
+            ? "RESUBMISSION_REQUIRED"
+            : filter === "closed"
+              ? { in: ["REJECTED", "SUSPENDED", "DEACTIVATED"] }
+              : undefined;
+
+  return status ? { status } : undefined;
+}
+
+/** Every application, whatever its state — the queue an administrator opens a person from. */
+export async function listAdminCourierApplications(filter: AdminCourierApplicationFilter) {
+  return getDatabase().courierApplication.findMany({
+    where: adminCourierApplicationWhere(filter),
+    orderBy: filter === "waiting" ? { submittedAt: "asc" } : { createdAt: "desc" },
+    take: 200,
+    select: {
+      id: true,
+      status: true,
+      submittedAt: true,
+      createdAt: true,
+      resubmissionCount: true,
+      documents: {
+        where: { deletedAt: null },
+        orderBy: { createdAt: "asc" },
+        select: { id: true, type: true, status: true, createdAt: true },
+      },
+      courier: {
+        select: {
+          id: true,
+          legalName: true,
+          phone: true,
+          region: true,
+          district: true,
+          licenceNumber: true,
+          licenceClass: true,
+          vehicles: {
+            where: { active: true },
+            orderBy: { createdAt: "desc" },
+            take: 1,
+            select: { type: true, ownerType: true, ownerName: true },
+          },
+          user: { select: { email: true, name: true } },
+        },
       },
     },
-    orderBy: { createdAt: "desc" },
-    take: limit,
+  });
+}
+
+export type AdminCourierApplication = Awaited<
+  ReturnType<typeof listAdminCourierApplications>
+>[number];
+
+/**
+ * One delivery person as the reviewer sees them: the answers, the vehicle, the service areas and
+ * every live capture, so the whole application is reviewable from a single page.
+ */
+export async function loadAdminCourierApplication(courierId: string) {
+  return getDatabase().courierProfile.findUnique({
+    where: { id: courierId },
+    select: {
+      id: true,
+      legalName: true,
+      phone: true,
+      region: true,
+      district: true,
+      dateOfBirth: true,
+      residentialAddress: true,
+      experienceNote: true,
+      emergencyContactName: true,
+      emergencyContactPhone: true,
+      nationalIdNumber: true,
+      licenceNumber: true,
+      licenceClass: true,
+      availability: true,
+      status: true,
+      registrationSource: true,
+      identityConfirmedAt: true,
+      createdAt: true,
+      user: { select: { id: true, email: true, name: true, status: true } },
+      vendor: { select: { id: true, name: true, companyName: true } },
+      vehicles: {
+        where: { active: true },
+        orderBy: { createdAt: "desc" },
+        select: {
+          id: true,
+          type: true,
+          make: true,
+          model: true,
+          plateNumber: true,
+          capacityKg: true,
+          countryCode: true,
+          ownerType: true,
+          ownerName: true,
+        },
+      },
+      serviceAreas: {
+        orderBy: { region: "asc" },
+        select: { id: true, region: true, district: true },
+      },
+      applications: {
+        take: 1,
+        orderBy: { createdAt: "desc" },
+        select: {
+          id: true,
+          status: true,
+          submittedAt: true,
+          createdAt: true,
+          resubmissionCount: true,
+          reviewNote: true,
+          rejectionReason: true,
+          reviewedAt: true,
+          reviewedBy: { select: { name: true, email: true } },
+          documents: {
+            where: { deletedAt: null },
+            orderBy: { createdAt: "asc" },
+            select: {
+              id: true,
+              type: true,
+              status: true,
+              contentType: true,
+              byteSize: true,
+              reviewNote: true,
+              reviewedAt: true,
+              createdAt: true,
+              captureMethod: true,
+              captureSurface: true,
+            },
+          },
+        },
+      },
+    },
+  });
+}
+
+export type AdminCourierApplicant = NonNullable<
+  Awaited<ReturnType<typeof loadAdminCourierApplication>>
+>;
+
+/**
+ * Every delivery-domain audit action. Derived from the enum prefixes so a new courier, shipment or
+ * delivery action is audited on the page the day it is added — there is no second allowlist to rot.
+ */
+export const DELIVERY_AUDIT_ACTIONS: AuditAction[] = Object.values(AuditAction).filter(
+  (action) =>
+    action.startsWith("COURIER_") ||
+    action.startsWith("DELIVERY_") ||
+    action.startsWith("SHIPMENT_"),
+);
+
+export const ADMIN_AUDIT_PAGE_SIZE = 25;
+
+export interface AdminAuditFilters {
+  /** Free text over target type, target id and the actor's name or email. */
+  q?: string;
+  action?: AuditAction;
+  actorId?: string;
+  /** Calendar day (`YYYY-MM-DD`) bounds, inclusive, in the server's timezone. */
+  from?: string;
+  to?: string;
+  page?: number;
+}
+
+/** A date-only input becomes a local-day boundary; anything malformed is ignored, not guessed. */
+export function parseAuditDay(value: string | undefined, endOfDay: boolean): Date | undefined {
+  if (!value) return undefined;
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!match) return undefined;
+  const [, year, month, day] = match;
+  const date = new Date(
+    Number(year),
+    Number(month) - 1,
+    Number(day),
+    endOfDay ? 23 : 0,
+    endOfDay ? 59 : 0,
+    endOfDay ? 59 : 0,
+    endOfDay ? 999 : 0,
+  );
+  return Number.isNaN(date.getTime()) ? undefined : date;
+}
+
+export function deliveryAuditWhere(filters: AdminAuditFilters = {}): Prisma.AuditLogWhereInput {
+  const q = filters.q?.trim();
+  const from = parseAuditDay(filters.from, false);
+  const to = parseAuditDay(filters.to, true);
+
+  return {
+    action: { in: filters.action ? [filters.action] : DELIVERY_AUDIT_ACTIONS },
+    ...(filters.actorId ? { actorId: filters.actorId } : {}),
+    ...(from || to
+      ? { createdAt: { ...(from ? { gte: from } : {}), ...(to ? { lte: to } : {}) } }
+      : {}),
+    ...(q
+      ? {
+          OR: [
+            { targetType: { contains: q, mode: "insensitive" as const } },
+            { targetId: { contains: q, mode: "insensitive" as const } },
+            { actor: { name: { contains: q, mode: "insensitive" as const } } },
+            { actor: { email: { contains: q, mode: "insensitive" as const } } },
+          ],
+        }
+      : {}),
+  };
+}
+
+export async function listAdminDeliveryAudit(filters: AdminAuditFilters = {}) {
+  const db = getDatabase();
+  const where = deliveryAuditWhere(filters);
+  const total = await db.auditLog.count({ where });
+  const pageCount = Math.max(1, Math.ceil(total / ADMIN_AUDIT_PAGE_SIZE));
+  const page = Math.min(Math.max(filters.page ?? 1, 1), pageCount);
+  const events = await db.auditLog.findMany({
+    where,
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    skip: (page - 1) * ADMIN_AUDIT_PAGE_SIZE,
+    take: ADMIN_AUDIT_PAGE_SIZE,
     select: {
       id: true,
       action: true,
@@ -1168,6 +1639,18 @@ export async function listDeliveryAudit(limit = 50) {
       createdAt: true,
       actor: { select: { name: true, email: true } },
     },
+  });
+
+  return { events, total, page, pageCount };
+}
+
+/** People who have performed at least one delivery action, for the actor filter. */
+export async function listDeliveryAuditActors() {
+  return getDatabase().user.findMany({
+    where: { auditEvents: { some: { action: { in: DELIVERY_AUDIT_ACTIONS } } } },
+    orderBy: [{ name: "asc" }, { email: "asc" }],
+    take: 200,
+    select: { id: true, name: true, email: true },
   });
 }
 
@@ -1220,7 +1703,20 @@ export async function getDocumentAccess(documentId: string) {
       status: true,
       deletedAt: true,
       courierApplication: {
-        select: { courier: { select: { id: true, userId: true } } },
+        select: {
+          courier: {
+            select: {
+              id: true,
+              userId: true,
+              vendorId: true,
+              registrationSource: true,
+              vendorLinks: {
+                where: { status: { in: ["PENDING_ACTIVATION", "ACTIVE"] } },
+                select: { vendorId: true },
+              },
+            },
+          },
+        },
       },
       company: { select: { id: true, userId: true } },
     },

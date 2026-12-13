@@ -3,6 +3,7 @@ import type {
   CourierAccountStatus,
   CourierApplicationStatus,
   CourierAvailability,
+  CourierLinkStatus,
   DeliveryDocumentStatus,
   DeliveryMethod,
   DeliveryProviderType,
@@ -91,6 +92,23 @@ export const AVAILABILITY_LABEL_KEYS: Record<CourierAvailability, string> = {
   ONLINE: "delivery.statuses.availability.ONLINE",
   ON_DELIVERY: "delivery.statuses.availability.ON_DELIVERY",
 };
+
+export const LINK_STATUS_LABEL_KEYS: Record<CourierLinkStatus, string> = {
+  PENDING_ACTIVATION: "delivery.statuses.link.PENDING_ACTIVATION",
+  ACTIVE: "delivery.statuses.link.ACTIVE",
+  CANCELLED: "delivery.statuses.link.CANCELLED",
+  REMOVED: "delivery.statuses.link.REMOVED",
+  // Dormant labels from the invitation era, kept for the rows that carry them.
+  INVITED: "delivery.statuses.link.INVITED",
+  REVOKED: "delivery.statuses.link.REVOKED",
+};
+
+export function linkStatusTone(status: CourierLinkStatus): BadgeTone {
+  if (status === "ACTIVE") return "success";
+  if (status === "CANCELLED" || status === "REVOKED") return "danger";
+  if (status === "REMOVED") return "clay";
+  return "accent";
+}
 
 export const VEHICLE_TYPE_LABEL_KEYS: Record<VehicleType, string> = {
   BICYCLE: "delivery.statuses.vehicle.BICYCLE",

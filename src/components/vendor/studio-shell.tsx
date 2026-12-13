@@ -109,7 +109,11 @@ export async function StudioShell({ studio, children }: StudioShellProps) {
       {approved ? <StudioNav /> : null}
 
       <main id="main" className="studio-bottom-nav-clearance flex-1">
-        <div className="mx-auto w-full max-w-[1180px] px-4 py-6 sm:px-6 sm:py-8">{children}</div>
+        {/* `mobile-fields` is the app-wide 16px-below-`lg` rule in `globals.css`: a vendor who edits a
+            product or a payout from a phone gets a field iOS will not zoom the page to focus. */}
+        <div className="mobile-fields mx-auto w-full max-w-[1180px] px-4 py-6 sm:px-6 sm:py-8">
+          {children}
+        </div>
       </main>
 
       {approved ? <StudioBottomNav /> : null}

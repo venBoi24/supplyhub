@@ -7,6 +7,8 @@ import { AuthIntro } from "@/components/auth/auth-intro";
 import { AuthModeToggle } from "@/components/auth/auth-mode-toggle";
 import { AuthFormSkeleton } from "@/components/auth/auth-skeleton";
 import { SignUpForm } from "@/components/auth/sign-up-form";
+import { legalAcceptanceViewForFlow } from "@/features/legal/acceptance-view";
+import { SELLER_ACCOUNT_STEP_HREF } from "@/features/vendors/onboarding";
 import { getServerI18n } from "@/i18n/server";
 import { getEnabledSocialProviders } from "@/server/auth/providers";
 
@@ -20,7 +22,7 @@ export async function generateMetadata(): Promise<Metadata> {
   };
 }
 
-const ACCOUNT_TYPES = ["BUYER", "SELLER"] as const;
+const ACCOUNT_TYPES = ["BUYER"] as const;
 
 export default function SignUpPage({ searchParams }: PageProps<"/sign-up">) {
   return (
@@ -42,13 +44,20 @@ async function SignUpContent({
     ?.toUpperCase()
     .trim();
 
-  // Couriers register on their own pages, one URL per step, so an old `?accountType=COURIER` link
-  // joins that flow instead of reopening the shared wizard.
+  // Couriers and sellers register on their own pages, one URL per step, so an old
+  // `?accountType=COURIER` or `?accountType=SELLER` link joins that flow instead of reopening the
+  // shared wizard. Every "become a seller" link in the storefront keeps working unchanged.
   if (requested === "COURIER") {
     redirect("/courier/register/account");
   }
 
+  if (requested === "SELLER") {
+    redirect(SELLER_ACCOUNT_STEP_HREF);
+  }
+
   const initialAccountType = ACCOUNT_TYPES.find((type) => type === requested);
+  // Which documents a buyer is asked to bind themselves by is the server's answer, never the form's.
+  const acceptance = await legalAcceptanceViewForFlow("BUYER_SIGN_UP");
 
   return (
     <>
@@ -63,6 +72,7 @@ async function SignUpContent({
       <SignUpForm
         initialAccountType={initialAccountType}
         socialProviders={getEnabledSocialProviders()}
+        acceptance={acceptance.controls}
       />
 
       <p className="mt-8 border-t border-border pt-6 text-sm text-muted-foreground">

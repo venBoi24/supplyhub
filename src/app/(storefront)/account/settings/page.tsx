@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { KeyRound, Languages, MailCheck, ShieldCheck, UserRound } from "lucide-react";
+import { KeyRound, Languages, MailCheck, Scale, ShieldCheck, UserRound } from "lucide-react";
 import Link from "next/link";
 import { Suspense } from "react";
 
@@ -9,9 +9,12 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
 import { Skeleton } from "@/components/ui/skeleton";
+import { legalDocuments } from "@/content/legal/registry";
 import { resendVerificationAction } from "@/features/identity/actions";
 import { SubmitButton } from "@/components/forms/submit-button";
 import { getAccountProfile } from "@/features/identity/queries";
+import { legalAcceptanceView } from "@/features/legal/acceptance-view";
+import { LegalAcceptanceForm } from "@/features/legal/legal-acceptance-form";
 import { LanguageSwitcher } from "@/i18n/language-switcher";
 import { getServerI18n } from "@/i18n/server";
 import { requireActor } from "@/server/auth/guards";
@@ -47,7 +50,14 @@ async function SettingsContent() {
     getServerI18n(),
     requireActor("/account/settings"),
   ]);
-  const profile = await getAccountProfile(actor.id);
+  const [profile, acceptance] = await Promise.all([
+    getAccountProfile(actor.id),
+    legalAcceptanceView(actor),
+  ]);
+  const acceptanceNote =
+    acceptance.publishedCount === 0
+      ? t("legal.acceptNothingOutstanding")
+      : t("legal.acceptCurrentNote");
 
   if (!profile) {
     return (
@@ -208,6 +218,43 @@ async function SettingsContent() {
             </dd>
           </div>
         </dl>
+      </Section>
+
+      <Section
+        id="legal"
+        icon={Scale}
+        title={t("account.settings.legalTitle")}
+        body={t("account.settings.legalBody")}
+      >
+        {acceptance.supported ? (
+          <div data-legal-acceptance-panel className="mb-6 space-y-3">
+            <h3 className="text-[0.8125rem] font-semibold tracking-[-0.01em]">
+              {t("legal.acceptHeading")}
+            </h3>
+            <LegalAcceptanceForm documents={acceptance.controls} note={acceptanceNote} />
+          </div>
+        ) : null}
+
+        <ul className="flex flex-wrap gap-x-6 gap-y-3 text-sm">
+          <li>
+            <Link
+              href="/legal"
+              className="rounded-sm text-accent underline-offset-4 transition-colors hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-surface focus-visible:outline-none"
+            >
+              {t("footer.legalCenter")}
+            </Link>
+          </li>
+          {legalDocuments.map((document) => (
+            <li key={document.slug}>
+              <Link
+                href={`/legal/${document.slug}`}
+                className="rounded-sm text-accent underline-offset-4 transition-colors hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-surface focus-visible:outline-none"
+              >
+                {t(document.labelKey)}
+              </Link>
+            </li>
+          ))}
+        </ul>
       </Section>
     </div>
   );

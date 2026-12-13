@@ -5,6 +5,7 @@ import { Suspense } from "react";
 import { AuthFormSkeleton } from "@/components/auth/auth-skeleton";
 import { AuthIntro } from "@/components/auth/auth-intro";
 import { OtpForm } from "@/components/auth/otp-form";
+import { ScrubHandoffNext } from "@/components/auth/scrub-handoff-next";
 import { SubmitButton } from "@/components/forms/submit-button";
 import { Notice } from "@/components/ui/notice";
 import { Button } from "@/components/ui/button";
@@ -76,6 +77,9 @@ async function VerifySignInContent({
 
   return (
     <>
+      {/* Same rule as the sign-in page: a handoff token in `next` belongs to this render only. */}
+      {next ? <ScrubHandoffNext /> : null}
+
       <AuthIntro
         eyebrow={t("auth.accountEyebrow")}
         title={t("auth.verifyCodeTitle")}

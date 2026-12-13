@@ -75,13 +75,15 @@ const ALLOW_SELF_CAMERA = `camera=(self), ${PERMISSIONS_BASE}`;
 /**
  * Every page whose seller or courier has to point a real camera at themselves. Two captures need
  * it — the courier identity photo and the seller's live selfie — and nothing else may have it, so
- * the list is also the negative lookahead that denies camera everywhere below the site root.
+ * the list is also the negative lookahead that denies camera everywhere below the site root. The
+ * selfie is its own route now, and the capture pages around it stay closed: a file input that lets
+ * the phone open its camera app is not `getUserMedia`, so only the live preview needs this policy.
  */
 const CAMERA_ROUTES = [
   "/courier/identity",
   "/courier/register/verification",
   "/courier/register/verification/handoff",
-  "/vendor/onboarding/verification",
+  "/vendor/onboarding/verification/selfie",
 ];
 
 const nextConfig: NextConfig = {
@@ -109,7 +111,7 @@ const nextConfig: NextConfig = {
 
     return [
       {
-        // Path-scoped so the two live captures are the only routes the camera is ever offered on.
+        // Path-scoped so only the listed capture routes are ever offered the camera.
         source: `/((?!${denied}).*)`,
         headers: securityHeaders(DENY_CAMERA),
       },

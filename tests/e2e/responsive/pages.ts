@@ -36,6 +36,42 @@ function capturedHeading(html: string) {
     .trim();
 }
 
+/**
+ * A capture links the stylesheet build it was saved against, and a dev rebuild renames those chunks.
+ * When one disappears the replay loses rules the real page has, and the layout audit then reports the
+ * overflow those rules were preventing: the shop step's Leaflet panes hang 18px past a 390px viewport
+ * without `.leaflet-container { overflow: hidden }`. The package is where that CSS comes from, so a
+ * replay reads it from there instead of from a build artifact.
+ */
+const VENDOR_STYLESHEETS: [RegExp, string][] = [
+  [/leaflet.*\.css(?:$|\?)/i, "node_modules/leaflet/dist/leaflet.css"],
+];
+
+/**
+ * Stylesheets the page asked for and did not get: `responseStatus` is 0 for a fetch that produced no
+ * usable resource, and reading `cssRules` throws for a body that never became a sheet.
+ */
+function unloadedStylesheetsScript() {
+  return [...document.querySelectorAll('link[rel="stylesheet"]')]
+    .filter((link) => {
+      const href = link.getAttribute("href") ?? "";
+      const entry = performance.getEntriesByName(
+        new URL(href, location.href).href,
+        "resource",
+      )[0] as PerformanceResourceTiming | undefined;
+      if (entry && entry.responseStatus !== 200) return true;
+      const sheet = [...document.styleSheets].find((candidate) => candidate.ownerNode === link);
+      if (!sheet) return false;
+      try {
+        void sheet.cssRules.length;
+        return false;
+      } catch {
+        return true;
+      }
+    })
+    .map((link) => link.getAttribute("href") ?? "a stylesheet");
+}
+
 export async function openPage(
   page: Page,
   target: LayoutTarget,
@@ -73,6 +109,16 @@ export async function openPage(
     await page.route(target.path, (route) =>
       route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: html }),
     );
+    // Last again so it outranks `**/*` for the vendor sheet, whose captured URL is a build artifact.
+    for (const [pattern, file] of VENDOR_STYLESHEETS) {
+      await page.route(pattern, (route) =>
+        route.fulfill({
+          status: 200,
+          contentType: "text/css",
+          body: fs.readFileSync(path.join(process.cwd(), file), "utf8"),
+        }),
+      );
+    }
   }
 
   await page.goto(url.href, { waitUntil: "load", timeout: 240_000 });
@@ -93,6 +139,19 @@ export async function openPage(
   await page.evaluate(() => document.fonts.ready);
   // Give hydration a moment to run before measuring, as a visitor would see it.
   await page.waitForTimeout(500);
+
+  // A sheet the replay could not load at all would leave the audit measuring markup with no rules
+  // against it, and reporting that as a pixel count blames the page for a missing fixture.
+  if (target.captured) {
+    const unloaded = await page.evaluate(unloadedStylesheetsScript);
+    if (unloaded.length > 0) {
+      throw new Error(
+        `${target.name} was captured against a build that no longer serves ${unloaded.join(
+          ", ",
+        )}; re-capture it before trusting its layout`,
+      );
+    }
+  }
 
   const renderedHeading = target.captured
     ? (

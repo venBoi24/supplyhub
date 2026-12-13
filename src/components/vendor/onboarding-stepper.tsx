@@ -12,8 +12,11 @@ import {
 import { cn } from "@/lib/utils/cn";
 
 /**
- * Progress for the seller onboarding sequence. Account is shown as a finished step because
- * it is: nobody reaches this surface without one.
+ * Progress for the seller onboarding sequence.
+ *
+ * Step one is the account page itself, so it is a step like any other: on that page it is the active
+ * one and nothing else is reachable, and once an account exists it is shown finished because nobody
+ * reaches the later surfaces without one.
  *
  * The labels are deliberately hidden below `sm` and replaced by a single "Step 2 of 4 —
  * Company details" line. Four labelled columns do not fit 320px, and a stepper that needs
@@ -24,14 +27,25 @@ export async function OnboardingStepper({
   active,
 }: {
   state: OnboardingState;
-  active: "company" | "shop" | "verification" | "review";
+  active: "account" | "company" | "shop" | "verification" | "review";
 }) {
   const { t } = await getServerI18n();
 
   const done = completedStepCount(state);
   const resume = currentOnboardingStep(state);
-  const position = active === "review" ? SELLER_ONBOARDING_STEPS.length + 1 : stepPosition(active);
+  const position =
+    active === "account"
+      ? 1
+      : active === "review"
+        ? SELLER_ONBOARDING_STEPS.length + 1
+        : stepPosition(active);
   const total = SELLER_ONBOARDING_STEPS.length + 1;
+  const stepLabel =
+    active === "account"
+      ? t("studio.onboarding.steps.account")
+      : active === "review"
+        ? t("studio.onboarding.steps.review")
+        : t(labelKeyFor(active));
 
   return (
     <div className="mb-6">
@@ -39,7 +53,7 @@ export async function OnboardingStepper({
         {t("studio.onboarding.stepOf", {
           current: String(position),
           total: String(total),
-          step: active === "review" ? t("studio.onboarding.steps.review") : t(labelKeyFor(active)),
+          step: stepLabel,
         })}
       </p>
 
@@ -64,8 +78,8 @@ export async function OnboardingStepper({
         <StepperItem
           index={1}
           label={t("studio.onboarding.steps.account")}
-          complete
-          active={false}
+          complete={active !== "account"}
+          active={active === "account"}
           href={null}
         />
         {SELLER_ONBOARDING_STEPS.map((step, offset) => (
@@ -75,9 +89,11 @@ export async function OnboardingStepper({
             label={t(step.labelKey)}
             complete={isStepComplete(step.id, state)}
             active={active === step.id}
-            // Only a finished step may be revisited; an unreached one has nothing to show yet.
+            // Only a finished step may be revisited; an unreached one has nothing to show yet. On the
+            // account page nothing is reached: someone with no account cannot open a step the server
+            // would only answer with a sign-in redirect.
             href={
-              active === step.id
+              active === "account" || active === step.id
                 ? null
                 : isStepComplete(step.id, state) || resume === step.id
                   ? onboardingHref(step.id)

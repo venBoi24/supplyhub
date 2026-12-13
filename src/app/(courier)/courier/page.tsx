@@ -1,9 +1,12 @@
 import type { Metadata } from "next";
 import {
   AlertCircle,
+  Bell,
   CheckCircle2,
   ClipboardList,
   FileWarning,
+  History,
+  IdCard,
   ShieldCheck,
   Truck,
 } from "lucide-react";
@@ -23,6 +26,7 @@ import {
   declineAssignmentAction,
   resubmitCourierApplicationAction,
   setAvailabilityAction,
+  setFeeCollectionMethodsAction,
 } from "@/features/delivery/actions";
 import {
   COURIER_COMPLETION_FIELD_LABEL_KEYS,
@@ -44,6 +48,11 @@ import {
 } from "@/features/delivery/status";
 import { decimalToCents, formatMoney } from "@/features/catalog/money";
 import {
+  countUnreadAccountNotifications,
+  listAccountNotifications,
+} from "@/features/account/notifications";
+import {
+  getCourierDeliveryStats,
   getCourierProfileByUser,
   listCourierOffers,
   listCourierShipments,
@@ -103,14 +112,38 @@ async function CourierContent() {
     documents,
   });
   const reviewNote = application?.rejectionReason ?? application?.reviewNote ?? null;
+  const sellerManaged = profile.registrationSource === "SELLER_MANAGED";
+  const sellerName = profile.vendor?.companyName || profile.vendor?.name || null;
+  const submitted = Boolean(application?.submittedAt);
+  const inReview = stage !== "rejected" && stage !== "resubmission";
+  const lockedTitle = !inReview
+    ? t("delivery.courier.rejectedTitle")
+    : sellerManaged && !submitted
+      ? t("delivery.courier.finishApplicationTitle")
+      : sellerManaged
+        ? t("delivery.courier.managedReviewTitle")
+        : t("delivery.courier.offersLockedTitle");
+  const lockedBody = !inReview
+    ? (reviewNote ?? t("delivery.courier.offersLockedBody"))
+    : sellerManaged && !submitted
+      ? t("delivery.courier.finishApplicationBody")
+      : sellerManaged
+        ? t("delivery.courier.managedReviewBody", { seller: sellerName ?? "" })
+        : t("delivery.courier.offersLockedBody");
 
-  const [offers, shipments] = await Promise.all([
+  const [offers, shipments, stats, notifications, unreadCount] = await Promise.all([
     canAcceptOffers ? listCourierOffers(profile.id) : Promise.resolve([]),
     canAcceptOffers ? listCourierShipments(profile.id) : Promise.resolve([]),
+    canAcceptOffers ? getCourierDeliveryStats(profile.id) : Promise.resolve(null),
+    listAccountNotifications(actor.id, 5),
+    countUnreadAccountNotifications(actor.id),
   ]);
 
   const activeShipments = shipments.filter(
     (shipment) => !["DELIVERED", "RETURNED", "CANCELLED"].includes(shipment.status),
+  );
+  const history = shipments.filter((shipment) =>
+    ["DELIVERED", "RETURNED", "CANCELLED"].includes(shipment.status),
   );
 
   return (
@@ -125,14 +158,45 @@ async function CourierContent() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <Button asChild variant="secondary" size="sm">
+            <Link href="/courier/details">
+              <IdCard className="size-4" aria-hidden="true" />
+              {t("delivery.details.reviewCta")}
+            </Link>
+          </Button>
           <Badge tone={accountStatusTone(profile.status)}>
             {t(ACCOUNT_STATUS_LABEL_KEYS[profile.status])}
           </Badge>
           {application ? (
             <Badge tone="neutral">{t(APPLICATION_STATUS_LABEL_KEYS[application.status])}</Badge>
           ) : null}
+          {sellerManaged ? (
+            <Badge tone="accent">
+              {sellerName
+                ? t("delivery.details.sellerFor", { seller: sellerName })
+                : t("delivery.courier.managed")}
+            </Badge>
+          ) : null}
         </div>
       </div>
+
+      {sellerManaged && !profile.identityConfirmedAt ? (
+        <Notice tone="warning" className="mb-4">
+          {t("delivery.details.confirmPrompt")}{" "}
+          <Link href="/courier/details" className="font-semibold underline">
+            {t("delivery.details.reviewCta")}
+          </Link>
+        </Notice>
+      ) : null}
+
+      {stats ? (
+        <dl className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <StatTile label={t("delivery.courier.statsAvailable")} value={stats.available} />
+          <StatTile label={t("delivery.courier.statsAssigned")} value={stats.assigned} />
+          <StatTile label={t("delivery.courier.statsInProgress")} value={stats.inProgress} />
+          <StatTile label={t("delivery.courier.statsCompleted")} value={stats.completed} />
+        </dl>
+      ) : null}
 
       <div className="grid items-start gap-3 lg:grid-cols-[1fr_1.2fr]">
         <section className="overflow-hidden rounded-xl border border-border bg-surface">
@@ -204,7 +268,9 @@ async function CourierContent() {
             <Row
               label={t("delivery.common.managedBy")}
               value={
-                profile.vendorId ? t("delivery.courier.managed") : t("delivery.courier.independent")
+                sellerManaged
+                  ? (sellerName ?? t("delivery.courier.managed"))
+                  : t("delivery.courier.independent")
               }
             />
             {application?.submittedAt ? (
@@ -215,6 +281,12 @@ async function CourierContent() {
             ) : null}
             {profile.approvedAt ? (
               <Row label={t("delivery.common.approvedOn")} value={formatDate(profile.approvedAt)} />
+            ) : null}
+            {profile.suspensionReason ? (
+              <Row
+                label={t("delivery.courier.suspensionReasonLabel")}
+                value={profile.suspensionReason}
+              />
             ) : null}
           </dl>
 
@@ -268,6 +340,38 @@ async function CourierContent() {
               {t("delivery.courier.pendingHint")} {t("delivery.courier.availabilityLocked")}
             </p>
           )}
+
+          {canAcceptOffers ? (
+            <div className="border-t border-border px-4 py-4">
+              <p className="text-xs font-semibold">{t("delivery.courier.feeMethodsTitle")}</p>
+              <p className="mt-1 text-xs leading-5 text-muted-foreground">
+                {t("delivery.courier.feeMethodsIntro")}
+              </p>
+              <ActionForm
+                action={setFeeCollectionMethodsAction}
+                submitLabel={t("delivery.courier.feeMethodsSubmit")}
+                pendingLabel={t("delivery.common.saving")}
+                variant="secondary"
+                className="mt-3"
+              >
+                <fieldset className="flex flex-wrap gap-x-4 gap-y-2">
+                  <legend className="sr-only">{t("delivery.courier.feeMethodsTitle")}</legend>
+                  {(["CASH", "MOBILE_MONEY", "OTHER"] as const).map((method) => (
+                    <label key={method} className="flex items-center gap-2 text-xs">
+                      <input
+                        type="checkbox"
+                        name="methods"
+                        value={method}
+                        defaultChecked={profile.feeCollectionMethods.includes(method)}
+                        className="size-4"
+                      />
+                      {t(`delivery.fee.methods.${method}`)}
+                    </label>
+                  ))}
+                </fieldset>
+              </ActionForm>
+            </div>
+          ) : null}
 
           <div className="flex flex-wrap gap-2 border-t border-border px-4 py-3">
             <Button asChild variant="ghost" size="sm">
@@ -476,14 +580,110 @@ async function CourierContent() {
                   />
                 )}
                 <div className="min-w-0">
-                  <p className="text-xs font-medium">{t("delivery.courier.offersLockedTitle")}</p>
-                  <p className="mt-1 text-xs leading-5 text-muted-foreground">
-                    {t("delivery.courier.offersLockedBody")}
-                  </p>
+                  <p className="text-xs font-medium">{lockedTitle}</p>
+                  <p className="mt-1 text-xs leading-5 text-muted-foreground">{lockedBody}</p>
+                  {inReview && sellerManaged && !submitted ? (
+                    <Button asChild variant="secondary" size="sm" className="mt-3">
+                      <Link href="/courier/register/review">
+                        {t("delivery.courier.submitApplication")}
+                      </Link>
+                    </Button>
+                  ) : null}
                 </div>
               </div>
             </section>
           )}
+
+          {canAcceptOffers ? (
+            <section className="overflow-hidden rounded-xl border border-border bg-surface">
+              <div className="flex items-center gap-2 border-b border-border px-4 py-3.5">
+                <History className="size-4 text-muted-foreground" aria-hidden="true" />
+                <h2 className="text-[0.8125rem] font-semibold">
+                  {t("delivery.courier.historyHeading", { count: history.length })}
+                </h2>
+              </div>
+              {history.length === 0 ? (
+                <p className="px-4 py-8 text-center text-xs text-muted-foreground">
+                  {t("delivery.courier.noHistory")}
+                </p>
+              ) : (
+                <ul className="divide-y divide-border">
+                  {history.slice(0, 8).map((shipment) => (
+                    <li key={shipment.id}>
+                      <Link
+                        href={`/courier/shipments/${shipment.id}`}
+                        className="block px-4 py-4 transition-colors hover:bg-surface-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-surface focus-visible:outline-none"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <p className="font-mono text-xs font-medium tabular-nums">
+                            {shipment.shipmentNumber}
+                          </p>
+                          <ShipmentStatusBadge status={shipment.status} t={t} />
+                        </div>
+                        <p className="mt-1 text-xs text-muted-foreground">
+                          {shipment.vendor.name} → {shipment.dropoffCity}
+                        </p>
+                        {shipment.deliveredAt ? (
+                          <p className="mt-1 text-xs text-muted-foreground tabular-nums">
+                            {formatDate(shipment.deliveredAt)}
+                          </p>
+                        ) : null}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          ) : null}
+
+          <section className="overflow-hidden rounded-xl border border-border bg-surface">
+            <div className="flex items-center gap-2 border-b border-border px-4 py-3.5">
+              <Bell className="size-4 text-muted-foreground" aria-hidden="true" />
+              <h2 className="text-[0.8125rem] font-semibold">
+                {t("delivery.courier.notificationsHeading")}
+              </h2>
+              {unreadCount > 0 ? (
+                <Badge tone="accent">
+                  {t("delivery.courier.notificationsUnread", { count: unreadCount })}
+                </Badge>
+              ) : null}
+            </div>
+            {notifications.length === 0 ? (
+              <p className="px-4 py-8 text-center text-xs text-muted-foreground">
+                {t("delivery.courier.noNotifications")}
+              </p>
+            ) : (
+              <ul className="divide-y divide-border">
+                {notifications.map((notification) => (
+                  <li key={notification.id} className="px-4 py-3">
+                    <p
+                      className={
+                        notification.readAt === null
+                          ? "text-xs font-semibold"
+                          : "text-xs font-medium"
+                      }
+                    >
+                      {resolveMessage(
+                        t,
+                        notification.titleKey,
+                        t("account.notifications.genericTitle"),
+                      )}
+                    </p>
+                    <p className="mt-1 text-xs leading-5 text-muted-foreground">
+                      {resolveMessage(
+                        t,
+                        notification.bodyKey,
+                        t("account.notifications.genericBody"),
+                      )}
+                    </p>
+                    <p className="mt-1 text-[0.6875rem] text-muted-foreground tabular-nums">
+                      {formatDate(notification.createdAt)}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
         </div>
       </div>
     </>
@@ -497,6 +697,25 @@ function Row({ label, value }: { label: string; value: string }) {
       <dd className="text-right text-xs font-medium">{value}</dd>
     </div>
   );
+}
+
+function StatTile({ label, value }: { label: string; value: number }) {
+  return (
+    <div className="rounded-xl border border-border bg-surface px-4 py-3">
+      <dt className="text-xs text-muted-foreground">{label}</dt>
+      <dd className="mt-1 font-display text-2xl font-semibold tabular-nums">{value}</dd>
+    </div>
+  );
+}
+
+/**
+ * Notification titles and bodies are dictionary keys written by the workflow that created the
+ * row. A key no locale defines would otherwise print itself, so the fallback keeps the panel
+ * readable whatever the sender stored.
+ */
+function resolveMessage(t: (key: string) => string, key: string, fallback: string): string {
+  const value = t(key);
+  return value === key ? fallback : value;
 }
 
 async function CourierSkeleton() {

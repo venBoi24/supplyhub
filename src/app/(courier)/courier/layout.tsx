@@ -82,6 +82,9 @@ export default async function DeliveryRoleLayout({ children }: { children: React
                     pendingLabel={t("account.signingOut")}
                     variant="secondary"
                     size="sm"
+                    // The secondary chip is a light surface on the navy panel below `lg`, so its ink
+                    // must be lifted there and returns to the page foreground on the light desktop row.
+                    className="text-primary lg:text-foreground"
                     icon={<LogOut className="size-4" aria-hidden="true" />}
                   />
                 </>
@@ -104,7 +107,13 @@ export default async function DeliveryRoleLayout({ children }: { children: React
       ) : null}
 
       <main id="main" className="courier-bottom-nav-clearance flex-1">
-        <div className="mx-auto w-full max-w-[1180px] px-4 py-6 sm:px-6 sm:py-8">{children}</div>
+        {/* A courier works on a phone, so every field below `lg` — the registration steps, an
+            identity capture, a delivery note — is held at 16px instead of letting iOS zoom the page
+            sideways the moment someone focuses it. Same hook the auth frame and the seller
+            onboarding steps use; the viewport itself stays pinch-zoomable. */}
+        <div className="mobile-fields mx-auto w-full max-w-[1180px] px-4 py-6 sm:px-6 sm:py-8">
+          {children}
+        </div>
       </main>
 
       <CourierBottomNav role={actor?.role ?? null} />

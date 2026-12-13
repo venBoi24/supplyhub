@@ -7,6 +7,8 @@ import { Field } from "@/components/ui/field";
 import { FormMessage } from "@/components/ui/form-message";
 import { courierReviewStepAction } from "@/features/delivery/courier-onboarding-actions";
 import { initialFormState } from "@/features/identity/form-state";
+import { LegalAcceptanceChecks } from "@/features/legal/legal-acceptance-form";
+import type { LegalAcceptanceControl } from "@/features/legal/ticks";
 import { useT } from "@/i18n/client";
 import { cn } from "@/lib/utils/cn";
 
@@ -28,9 +30,12 @@ export interface CourierReviewSection {
 export function CourierReviewStepForm({
   sections,
   documents,
+  acceptance = [],
 }: {
   sections: CourierReviewSection[];
   documents: string[];
+  /** Computed on the server from the applicant's own profile: which delivery pack binds them. */
+  acceptance?: readonly LegalAcceptanceControl[];
 }) {
   const t = useT();
   const [state, action] = useActionState(courierReviewStepAction, initialFormState);
@@ -120,6 +125,8 @@ export function CourierReviewStepForm({
           <span>{t("delivery.courierOnboarding.consent")}</span>
         </label>
       </Field>
+
+      <LegalAcceptanceChecks documents={acceptance} heading={t("legal.acceptHeading")} />
 
       <p className="text-xs leading-5 text-muted-foreground">{t("auth.courierAccountNote")}</p>
 

@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 
 import { CourierOnboardingStepper } from "@/components/delivery/courier-onboarding-stepper";
+import { ActionForm } from "@/components/delivery/action-form";
 import { CourierLicenceDetailsForm } from "@/components/delivery/courier-licence-details-form";
 import { CourierSlotCard } from "@/components/delivery/courier-verification-slot";
 import { CourierStepHead, CourierStepSkeleton } from "@/components/delivery/courier-step-head";
@@ -16,6 +17,7 @@ import {
   requiredVerificationSlots,
 } from "@/features/delivery/verification-rules";
 import { isCourierStepComplete } from "@/features/delivery/courier-onboarding";
+import { skipCourierVerificationAction } from "@/features/delivery/courier-onboarding-actions";
 import { getServerI18n } from "@/i18n/server";
 import type { Translator } from "@/i18n/dictionary";
 import { requireCourierOnboardingAccess } from "@/server/auth/guards";
@@ -28,7 +30,9 @@ import type { CourierSlotCardProps } from "@/components/delivery/courier-verific
 
 /**
  * The consolidated verification step: identity documents, licence details, vehicle details and
- * ownership, one page, four labelled sections.
+ * ownership, one page. An independent courier sees four labelled sections; a seller-managed
+ * driver sees only the identity section, because the licence and vehicle demands belong to the
+ * independent route and must never gate theirs.
  *
  * Every card shows only what the server actually holds — the row list comes from the application's
  * live documents, newest per slot — and the card itself decides which device affordance to render:
@@ -73,11 +77,19 @@ async function VerificationContent({
   const state = courierStateOf(row);
   const vehicleType = row.vehicle ? (row.vehicle.type as VehicleType) : null;
   const ownerType = row.vehicle?.ownerType ? (row.vehicle.ownerType as VehicleOwnerType) : null;
+  // Registration source decides what may be demanded here: a seller-managed driver owes
+  // their seller the NIDA and a live selfie only — no licence answers, no vehicle section.
+  const sellerManaged = row.registrationSource === "SELLER_MANAGED";
   const licenceRequired = isLicenceRequired(vehicleType);
   const authorizationRequired = isAuthorizationRequired(ownerType);
-  const required = requiredVerificationSlots({ vehicleType, ownerType });
+  const required = requiredVerificationSlots({
+    vehicleType,
+    ownerType,
+    registrationSource: row.registrationSource,
+  });
   const frozen = row.applicationStatus !== "DRAFT";
   const complete = isCourierStepComplete("verification", state);
+  const hasSelfie = row.documentTypes.includes("SELFIE");
 
   const cardDocument = (type: DeliveryDocumentType): CourierSlotCardProps["document"] =>
     documentForType(row.documents, type);
@@ -109,6 +121,12 @@ async function VerificationContent({
         </Notice>
       ) : null}
 
+      {row.verificationSkippedAt && !hasSelfie ? (
+        <Notice tone="warning" className="mb-4">
+          {t("delivery.verification.skippedNotice")}
+        </Notice>
+      ) : null}
+
       <div className="max-w-3xl space-y-8">
         <section aria-labelledby="verification-identity">
           <SectionHeading
@@ -122,73 +140,94 @@ async function VerificationContent({
             {renderSlot("NATIONAL_ID_BACK")}
             {renderSlot("SELFIE")}
           </div>
-        </section>
-
-        <section aria-labelledby="verification-licence">
-          <SectionHeading
-            id="verification-licence"
-            index="2"
-            title={t("delivery.verification.sections.licence")}
-            description={
-              licenceRequired
-                ? t("delivery.verification.licenceRequiredHint")
-                : t("delivery.verification.sections.licenceHint")
-            }
-          />
-          <div className="space-y-3">
-            <div className="rounded-xl border border-border bg-surface p-4">
-              <CourierLicenceDetailsForm
-                defaults={{
-                  nationalIdNumber: row.nationalIdNumber ?? "",
-                  drivingLicenceNumber: row.licenceNumber ?? "",
-                  licenceClass: row.licenceClass ?? "",
-                }}
-                licenceRequired={licenceRequired}
+          {!sellerManaged && !frozen && !hasSelfie && !row.verificationSkippedAt ? (
+            <div className="mt-3 rounded-xl border border-border bg-surface p-4">
+              <p className="text-sm font-medium text-foreground">
+                {t("delivery.verification.skipSelfie")}
+              </p>
+              <p className="mt-1 text-xs leading-5 text-muted-foreground">
+                {t("delivery.verification.skipSelfieHint")}
+              </p>
+              <ActionForm
+                action={skipCourierVerificationAction}
+                submitLabel={t("delivery.verification.skipSelfie")}
+                pendingLabel={t("delivery.common.saving")}
+                variant="secondary"
+                className="mt-3"
               />
             </div>
-            {licenceRequired ? renderSlot("DRIVING_LICENCE") : null}
-          </div>
+          ) : null}
         </section>
 
-        <section aria-labelledby="verification-vehicle">
-          <SectionHeading
-            id="verification-vehicle"
-            index="3"
-            title={t("delivery.verification.sections.vehicle")}
-            description={t("delivery.verification.sections.vehicleHint")}
-          />
-          <div className="space-y-3">
-            <div className="rounded-xl border border-border bg-surface p-4">
-              <CourierVehicleDetailsForm
-                defaults={{
-                  vehicleType: row.vehicle?.type ?? "",
-                  vehicleMake: row.vehicle?.make ?? "",
-                  vehicleModel: row.vehicle?.model ?? "",
-                  vehiclePlateNumber: row.vehicle?.plateNumber ?? "",
-                  vehicleCountryCode: row.vehicle?.countryCode ?? "TZ",
-                  vehicleCapacityKg: row.vehicle?.capacityKg ?? "",
-                  vehicleOwnerType: row.vehicle?.ownerType ?? "",
-                  vehicleOwnerName: row.vehicle?.ownerName ?? "",
-                }}
+        {!sellerManaged ? (
+          <>
+            <section aria-labelledby="verification-licence">
+              <SectionHeading
+                id="verification-licence"
+                index="2"
+                title={t("delivery.verification.sections.licence")}
+                description={
+                  licenceRequired
+                    ? t("delivery.verification.licenceRequiredHint")
+                    : t("delivery.verification.sections.licenceHint")
+                }
               />
-            </div>
-            <div className="grid gap-3 sm:grid-cols-2">
-              {renderSlot("VEHICLE_PHOTO")}
-              {renderSlot("VEHICLE_REGISTRATION")}
-            </div>
-          </div>
-        </section>
+              <div className="space-y-3">
+                <div className="rounded-xl border border-border bg-surface p-4">
+                  <CourierLicenceDetailsForm
+                    defaults={{
+                      nationalIdNumber: row.nationalIdNumber ?? "",
+                      drivingLicenceNumber: row.licenceNumber ?? "",
+                      licenceClass: row.licenceClass ?? "",
+                    }}
+                    licenceRequired={licenceRequired}
+                  />
+                </div>
+                {licenceRequired ? renderSlot("DRIVING_LICENCE") : null}
+              </div>
+            </section>
 
-        {authorizationRequired ? (
-          <section aria-labelledby="verification-ownership">
-            <SectionHeading
-              id="verification-ownership"
-              index="4"
-              title={t("delivery.verification.sections.ownership")}
-              description={t("delivery.verification.sections.ownershipHint")}
-            />
-            {renderSlot("VEHICLE_AUTHORIZATION")}
-          </section>
+            <section aria-labelledby="verification-vehicle">
+              <SectionHeading
+                id="verification-vehicle"
+                index="3"
+                title={t("delivery.verification.sections.vehicle")}
+                description={t("delivery.verification.sections.vehicleHint")}
+              />
+              <div className="space-y-3">
+                <div className="rounded-xl border border-border bg-surface p-4">
+                  <CourierVehicleDetailsForm
+                    defaults={{
+                      vehicleType: row.vehicle?.type ?? "",
+                      vehicleMake: row.vehicle?.make ?? "",
+                      vehicleModel: row.vehicle?.model ?? "",
+                      vehiclePlateNumber: row.vehicle?.plateNumber ?? "",
+                      vehicleCountryCode: row.vehicle?.countryCode ?? "TZ",
+                      vehicleCapacityKg: row.vehicle?.capacityKg ?? "",
+                      vehicleOwnerType: row.vehicle?.ownerType ?? "",
+                      vehicleOwnerName: row.vehicle?.ownerName ?? "",
+                    }}
+                  />
+                </div>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {renderSlot("VEHICLE_PHOTO")}
+                  {renderSlot("VEHICLE_REGISTRATION")}
+                </div>
+              </div>
+            </section>
+
+            {authorizationRequired ? (
+              <section aria-labelledby="verification-ownership">
+                <SectionHeading
+                  id="verification-ownership"
+                  index="4"
+                  title={t("delivery.verification.sections.ownership")}
+                  description={t("delivery.verification.sections.ownershipHint")}
+                />
+                {renderSlot("VEHICLE_AUTHORIZATION")}
+              </section>
+            ) : null}
+          </>
         ) : null}
 
         <div className="flex flex-wrap items-center gap-x-5 gap-y-3 border-t border-border pt-5">

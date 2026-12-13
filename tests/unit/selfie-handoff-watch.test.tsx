@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+// @vitest-environment jsdom// @vitest-environment jsdom
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -21,7 +21,7 @@ vi.mock("@/i18n/client", () => ({
 }));
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
 
-import { SellerVerificationForm } from "@/components/vendor/seller-verification-form";
+import { VerificationCaptureStep } from "@/components/vendor/verification-capture-step";
 import { DeliveryDocumentStatus, DeliveryDocumentType } from "@/generated/prisma/enums";
 import type {
   VerificationDocumentLike,
@@ -84,20 +84,30 @@ function pretendDesktop() {
   Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: undefined });
 }
 
-/** Walks the wizard to the selfie panel and asks for the handoff code, which starts the watch. */
-async function openHandoffPanel() {
-  render(<SellerVerificationForm intro="intro" documents={[card, licence]} vendor={vendor} />);
+/** The selfie page, with the handoff code asked for, which is what starts the watch. */
+function renderSelfiePage() {
+  render(
+    <VerificationCaptureStep
+      step="selfie"
+      intro="intro"
+      documents={[card, licence]}
+      vendor={vendor}
+    />,
+  );
+}
 
-  for (let step = 0; step < 2; step += 1) {
-    fireEvent.click(screen.getByRole("button", { name: "studio.onboarding.continue" }));
-  }
-
+async function askForHandoffCode() {
   await act(async () => {
     fireEvent.click(screen.getByRole("button", { name: "studio.onboarding.handoff.show" }));
   });
   await act(async () => {
     await Promise.resolve();
   });
+}
+
+async function openHandoffPanel() {
+  renderSelfiePage();
+  await askForHandoffCode();
 }
 
 beforeEach(() => {
@@ -107,7 +117,7 @@ beforeEach(() => {
   fetchCalls.length = 0;
   handoffAction.mockResolvedValue({
     ok: true,
-    href: "http://127.0.0.1:3000/vendor/onboarding/verification?handoff=token",
+    href: "http://127.0.0.1:3000/vendor/onboarding/verification/selfie?handoff=token",
     viewBox: "0 0 21 21",
     darkPath: "M0 0h1v1H0z",
     expiresAt: new Date(Date.now() + 10 * 60_000).toISOString(),
@@ -175,19 +185,31 @@ describe("the desktop waiting for the phone's selfie", () => {
     expect(fetchCalls, "a finished wait must not keep asking").toHaveLength(pollsSoFar);
   });
 
-  it("keeps the seller on the step they were on and simply hands over the result", async () => {
+  it("leaves the seller on the selfie page and only unlocks the way forward", async () => {
     replies.push(withSelfie);
-    await openHandoffPanel();
+    renderSelfiePage();
 
+    // With the capture still missing, Continue is a control that goes nowhere, and Back is a real
+    // page rather than a browser-history shrug onto whatever the seller looked at last.
+    expect(screen.getByRole("button", { name: "studio.onboarding.reviewCaptures" })).toBeDisabled();
+    expect(screen.queryByRole("link", { name: "studio.onboarding.reviewCaptures" })).toBeNull();
+    expect(screen.getByRole("link", { name: /studio.onboarding.back/ })).toHaveAttribute(
+      "href",
+      "/vendor/onboarding/verification/licence",
+    );
+
+    await askForHandoffCode();
     await act(async () => {
       await vi.advanceTimersByTimeAsync(0);
     });
 
-    // The selfie step stays current: the waiting panel inside it is what changes, not the wizard.
-    expect(screen.getByText("studio.onboarding.steps.selfie")).toBeInTheDocument();
+    // The page never moves on its own: the selfie stays on screen, and the summary becomes reachable.
+    expect(screen.getByText("studio.onboarding.handoff.justReceived")).toBeInTheDocument();
     expect(screen.queryByText("studio.onboarding.summaryTitle")).toBeNull();
-    // And the step counter now counts the capture, which is what enables Review captures.
-    expect(screen.getByRole("button", { name: "studio.onboarding.reviewCaptures" })).toBeEnabled();
+    expect(screen.getByRole("link", { name: "studio.onboarding.reviewCaptures" })).toHaveAttribute(
+      "href",
+      "/vendor/onboarding/verification/summary",
+    );
   });
 
   it("goes quiet on a dead network, then finds the photo when the connection returns", async () => {
@@ -235,10 +257,7 @@ describe("the desktop waiting for the phone's selfie", () => {
       value: { getUserMedia: vi.fn() },
     });
 
-    render(<SellerVerificationForm intro="intro" documents={[card, licence]} vendor={vendor} />);
-    for (let step = 0; step < 2; step += 1) {
-      fireEvent.click(screen.getByRole("button", { name: "studio.onboarding.continue" }));
-    }
+    renderSelfiePage();
 
     expect(screen.getByRole("button", { name: "studio.onboarding.takePhoto" })).toBeInTheDocument();
     expect(fetchCalls).toHaveLength(0);

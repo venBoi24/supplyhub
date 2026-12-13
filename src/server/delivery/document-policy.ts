@@ -24,7 +24,13 @@ import type {
  */
 
 export type DocumentOutcome =
-  "SATISFIED" | "MISSING" | "PENDING" | "REJECTED" | "RESUBMISSION_REQUIRED" | "EXPIRED";
+  | "SATISFIED"
+  | "SKIPPED"
+  | "MISSING"
+  | "PENDING"
+  | "REJECTED"
+  | "RESUBMISSION_REQUIRED"
+  | "EXPIRED";
 
 export interface DocumentCheck {
   type: DeliveryDocumentType;
@@ -105,7 +111,7 @@ const BLOCKING_SEVERITY: readonly DocumentOutcome[] = [
   "PENDING",
 ];
 
-/** SATISFIED is absent from the list on purpose: a satisfied side never blocks. */
+/** SATISFIED and SKIPPED are absent from the list on purpose: neither stops an approval. */
 function blockingIndex(outcome: DocumentOutcome): number {
   const index = BLOCKING_SEVERITY.indexOf(outcome);
   return index === -1 ? Number.MAX_SAFE_INTEGER : index;
@@ -113,6 +119,17 @@ function blockingIndex(outcome: DocumentOutcome): number {
 
 function moreBlocking(left: DocumentCheck, right: DocumentCheck): DocumentCheck {
   return blockingIndex(left.outcome) <= blockingIndex(right.outcome) ? left : right;
+}
+
+/**
+ * A knowingly deferred selfie is reported as `SKIPPED` rather than `MISSING` so the administrator
+ * can see the applicant chose to hand the application in without it — never an accidental gap.
+ * It is the only slot this waiver reaches, and only for an application that recorded the skip.
+ */
+function selfieCheck(document: IdentityDocumentLike | undefined, skipped: boolean): DocumentCheck {
+  if (document) return checkDocument("SELFIE", true, document);
+  if (skipped) return { type: "SELFIE", mandatory: true, outcome: "SKIPPED", status: null };
+  return checkDocument("SELFIE", true, undefined);
 }
 
 /**
@@ -153,13 +170,15 @@ export function evaluateCourierApprovalDocuments(input: {
   documents: readonly IdentityDocumentLike[];
   vehicleType?: VehicleType | null;
   ownerType?: VehicleOwnerType | null;
+  /** The applicant recorded deferring the live selfie; only that slot stops blocking. */
+  selfieSkipped?: boolean;
 }): ApprovalReadiness {
   const latest = latestByType(input.documents);
   const vehicleType = input.vehicleType ?? null;
   const ownerType = input.ownerType ?? null;
 
   const nationalId = identityCheck(input.documents, latest);
-  const selfie = checkDocument("SELFIE", true, latest.get("SELFIE"));
+  const selfie = selfieCheck(latest.get("SELFIE"), input.selfieSkipped === true);
   const drivingLicence = checkDocument(
     "DRIVING_LICENCE",
     isLicenceRequired(vehicleType),
@@ -177,13 +196,63 @@ export function evaluateCourierApprovalDocuments(input: {
   );
 
   const checks = [nationalId, selfie, drivingLicence, vehicleRegistration, vehicleAuthorization];
-  const blocking = checks.filter((check) => check.mandatory && check.outcome !== "SATISFIED");
+  const blocking = checks.filter(
+    (check) => check.mandatory && check.outcome !== "SATISFIED" && check.outcome !== "SKIPPED",
+  );
 
   return {
     checks,
     nationalId,
     selfie,
     vehicleAuthorization,
+    blocking,
+    ready: blocking.length === 0,
+  };
+}
+
+export interface SellerManagedReadiness {
+  checks: DocumentCheck[];
+  /** Identity is mandatory for every courier, so this check always exists. */
+  nationalId: DocumentCheck;
+  /** The live selfie the owning seller compares against the card. Always gates. */
+  selfie: DocumentCheck;
+  blocking: DocumentCheck[];
+  ready: boolean;
+}
+
+/** A capture the owning seller can decide on: on file and not refused or expired. */
+function sellerManagedDecidable(outcome: DocumentOutcome): boolean {
+  return outcome === "SATISFIED" || outcome === "PENDING";
+}
+
+/**
+ * The seller-managed counterpart of `evaluateCourierApprovalDocuments`, for couriers whose
+ * registration source is `SELLER_MANAGED`. Their two mandatory items are the NIDA document and a
+ * live selfie — nothing else. Licence, vehicle and authorization demands are the independent
+ * route's and must never gate this one.
+ *
+ * The outcome semantics differ on purpose: the owning seller *is* the reviewer, so a submitted
+ * (PENDING) capture is decision-ready and only a capture that is missing or was refused blocks
+ * the decision. The independent route keeps its stricter rule — an administrator approves only
+ * against already-approved documents.
+ */
+export function evaluateSellerManagedApprovalDocuments(input: {
+  documents: readonly IdentityDocumentLike[];
+}): SellerManagedReadiness {
+  const latest = latestByType(input.documents);
+
+  const nationalId = identityCheck(input.documents, latest);
+  const selfie = checkDocument("SELFIE", true, latest.get("SELFIE"));
+
+  const checks = [nationalId, selfie];
+  const blocking = checks.filter(
+    (check) => check.mandatory && !sellerManagedDecidable(check.outcome),
+  );
+
+  return {
+    checks,
+    nationalId,
+    selfie,
     blocking,
     ready: blocking.length === 0,
   };

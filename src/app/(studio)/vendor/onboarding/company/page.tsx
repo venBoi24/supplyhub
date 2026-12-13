@@ -75,7 +75,9 @@ async function CompanyContent({
         </Notice>
       ) : null}
 
-      <div className="max-w-3xl rounded-xl border border-border bg-surface p-5 sm:p-8">
+      {/* `mobile-fields` is the same hook the auth frame uses: below `lg` it holds every field in
+          this card at 16px so a phone does not zoom the page when the seller starts typing. */}
+      <div className="mobile-fields max-w-3xl rounded-xl border border-border bg-surface p-5 sm:p-8">
         <CompanyDetailsForm
           defaultCompanyName={companyName}
           defaultBusinessType={vendor?.businessType ?? null}

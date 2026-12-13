@@ -42,6 +42,8 @@ export interface VerificationStep {
   labelKey: string;
   titleKey: string;
   hintKey: string;
+  /** Every capture is its own page, so the step table is also the route table. */
+  href: string;
 }
 
 export const VERIFICATION_SLOTS = {
@@ -90,7 +92,7 @@ export const VERIFICATION_SLOTS = {
 export type VerificationSlotDescriptor =
   (typeof VERIFICATION_SLOTS)[keyof typeof VERIFICATION_SLOTS];
 
-/** Ordered, because the wizard walks it in this order and the progress bar counts it. */
+/** Ordered, and each one is a page: the wizard walks this table, the routes are its `href`s. */
 export const VERIFICATION_STEPS: readonly VerificationStep[] = [
   {
     id: "nida",
@@ -99,6 +101,7 @@ export const VERIFICATION_STEPS: readonly VerificationStep[] = [
     labelKey: "studio.onboarding.steps.nida",
     titleKey: "studio.onboarding.stepTitles.nida",
     hintKey: "studio.onboarding.stepHints.nida",
+    href: "/vendor/onboarding/verification/nida",
   },
   {
     id: "licence",
@@ -107,6 +110,7 @@ export const VERIFICATION_STEPS: readonly VerificationStep[] = [
     labelKey: "studio.onboarding.steps.licence",
     titleKey: "studio.onboarding.stepTitles.licence",
     hintKey: "studio.onboarding.stepHints.licence",
+    href: "/vendor/onboarding/verification/licence",
   },
   {
     id: "selfie",
@@ -115,8 +119,32 @@ export const VERIFICATION_STEPS: readonly VerificationStep[] = [
     labelKey: "studio.onboarding.steps.selfie",
     titleKey: "studio.onboarding.stepTitles.selfie",
     hintKey: "studio.onboarding.stepHints.selfie",
+    href: "/vendor/onboarding/verification/selfie",
   },
 ] as const;
+
+/**
+ * Where the four screens of step four live. The summary is not a capture, so it has no row in
+ * `VERIFICATION_STEPS`, but it is the last position of the same sequence and needs an address.
+ */
+export const VERIFICATION_SUMMARY_HREF = "/vendor/onboarding/verification/summary";
+
+export type VerificationFlowStep = VerificationStepId | "summary";
+
+export function verificationStepOf(step: VerificationFlowStep): VerificationStep | null {
+  return VERIFICATION_STEPS.find((entry) => entry.id === step) ?? null;
+}
+
+export function verificationStepHref(step: VerificationFlowStep): string {
+  if (step === "summary") return VERIFICATION_SUMMARY_HREF;
+  return verificationStepOf(step)?.href ?? "/vendor/onboarding/verification";
+}
+
+/** Capture steps are 1..3 and the summary is the position after them. */
+export function verificationPositionOf(step: VerificationFlowStep): number {
+  const index = VERIFICATION_STEPS.findIndex((entry) => entry.id === step);
+  return index === -1 ? VERIFICATION_STEPS.length + 1 : index + 1;
+}
 
 /**
  * Sellers verified before the card had two slots hold one flat `NIDA_CARD` image. That capture
@@ -379,6 +407,50 @@ export function slotRequirementLabel(slot: VerificationSlotDescriptor): string {
 }
 
 // ---------------------------------------------------------------------------
+// Step four as a sequence of pages.
+//
+// Same contract the courier registration uses: a step is finished when the rows it owns exist, so
+// the address a seller should be on is derived from the database rather than from anything the
+// browser remembers. `ready` is the summary's precondition because it already means what the
+// wizard's Continue button checked — every mandatory capture is on file.
+// ---------------------------------------------------------------------------
+
+export function isVerificationStepComplete(
+  step: VerificationFlowStep,
+  progress: VerificationProgress,
+): boolean {
+  if (step === "summary") return progress.ready;
+  return progress.steps.find((entry) => entry.step.id === step)?.complete === true;
+}
+
+/**
+ * A capture page may only be opened when every earlier capture is on file. The summary additionally
+ * needs all three, which is what stops someone typing `/summary` past a card they never photographed.
+ */
+export function canOpenVerificationStep(
+  step: VerificationFlowStep,
+  progress: VerificationProgress,
+): boolean {
+  if (step === "summary") return progress.ready;
+
+  const index = VERIFICATION_STEPS.findIndex((entry) => entry.id === step);
+  if (index <= 0) return index === 0;
+
+  return VERIFICATION_STEPS.slice(0, index).every((entry) =>
+    isVerificationStepComplete(entry.id, progress),
+  );
+}
+
+/** The page step four should show: the first capture still owed, or the summary once none are. */
+export function currentVerificationFlowStep(progress: VerificationProgress): VerificationFlowStep {
+  for (const entry of progress.steps) {
+    if (!entry.complete) return entry.step.id;
+  }
+
+  return "summary";
+}
+
+// ---------------------------------------------------------------------------
 // The approval set: what an administrator is allowed to answer "yes" to.
 //
 // The shop-level approve used to ask for one thing — that a live row was still `PENDING` — and
@@ -503,13 +575,17 @@ export function selfieRouteFor(capabilities: DeviceCapabilities): SelfieRoute {
 }
 
 /**
- * A handoff link is a convenience, not a credential: it opens the same verification page on the
- * other device, which is still behind `requireActor`. That is why the token is one-time, short
- * lived, stored as a hash only, and bound to the seller who minted it — and why redeeming it
- * never signs anybody in. The lifetime itself lives with the other token lifetimes, in
+ * A handoff link is a convenience, not a credential: it opens the same capture page on the other
+ * device, which is still behind `requireActor`. That is why the token is one-time, short lived,
+ * stored as a hash only, and bound to the seller who minted it — and why redeeming it never signs
+ * anybody in. The lifetime itself lives with the other token lifetimes, in
  * `server/auth/account-token-crypto.ts`.
+ *
+ * It points at the selfie page rather than the verification entry point because that is the screen
+ * that spends it. The entry point still forwards a stray `?handoff=` here for codes already
+ * printed, so the address a step table owns is the only one anybody has to keep in sync.
  */
-export const VERIFICATION_HANDOFF_PATH = "/vendor/onboarding/verification";
+export const VERIFICATION_HANDOFF_PATH = verificationStepHref("selfie");
 
 /**
  * The three answers a scanned link can give. Shared because the page that spends the token, the

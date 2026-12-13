@@ -12,6 +12,7 @@ import {
   isAuthorizationRequired,
   isCourierHandoffAllowed,
   isLicenceRequired,
+  isSellerManagedCourier,
   requiredVerificationSlots,
 } from "@/features/delivery/verification-rules";
 import { createTranslator, loadDictionary } from "@/i18n/dictionary";
@@ -217,5 +218,54 @@ describe("captureProvenanceAllowed", () => {
         captureSurface: DocumentCaptureSurface.MOBILE_DIRECT,
       }),
     ).toBe(false);
+  });
+});
+
+describe("requiredVerificationSlots by registration source", () => {
+  it("demands exactly the NIDA card and a live selfie from a seller-managed driver", () => {
+    expect(
+      requiredVerificationSlots({
+        vehicleType: "CAR",
+        ownerType: "SELF",
+        registrationSource: "SELLER_MANAGED",
+      }),
+    ).toEqual(IDENTITY);
+  });
+
+  it("never leaks licence, vehicle or authorization demands into the seller-managed flow", () => {
+    // The exact shape that pushed an undocumented vehicle into the old flow: borrowed motorised
+    // vehicle. None of it may gate a seller-managed driver.
+    const slots = requiredVerificationSlots({
+      vehicleType: "TRUCK",
+      ownerType: "OTHER_COMPANY",
+      registrationSource: "SELLER_MANAGED",
+    });
+    expect(slots).not.toContain("DRIVING_LICENCE");
+    expect(slots).not.toContain("VEHICLE_PHOTO");
+    expect(slots).not.toContain("VEHICLE_REGISTRATION");
+    expect(slots).not.toContain("VEHICLE_AUTHORIZATION");
+  });
+
+  it("keeps the independent route byte-identical whether or not the source is passed", () => {
+    for (const [vehicleType, ownerType] of [
+      ["CAR", "SELF"],
+      ["BICYCLE", "SELF"],
+      ["TRUCK", "OTHER_PERSON"],
+      [null, null],
+    ] as const) {
+      expect(
+        requiredVerificationSlots({ vehicleType, ownerType, registrationSource: "INDEPENDENT" }),
+      ).toEqual(requiredVerificationSlots({ vehicleType, ownerType }));
+      expect(
+        requiredVerificationSlots({ vehicleType, ownerType, registrationSource: null }),
+      ).toEqual(requiredVerificationSlots({ vehicleType, ownerType }));
+    }
+  });
+
+  it("answers isSellerManagedCourier only for the stored SELLER_MANAGED source", () => {
+    expect(isSellerManagedCourier("SELLER_MANAGED")).toBe(true);
+    expect(isSellerManagedCourier("INDEPENDENT")).toBe(false);
+    expect(isSellerManagedCourier(null)).toBe(false);
+    expect(isSellerManagedCourier(undefined)).toBe(false);
   });
 });

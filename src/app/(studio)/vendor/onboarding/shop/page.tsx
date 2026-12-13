@@ -61,7 +61,8 @@ async function ShopContent({
         </Notice>
       ) : null}
 
-      <div className="max-w-3xl rounded-xl border border-border bg-surface p-5 sm:p-8">
+      {/* The same 16px-below-`lg` field hook the company step and the auth frame use. */}
+      <div className="mobile-fields max-w-3xl rounded-xl border border-border bg-surface p-5 sm:p-8">
         <ShopDetailsForm
           defaults={{
             shopName: vendor?.name ?? vendor?.companyName ?? "",

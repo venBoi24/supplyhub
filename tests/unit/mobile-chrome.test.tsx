@@ -193,6 +193,29 @@ describe("the shared mobile chrome", () => {
     expect(sharedConsumers.adminHeader).toContain("mobile-fields");
     expect(read("src/components/storefront/search-autocomplete.tsx")).toContain("mobile-fields");
     expect(read("src/components/storefront/search-form.tsx")).toContain("mobile-fields");
+
+    // The three registration flows the brief counts as mobile screens: the buyer's sign-up renders
+    // inside `auth-frame`, the courier's own pages hang off the courier shell, the seller's account
+    // page has its own registration frame, and the seller's onboarding steps carry the hook on the
+    // card that holds their fields.
+    const registrationShells = [
+      ["auth frame (buyer, seller and courier sign-up and every login)", authFrame],
+      ["courier shell (registration, identity and documents)", sharedConsumers.courierShell],
+      ["seller account step", read("src/app/(vendor-register)/vendor/register/layout.tsx")],
+      ["seller company step", read("src/app/(studio)/vendor/onboarding/company/page.tsx")],
+      ["seller shop step", read("src/app/(studio)/vendor/onboarding/shop/page.tsx")],
+      ["seller capture pages", read("src/components/vendor/verification-capture-step.tsx")],
+      ["seller summary", read("src/components/vendor/verification-summary.tsx")],
+      // The 16px rule is global, so the surfaces a person types into after registration are covered
+      // by their own shell rather than page by page.
+      ["studio shell (products, settings, orders)", sharedConsumers.studioShell],
+      ["admin shell (vendor and shipment filters)", read("src/app/admin/layout.tsx")],
+      ["storefront shell (checkout, addresses, account)", read("src/app/(storefront)/layout.tsx")],
+    ] as const;
+
+    for (const [name, source] of registrationShells) {
+      expect(source, `${name} lets a field stay under 16px`).toContain("mobile-fields");
+    }
   });
 
   it("never disables the shopper's own zoom", () => {

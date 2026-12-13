@@ -47,15 +47,17 @@ phase requirements live in `docs/`. Read `docs/07-development-phases.md` and
   back any live capture of the shop, and no per-document decision opens the studio by itself. Never
   reintroduce a second readiness calculation in a page or an action.
 - A handoff QR never carries the host a request happened to name. `scannableOrigin()` in
-  `src/server/security/request-origin.ts` resolves it: in production the configured
-  `NEXT_PUBLIC_SITE_URL` outranks every header (a forged `Host` must not mail a live code to an
-  attacker's domain), then the address the request came to; in development a loopback tab is
-  replaced by this machine's LAN address, because a phone reads `localhost` as itself and reports
+  `src/server/security/request-origin.ts` resolves it: in production only the configured
+  `NEXT_PUBLIC_SITE_URL` is ever a link (a forged `Host` must not mail a live code to an
+  attacker's domain, and an unconfigured production shows no link at all); in development a
+  loopback tab is replaced by this machine's LAN address, because a phone reads `localhost` as
+  itself and reports
   "server is not available". Unresolvable origin means no link is shown at all. `tests/unit/handoff-origin.test.ts`
   pins both halves. A scanned token is spent by the render that shows the answer and leaves the
   address bar through `ClearHandoffParam` (`replaceState`), not a redirect — a redirect is a second
   full render on the phone. `/verify-sign-in` accepts `?next=` and carries it through the OTP form,
-  so a pending social session does not eat the code.
+  so a pending social session does not eat the code; `ScrubHandoffNext` then drops a handoff-carrying
+  `next` from the auth pages' history entry, leaving every other return path in place.
 - Dev-only, but it decides whether a phone works: `next dev` serves its client runtime only to
   hostnames in `allowedDevOrigins`, so an unlisted LAN or tunnel host paints HTML that never
   hydrates — no button responds. `next.config.ts` discovers the machine's addresses at start
@@ -73,6 +75,15 @@ phase requirements live in `docs/`. Read `docs/07-development-phases.md` and
   rules (`src/features/delivery/document-rules.ts`), a `vendor-documents/<vendorId>/<uuid>.<ext>`
   key, rows in `vendor_documents`, and serving only through the authenticated private media route.
   Never a public URL, never a service-worker cache.
+- Seller-managed delivery persons are real accounts, not invitations: the seller's "Add delivery
+  person" (`src/server/delivery/seller-couriers.ts`) creates the user with **no password** and
+  `courier_profiles.vendor_id` stays `NULL` until the driver's one-time activation link
+  (`/courier/activate/[token]`, hashed 72h `DRIVER_ACTIVATION` token) consents and stamps it;
+  `courier_vendor_links` carries the claim meanwhile (`PENDING_ACTIVATION` → `ACTIVE`/`CANCELLED`).
+  The seller's approval (`setManagedCourierStatus`) is the only gate — never admin — and
+  `evaluateSellerManagedApprovalDocuments` wants NIDA + selfie only. Private document reads admit
+  the owning seller through live link claims in `canReadPrivateDocument`
+  (`tests/unit/delivery-authorization.test.ts`); a cancelled claim reads nothing.
 - The studio mobile bar is Overview / Products / Orders / Settings plus a More sheet
   (`src/components/vendor/studio-nav.tsx`); `studioBottomTabs` and `studioMobileTabs` are the
   approved split. It renders below `lg`, not `md`.

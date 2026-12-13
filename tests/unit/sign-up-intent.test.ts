@@ -2,7 +2,10 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const state = vi.hoisted(() => ({ secret: "unit-test-auth-secret-0123456789", store: new Map<string, string>() }));
+const state = vi.hoisted(() => ({
+  secret: "unit-test-auth-secret-0123456789",
+  store: new Map<string, string>(),
+}));
 
 vi.mock("@/lib/config/env", () => ({
   getServerEnv: () => ({ AUTH_SECRET: state.secret }),
@@ -79,9 +82,16 @@ describe("serializeSignUpIntent / parseSignUpIntent", () => {
   });
 
   it("keeps only a safe return path and tolerates junk", () => {
-    expect(parseSignUpIntent(serializeSignUpIntent({ next: "//evil.example/x" }))!.next).toBeUndefined();
+    expect(
+      parseSignUpIntent(serializeSignUpIntent({ next: "//evil.example/x" }))!.next,
+    ).toBeUndefined();
     expect(parseSignUpIntent(serializeSignUpIntent({ next: "/orders?tab=live" }))!.next).toBe(
       "/orders?tab=live",
+    );
+    // The OAuth leg of a QR handoff: the token rides the signed cookie, not a provider-visible URL.
+    const handoff = "/courier/register/verification/handoff?handoff=" + "T".repeat(43);
+    expect(parseSignUpIntent(serializeSignUpIntent({ role: "COURIER", next: handoff }))!.next).toBe(
+      handoff,
     );
     expect(parseSignUpIntent("")).toBeNull();
     expect(parseSignUpIntent(undefined)).toBeNull();

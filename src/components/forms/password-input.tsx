@@ -54,7 +54,9 @@ export function PasswordInput({
         type="button"
         onClick={() => setVisible((current) => !current)}
         aria-label={visible ? t("auth.hidePassword") : t("auth.showPassword")}
-        className="absolute top-1/2 right-1 grid size-9 -translate-y-1/2 place-items-center rounded text-muted-foreground transition-colors hover:bg-surface-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+        // A 44px square inside the field's own 48px of right padding: the control is a thumb-sized
+        // target rather than a 36px one, and because it is absolutely placed, nothing shifts.
+        className="absolute top-1/2 right-0 grid size-11 -translate-y-1/2 place-items-center rounded text-muted-foreground transition-colors hover:bg-surface-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
       >
         {visible ? (
           <EyeOff className="size-4" aria-hidden="true" />

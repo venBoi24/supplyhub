@@ -9,6 +9,7 @@ import { listCapturedPages, openPage, type LayoutTarget } from "./pages";
  * The four onboarding steps sit behind a session and a server-side step gate, so they are
  * replayed from the HTML the running server sent to the synthetic test seller (captured read-only
  * into `.local/responsive`, one file per locale). No account is created and nothing is submitted.
+ * The account page in front of them is public and is loaded live.
  *
  * English, Swahili and Arabic are measured because the Arabic render flips the whole page to
  * `dir="rtl"`: a layout that only fits its own mirror shows up here as horizontal overflow.
@@ -26,7 +27,12 @@ function describeControl(el: HTMLElement): string {
 
 const MOBILE_BREAKPOINT = 1024;
 
-for (const target of captured) {
+/** Page one of the seller application is public, so the server renders it live at every width. */
+const LIVE: LayoutTarget[] = [
+  { name: "vendor-register-account", path: "/vendor/register/account", captured: false },
+];
+
+for (const target of [...LIVE, ...captured]) {
   test(`${target.name} fits the viewport`, async ({ page, baseURL }, testInfo) => {
     test.slow();
 
@@ -46,6 +52,14 @@ for (const target of captured) {
       .soft(result.offenders, `${result.overflow}px wider than the ${result.viewport}px viewport`)
       .toEqual([]);
     expect.soft(result.clipped, "content does not fit its box").toEqual([]);
+    if (!target.captured) {
+      // A replayed capture predates the shell's `.mobile-fields` hook and links the stylesheet build it
+      // was saved against, so it cannot prove a field-size rule. It stays in the annotation; the
+      // assertion runs on pages the server renders now.
+      expect
+        .soft(result.smallFields, "a field under 16px makes a phone zoom when it is focused")
+        .toEqual([]);
+    }
     expect.soft(result.wideTables, "a table overflows its container without scrolling").toEqual([]);
   });
 }

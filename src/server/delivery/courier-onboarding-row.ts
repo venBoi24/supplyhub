@@ -8,6 +8,7 @@ import {
   type CourierOnboardingStep,
 } from "@/features/delivery/courier-onboarding";
 import { getDatabase } from "@/server/db/client";
+import type { CourierRegistrationSource } from "@/generated/prisma/enums";
 
 /**
  * The row every courier registration step reads and writes. It lives here rather than in
@@ -28,6 +29,8 @@ export interface CourierOnboardingRow {
   applicationId: string;
   userId: string;
   email: string;
+  /** The stored registration source — authoritative, never inferred from `vendor_id`. */
+  registrationSource: CourierRegistrationSource;
   legalName: string;
   phone: string;
   region: string;
@@ -43,6 +46,7 @@ export interface CourierOnboardingRow {
   availabilityPreference: string | null;
   profileStatus: string;
   applicationStatus: string;
+  verificationSkippedAt: Date | null;
   vehicleCount: number;
   /** The live vehicle, so the vehicle page can show what is already saved instead of an empty form. */
   vehicle: {
@@ -77,6 +81,7 @@ export async function loadCourierOnboardingRow(
     select: {
       id: true,
       userId: true,
+      registrationSource: true,
       legalName: true,
       phone: true,
       region: true,
@@ -90,6 +95,7 @@ export async function loadCourierOnboardingRow(
       licenceNumber: true,
       licenceClass: true,
       availabilityPreference: true,
+      verificationSkippedAt: true,
       status: true,
       // `delivery_vehicles` retires a vehicle with `active: false`; there is no deletedAt column.
       vehicles: {
@@ -143,6 +149,7 @@ export async function loadCourierOnboardingRow(
     applicationId: application?.id ?? "",
     userId: profile.userId,
     email: profile.user?.email ?? "",
+    registrationSource: profile.registrationSource,
     legalName: profile.legalName,
     phone: profile.phone,
     region: profile.region,
@@ -158,6 +165,7 @@ export async function loadCourierOnboardingRow(
     availabilityPreference: profile.availabilityPreference,
     profileStatus: profile.status,
     applicationStatus: application?.status ?? "DRAFT",
+    verificationSkippedAt: profile.verificationSkippedAt,
     vehicleCount: profile.vehicles.length,
     vehicle: liveVehicleOf(profile.vehicles),
     serviceAreaCount: profile.serviceAreas.length,
@@ -209,10 +217,12 @@ export function courierStateOf(row: CourierOnboardingRow | null): CourierOnboard
   if (!row)
     return {
       profile: null,
+      registrationSource: null,
       documentTypes: [],
       vehicle: null,
       vehicleCount: 0,
       serviceAreaCount: 0,
+      verificationSkipped: false,
       submitted: false,
     };
 
@@ -226,6 +236,7 @@ export function courierStateOf(row: CourierOnboardingRow | null): CourierOnboard
       licenceNumber: row.licenceNumber,
       licenceClass: row.licenceClass,
     },
+    registrationSource: row.registrationSource,
     documentTypes: row.documentTypes,
     vehicle: row.vehicle
       ? {
@@ -239,6 +250,7 @@ export function courierStateOf(row: CourierOnboardingRow | null): CourierOnboard
       : null,
     vehicleCount: row.vehicleCount,
     serviceAreaCount: row.serviceAreaCount,
+    verificationSkipped: Boolean(row.verificationSkippedAt),
     submitted: row.applicationStatus !== "DRAFT",
   };
 }

@@ -54,6 +54,10 @@ enum AccountTokenPurpose {
   // counter, and so a verification link can never be redeemed by an authentication code path.
   // The label stays declared because Postgres enum values cannot be removed once added.
   VERIFICATION_HANDOFF
+  // The one-time link a seller-created delivery person opens to accept their Seller
+  // association and set their own password. Stored like every other account token: only the
+  // hash is kept, it expires, and it is spent exactly once.
+  DRIVER_ACTIVATION
 }
 
 enum CategoryStatus {
@@ -223,6 +227,21 @@ enum AuditAction {
   COURIER_PAYOUT_RECONCILED
   DELIVERY_DISPUTE_OPENED
   DELIVERY_DISPUTE_RESOLVED
+  COURIER_INVITATION_CREATED
+  COURIER_INVITATION_ACCEPTED
+  COURIER_INVITATION_REVOKED
+  COURIER_ASSOCIATION_REMOVED
+  DELIVERY_FEE_RECORDED
+  DELIVERY_FEE_CONFIRMED
+  // Prepared, not applied: the acceptance evidence itself lives in the append-only
+  // `legal_acceptances` table below. These labels are the audit trail that sits beside it — a
+  // decline is audited here and never written as an acceptance row.
+  LEGAL_DOCUMENT_ACCEPTED
+  LEGAL_DOCUMENT_ACCEPTANCE_DECLINED
+  COURIER_ACCOUNT_CREATED
+  COURIER_ACCOUNT_ACTIVATED
+  COURIER_ACCOUNT_CANCELLED
+  COURIER_ACTIVATION_RESENT
 }
 
 model User {
@@ -263,6 +282,11 @@ model User {
   shipmentStatusEvents        ShipmentStatusHistory[] @relation("ShipmentStatusActor")
   deliveryProofs              DeliveryProof[]         @relation("DeliveryProofCapturer")
   notifications               Notification[]          @relation("UserNotifications")
+  createdCourierLinks         CourierVendorLink[]     @relation("CourierLinkCreator")
+  acceptedCourierLinks        CourierVendorLink[]     @relation("CourierLinkAccepter")
+  revokedCourierLinks         CourierVendorLink[]     @relation("CourierLinkRevoker")
+  removedCourierLinks         CourierVendorLink[]     @relation("CourierLinkRemover")
+  recordedDeliveryFees        DeliveryFeeRecord[]     @relation("DeliveryFeeRecorder")
 
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
@@ -321,6 +345,7 @@ model Vendor {
   payouts                 Payout[]
   shipments               Shipment[]
   managedCouriers         CourierProfile[]            @relation("ManagedCouriers")
+  courierLinks            CourierVendorLink[]         @relation("VendorCourierLinks")
 
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
@@ -834,6 +859,27 @@ enum CourierAvailability {
   ON_DELIVERY
 }
 
+/// Where a delivery person entered the system. A registration source, not a
+/// role: both values share the one COURIER role and the one dashboard. The
+/// column is authoritative — `vendor_id` only ever describes the *current*
+/// association, so a detached seller-managed courier keeps their provenance.
+enum CourierRegistrationSource {
+  INDEPENDENT
+  SELLER_MANAGED
+}
+
+enum CourierLinkStatus {
+  // Dormant since the seller-created-account rebuild: the label is kept because Postgres
+  // enum values cannot be removed in place; no new row is ever written with it.
+  INVITED
+  ACTIVE
+  // Dormant since the rebuild; CANCELLED is its successor. Kept for the same reason.
+  REVOKED
+  REMOVED
+  PENDING_ACTIVATION
+  CANCELLED
+}
+
 enum CompanyDriverStatus {
   INVITED
   ACTIVE
@@ -934,6 +980,21 @@ enum DeliveryPricingType {
   WEIGHT
   SELLER_SPECIFIC
   FREE
+}
+
+/// How the buyer settled the delivery fee with the courier. The money moves
+/// entirely outside SupplyHub; this only records which rail was used.
+enum DeliveryFeeCollectionMethod {
+  CASH
+  MOBILE_MONEY
+  OTHER
+}
+
+/// PENDING = recorded by the courier without buyer acknowledgement.
+/// CONFIRMED = the buyer's OTP verified both delivery and fee receipt.
+enum DeliveryFeeConfirmationStatus {
+  PENDING
+  CONFIRMED
 }
 
 enum CourierEarningStatus {
@@ -1064,6 +1125,9 @@ model CourierProfile {
   // supporting both ownership models without a separate entity.
   vendorId               String?              @map("vendor_id") @db.Uuid
   vendor                 Vendor?              @relation("ManagedCouriers", fields: [vendorId], references: [id], onDelete: Restrict)
+  // Authoritative registration source; set at creation and kept when an
+  // association is removed, so provenance outlives the vendor link.
+  registrationSource     CourierRegistrationSource @default(INDEPENDENT) @map("registration_source")
   legalName              String               @map("legal_name") @db.VarChar(160)
   phone                  String               @db.VarChar(20)
   dateOfBirth            DateTime?            @map("date_of_birth") @db.Date
@@ -1079,10 +1143,19 @@ model CourierProfile {
   availabilityPreference String?              @map("availability_preference") @db.VarChar(120)
   status                 CourierAccountStatus @default(PENDING)
   availability           CourierAvailability  @default(OFFLINE)
+  // The rails this courier can collect the delivery fee on. Empty = cash only.
+  feeCollectionMethods   DeliveryFeeCollectionMethod[] @map("fee_collection_methods")
   locationConsentAt      DateTime?            @map("location_consent_at") @db.Timestamptz(6)
   lastLatitude           Decimal?             @map("last_latitude") @db.Decimal(10, 7)
   lastLongitude          Decimal?             @map("last_longitude") @db.Decimal(10, 7)
   lastLocationAt         DateTime?            @map("last_location_at") @db.Timestamptz(6)
+  // Set when the driver has signed in and confirmed the identity details the
+  // seller entered on their behalf. NULL until that confirmation.
+  identityConfirmedAt    DateTime?            @map("identity_confirmed_at") @db.Timestamptz(6)
+  // Set when an applicant deliberately skips the live-selfie capture for now. The slot
+  // stays on the verification page; this record lets the review page hand in the
+  // application and tells the administrator the selfie is outstanding.
+  verificationSkippedAt  DateTime?            @map("verification_skipped_at") @db.Timestamptz(6)
   approvedAt             DateTime?            @map("approved_at") @db.Timestamptz(6)
   suspendedAt            DateTime?            @map("suspended_at") @db.Timestamptz(6)
   suspensionReason       String?              @map("suspension_reason") @db.Text
@@ -1096,6 +1169,8 @@ model CourierProfile {
   companyLinks DeliveryCompanyDriver[] @relation("CompanyDriverCourier")
   assignments  ShipmentAssignment[]
   verificationHandoffs CourierVerificationHandoff[]
+  vendorLinks  CourierVendorLink[]      @relation("CourierVendorLinks")
+  feeRecords   DeliveryFeeRecord[]      @relation("CourierFeeRecords")
 
   @@index([status, availability])
   @@index([region, district])
@@ -1355,6 +1430,7 @@ model Shipment {
   assignments   ShipmentAssignment[]
   statusHistory ShipmentStatusHistory[]
   proofs        DeliveryProof[]
+  deliveryFeeRecord DeliveryFeeRecord? @relation("ShipmentDeliveryFee")
 
   @@index([orderId])
   @@index([vendorId, status])
@@ -1444,12 +1520,81 @@ model DeliveryProof {
   notes         String?           @db.Text
   capturedById  String?           @map("captured_by_id") @db.Uuid
   capturedBy    User?             @relation("DeliveryProofCapturer", fields: [capturedById], references: [id], onDelete: SetNull)
+  deliveryFeeRecord DeliveryFeeRecord? @relation("DeliveryFeeProof")
   capturedAt    DateTime          @default(now()) @map("captured_at") @db.Timestamptz(6)
   createdAt     DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
 
   @@unique([shipmentId, type, attempt])
   @@index([shipmentId, capturedAt])
   @@map("delivery_proofs")
+}
+
+/// The seller-managed delivery person lifecycle in one row per association
+/// attempt: the seller creates the driver's account (status PENDING_ACTIVATION),
+/// the driver's activation is the consent that makes it ACTIVE, and removal
+/// records the detachment. `courier_profiles.vendor_id` stays the live
+/// ownership pointer (stamped at activation, cleared on removal) so existing
+/// queries keep their meaning; these rows are the history behind it. The
+/// activation token itself lives in `account_tokens` keyed to the driver's
+/// user row.
+model CourierVendorLink {
+  id            String            @id @default(uuid()) @db.Uuid
+  courierId     String?           @map("courier_id") @db.Uuid
+  courier       CourierProfile?   @relation("CourierVendorLinks", fields: [courierId], references: [id], onDelete: Restrict)
+  vendorId      String            @map("vendor_id") @db.Uuid
+  vendor        Vendor            @relation("VendorCourierLinks", fields: [vendorId], references: [id], onDelete: Restrict)
+  email         String?           @db.VarChar(255)
+  status        CourierLinkStatus @default(PENDING_ACTIVATION)
+  tokenHash     String?           @unique @map("token_hash") @db.VarChar(128)
+  expiresAt     DateTime?         @map("expires_at") @db.Timestamptz(6)
+  createdById   String?           @map("created_by_id") @db.Uuid
+  createdBy     User?             @relation("CourierLinkCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  invitedAt     DateTime          @default(now()) @map("invited_at") @db.Timestamptz(6)
+  acceptedAt    DateTime?         @map("accepted_at") @db.Timestamptz(6)
+  acceptedById  String?           @map("accepted_by_id") @db.Uuid
+  acceptedBy    User?             @relation("CourierLinkAccepter", fields: [acceptedById], references: [id], onDelete: SetNull)
+  revokedAt     DateTime?         @map("revoked_at") @db.Timestamptz(6)
+  revokedById   String?           @map("revoked_by_id") @db.Uuid
+  revokedBy     User?             @relation("CourierLinkRevoker", fields: [revokedById], references: [id], onDelete: SetNull)
+  removedAt     DateTime?         @map("removed_at") @db.Timestamptz(6)
+  removedById   String?           @map("removed_by_id") @db.Uuid
+  removedBy     User?             @relation("CourierLinkRemover", fields: [removedById], references: [id], onDelete: SetNull)
+  removalReason String?           @map("removal_reason") @db.Text
+  createdAt     DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([vendorId, status])
+  @@index([courierId, status])
+  @@index([email])
+  @@map("courier_vendor_links")
+}
+
+/// SupplyHub's record of an out-of-band delivery-fee settlement: the buyer pays
+/// the courier directly (cash or the courier's own mobile-money rail), and this
+/// row captures expected vs actual, the collection method, and whether the
+/// buyer's OTP acknowledged receipt. The money never touches SupplyHub — no
+/// payment, commission, or payout row is ever linked.
+model DeliveryFeeRecord {
+  id                 String                        @id @default(uuid()) @db.Uuid
+  shipmentId         String                        @unique @map("shipment_id") @db.Uuid
+  shipment           Shipment                      @relation("ShipmentDeliveryFee", fields: [shipmentId], references: [id], onDelete: Restrict)
+  courierId          String                        @map("courier_id") @db.Uuid
+  courier            CourierProfile                @relation("CourierFeeRecords", fields: [courierId], references: [id], onDelete: Restrict)
+  expectedFee        Decimal                       @map("expected_fee") @db.Decimal(12, 2)
+  actualFee          Decimal?                      @map("actual_fee") @db.Decimal(12, 2)
+  currency           String                        @db.VarChar(3)
+  collectionMethod   DeliveryFeeCollectionMethod?  @map("collection_method")
+  confirmationStatus DeliveryFeeConfirmationStatus @default(PENDING) @map("confirmation_status")
+  confirmedAt        DateTime?                     @map("confirmed_at") @db.Timestamptz(6)
+  otpProofId         String?                       @unique @map("otp_proof_id") @db.Uuid
+  otpProof           DeliveryProof?                @relation("DeliveryFeeProof", fields: [otpProofId], references: [id], onDelete: SetNull)
+  recordedById       String                        @map("recorded_by_id") @db.Uuid
+  recordedBy         User                          @relation("DeliveryFeeRecorder", fields: [recordedById], references: [id], onDelete: Restrict)
+  createdAt          DateTime                      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime                      @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([courierId])
+  @@map("delivery_fee_records")
 }
 
 model Notification {
@@ -1470,6 +1615,62 @@ model Notification {
   @@map("notifications")
 }
 
+// Legal acceptance (Phase 2, Step 1 proposal rev 1.4 §4).
+//
+// The role a person held at the moment they accepted, the document code and version the registry
+// published, and the SHA-256 of the exact English body shown. Nothing identifying a person beyond
+// `subject_reference` is stored: no email, name, IP address or user agent, because none is needed
+// to prove which terms a given account agreed to.
+enum LegalActorRole {
+  BUYER
+  SELLER
+  SELLER_MANAGED_AGENT
+  INDEPENDENT_AGENT
+}
+
+/// The drafted pack only. §IX (this record mechanism) and §X (cookies) are undrafted, so a code for
+/// them would be an enum label no document can ever satisfy.
+enum LegalDocumentCode {
+  TERMS_OF_SERVICE
+  BUYER_TERMS
+  SELLER_AGREEMENT
+  DELIVERY_PARTNER_AGREEMENT
+  PRIVACY_POLICY
+  REFUND_CANCELLATION_POLICY
+  ACCEPTABLE_USE_SECURITY_POLICY
+  DISPUTE_RESOLUTION_POLICY
+}
+
+enum LegalAcceptanceSource {
+  BUYER_SIGN_UP
+  SELLER_SIGN_UP
+  SELLER_VERIFICATION
+  COURIER_APPLICATION
+  ACCOUNT_SETTINGS
+}
+
+// Append-only evidence: the row is written once and never updated or deleted by the application.
+// `subject_reference` is deliberately not a foreign key — an account removal must not erase the
+// record of what that person agreed to — so the prepared guardrail trigger in
+// .local/tmp/legal-acceptance-guardrails.prepared.sql (PREPARED — NOT APPLIED) enforces that the
+// subject existed at insert time instead. `accepted_at` has no database default: the writer supplies
+// it so the timestamp and the audit event describe the same instant.
+model LegalAcceptance {
+  id                  String                @id @default(uuid()) @db.Uuid
+  subjectReference    String                @map("subject_reference") @db.Uuid
+  roleAtAcceptance    LegalActorRole        @map("role_at_acceptance")
+  documentCode        LegalDocumentCode     @map("document_code")
+  documentVersion     String                @map("document_version") @db.VarChar(32)
+  documentFingerprint String                @map("document_fingerprint") @db.VarChar(64)
+  locale              String                @db.VarChar(8)
+  source              LegalAcceptanceSource
+  acceptedAt          DateTime              @map("accepted_at") @db.Timestamptz(6)
+  createdAt           DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([subjectReference, roleAtAcceptance, documentCode, documentVersion], map: "legal_acceptances_subject_role_document_version_key")
+  @@index([documentCode, documentVersion, acceptedAt])
+  @@map("legal_acceptances")
+}
 
 // M1 raw-SQL constraints (documented; applied in M2 migration):
 // - CHECK (courier_id IS NOT NULL OR company_id IS NOT NULL) on shipment_assignments

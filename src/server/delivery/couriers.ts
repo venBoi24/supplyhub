@@ -3,12 +3,15 @@ import "server-only";
 import { getDatabase } from "@/server/db/client";
 import { logger } from "@/lib/logging/logger";
 import { auditDelivery } from "@/server/delivery/audit";
+import { recordRegistrationAcceptance } from "@/server/legal/acceptance";
 import { notifyAdmins, notifyUser } from "@/server/delivery/notifications";
 import type { PreparedCourierDocument } from "@/server/delivery/documents";
 import {
   evaluateCourierApprovalDocuments,
+  evaluateSellerManagedApprovalDocuments,
   type DocumentCheck,
 } from "@/server/delivery/document-policy";
+import { stampSellerManagedDocuments } from "@/server/delivery/seller-couriers";
 import type { CourierAvailability, VehicleType } from "@/generated/prisma/enums";
 
 export interface CourierRegistrationInput {
@@ -46,6 +49,9 @@ export async function createCourierProfile(
       region: input.region,
       district: input.district,
       vendorId: input.vendorId ?? null,
+      // Stored explicitly, never inferred from the vendor pointer later: a detached
+      // seller-managed courier keeps their provenance even when `vendor_id` is null.
+      registrationSource: input.vendorId ? "SELLER_MANAGED" : "INDEPENDENT",
       status: "PENDING",
       availability: "OFFLINE",
     },
@@ -150,15 +156,35 @@ function dedupeServiceAreas(areas: readonly CourierServiceAreaInput[]): CourierS
 }
 
 /**
- * Tell every active administrator that an application is waiting for review.
- * Called after the submission commits, with the timestamp that row was stamped
- * so a genuine later submission is not swallowed by the earlier dedupe key.
+ * Tell the right reviewer that an application is waiting. An independent application goes to
+ * every active administrator — only an administrator may approve one. A seller-managed
+ * application goes to the owning seller, because their driver is theirs to approve and the
+ * review team is not required to touch it. Called after the submission commits, with the
+ * timestamp that row was stamped so a genuine later submission is not swallowed by the
+ * earlier dedupe key.
  */
 async function announceReviewRequest(
   applicationId: string,
   courierId: string,
   submittedAt: Date,
 ): Promise<void> {
+  const profile = await getDatabase().courierProfile.findUnique({
+    where: { id: courierId },
+    select: { registrationSource: true, vendor: { select: { ownerId: true } } },
+  });
+
+  if (profile?.registrationSource === "SELLER_MANAGED" && profile.vendor) {
+    await notifyUser({
+      userId: profile.vendor.ownerId,
+      type: "managed_courier_application_needs_review",
+      titleKey: "delivery.notifications.managedCourierNeedsReview.title",
+      bodyKey: "delivery.notifications.managedCourierNeedsReview.body",
+      dedupeKey: `courier-application:${applicationId}:needs-review:${submittedAt.getTime()}`,
+      data: { applicationId, courierId },
+    });
+    return;
+  }
+
   await notifyAdmins({
     type: "courier_application_needs_review",
     titleKey: "delivery.notifications.courierApplicationNeedsReview.title",
@@ -211,6 +237,7 @@ export async function createCourierAccount(
         licenceNumber: input.licenceNumber ?? null,
         licenceClass: input.licenceClass ?? null,
         availabilityPreference: input.availabilityPreference ?? null,
+        registrationSource: "INDEPENDENT",
         status: "PENDING",
         availability: "OFFLINE",
         vendorId: null,
@@ -289,15 +316,19 @@ export async function createCourierAccount(
 }
 
 /**
- * The two facts that make someone a delivery partner are written together: the application leaves
- * DRAFT and the account takes the courier role. Split across requests, either half can succeed on
- * its own — a courier role whose application is still a draft. The profile is read inside the
- * transaction so a stranger can never hand in someone else’s application. The notification is
- * deliberately left outside: a write transaction does not wait on email.
+ * The three facts that make someone a delivery partner are written together: the application leaves
+ * DRAFT, the account takes the courier role, and the documents that bind that capacity are agreed to.
+ * Split across requests, any one of them can succeed on its own — a courier role with a draft
+ * application, or an acceptance recorded for someone who never handed anything in.
+ *
+ * The profile is read inside the transaction and the capacity comes from its own `vendorId`, so a
+ * courier employed by a seller is accepted against the seller-managed document rather than the
+ * independent one. The notification is deliberately left outside: a write transaction does not wait on
+ * email.
  */
 export async function submitCourierApplication(
   courierId: string,
-  input: { actorId: string },
+  input: { actorId: string; locale: string; affirmed: boolean },
 ): Promise<{ ok: boolean; error?: string }> {
   const db = getDatabase();
   const submittedAt = new Date();
@@ -322,6 +353,15 @@ export async function submitCourierApplication(
     });
 
     await tx.user.update({ where: { id: profile.userId }, data: { role: "COURIER" } });
+
+    await recordRegistrationAcceptance(tx, {
+      subjectReference: profile.userId,
+      flow: "COURIER_APPLICATION",
+      locale: input.locale,
+      acceptedAt: submittedAt,
+      links: { courierVendorId: profile.vendorId ?? null },
+      affirmed: input.affirmed,
+    });
 
     return app;
   });
@@ -429,12 +469,18 @@ export async function reviewCourierApplication(
   note?: string,
 ): Promise<{ ok: boolean; error?: string; blocking?: DocumentCheck[] }> {
   const db = getDatabase();
+
+  if (decision === "REJECTED" && !(note && note.trim().length > 0)) {
+    return { ok: false, error: "rejection_reason_required" };
+  }
+
   const app = await db.courierApplication.findUnique({
     where: { id: applicationId },
     include: {
       courier: {
         select: {
           userId: true,
+          registrationSource: true,
           vehicles: {
             where: { active: true },
             orderBy: { createdAt: "desc" },
@@ -458,12 +504,21 @@ export async function reviewCourierApplication(
 
   // Mandatory documents gate approval only. Rejection, suspension and a request
   // for changes stay available precisely so a reviewer can act on a bad file.
+  // Which documents are mandatory is decided by the registration source: an independent
+  // courier is measured against the full vehicle-and-licence set with every capture already
+  // approved, while a seller-managed courier owes the NIDA card and a live selfie and is
+  // normally decided by their own seller (this path is the administrator's intervention).
   if (decision === "APPROVED") {
-    const readiness = evaluateCourierApprovalDocuments({
-      documents: app.documents,
-      vehicleType: app.courier.vehicles[0]?.type ?? null,
-      ownerType: app.courier.vehicles[0]?.ownerType ?? null,
-    });
+    const readiness =
+      app.courier.registrationSource === "SELLER_MANAGED"
+        ? evaluateSellerManagedApprovalDocuments({ documents: app.documents })
+        : evaluateCourierApprovalDocuments({
+            documents: app.documents,
+            vehicleType: app.courier.vehicles[0]?.type ?? null,
+            ownerType: app.courier.vehicles[0]?.ownerType ?? null,
+            // The deferred-selfie waiver stays dormant until `verification_skipped_at` is
+            // migrated onto the database; a live selfie capture remains mandatory to approve.
+          });
     if (!readiness.ready) {
       return {
         ok: false,
@@ -491,6 +546,9 @@ export async function reviewCourierApplication(
         where: { id: app.courierId },
         data: { status: "APPROVED", approvedAt: reviewedAt },
       });
+      if (app.courier.registrationSource === "SELLER_MANAGED") {
+        await stampSellerManagedDocuments(tx, applicationId, reviewerId, reviewedAt);
+      }
     } else if (decision === "REJECTED") {
       await tx.courierProfile.update({
         where: { id: app.courierId },
@@ -515,7 +573,12 @@ export async function reviewCourierApplication(
               : "COURIER_RESUBMISSION_REQUESTED",
       targetType: "courier",
       targetId: app.courierId,
-      metadata: { applicationId, decision, note: note ?? null },
+      metadata: {
+        applicationId,
+        decision,
+        note: note ?? null,
+        registrationSource: app.courier.registrationSource,
+      },
     });
   });
 

@@ -2,7 +2,10 @@
 
 import { describe, expect, it } from "vitest";
 
-import { evaluateCourierApprovalDocuments } from "@/server/delivery/document-policy";
+import {
+  evaluateCourierApprovalDocuments,
+  evaluateSellerManagedApprovalDocuments,
+} from "@/server/delivery/document-policy";
 import type {
   DeliveryDocumentStatus,
   DeliveryDocumentType,
@@ -247,6 +250,65 @@ describe("the selfie gate", () => {
   });
 });
 
+describe("a recorded selfie skip", () => {
+  const CARD_SIDES = [
+    ["NATIONAL_ID_FRONT", "APPROVED"],
+    ["NATIONAL_ID_BACK", "APPROVED"],
+  ] as const satisfies readonly (readonly [DeliveryDocumentType, DeliveryDocumentStatus])[];
+
+  it("reports SKIPPED instead of MISSING and lets everything else decide approval", () => {
+    const result = evaluateCourierApprovalDocuments({
+      documents: documents(...CARD_SIDES),
+      vehicleType: "BICYCLE",
+      selfieSkipped: true,
+    });
+
+    expect(result.selfie).toEqual({
+      type: "SELFIE",
+      mandatory: true,
+      outcome: "SKIPPED",
+      status: null,
+    });
+    expect(result.blocking).toEqual([]);
+    expect(result.ready).toBe(true);
+  });
+
+  it("waives nothing but the selfie slot", () => {
+    const result = evaluateCourierApprovalDocuments({
+      documents: documents(...CARD_SIDES),
+      vehicleType: "MOTORCYCLE",
+      selfieSkipped: true,
+    });
+
+    expect(result.ready).toBe(false);
+    expect(result.blocking.map((check) => check.type)).toEqual([
+      "DRIVING_LICENCE",
+      "VEHICLE_REGISTRATION",
+    ]);
+  });
+
+  it("still judges a selfie that exists by its stored status", () => {
+    const result = evaluateCourierApprovalDocuments({
+      documents: documents(...CARD_SIDES, ["SELFIE", "PENDING"]),
+      vehicleType: "BICYCLE",
+      selfieSkipped: true,
+    });
+
+    expect(result.selfie).toMatchObject({ outcome: "PENDING", status: "PENDING" });
+    expect(result.ready).toBe(false);
+  });
+
+  it("reports MISSING, not SKIPPED, when no skip was recorded", () => {
+    const result = evaluateCourierApprovalDocuments({
+      documents: documents(...CARD_SIDES),
+      vehicleType: "BICYCLE",
+    });
+
+    expect(result.selfie).toMatchObject({ outcome: "MISSING", status: null });
+    expect(result.ready).toBe(false);
+  });
+});
+
 describe("identity slots inside the approval gate", () => {
   it("accepts both approved card sides plus an approved selfie", () => {
     const result = evaluateCourierApprovalDocuments({
@@ -377,5 +439,93 @@ describe("the vehicle authorization gate", () => {
 
     expect(result.vehicleAuthorization).toMatchObject({ outcome: "SATISFIED", status: "APPROVED" });
     expect(result.ready).toBe(true);
+  });
+});
+
+describe("evaluateSellerManagedApprovalDocuments", () => {
+  it("reads exactly two mandatory items: the NIDA document and the selfie", () => {
+    const result = evaluateSellerManagedApprovalDocuments({
+      documents: documents(...VERIFIED_IDENTITY),
+    });
+    expect(result.checks.map((check) => check.type)).toEqual(["NATIONAL_ID", "SELFIE"]);
+    expect(result.ready).toBe(true);
+  });
+
+  it("is decision-ready on submitted captures, because the owning seller is the reviewer", () => {
+    const result = evaluateSellerManagedApprovalDocuments({
+      documents: documents(
+        ["NATIONAL_ID_FRONT", "PENDING"],
+        ["NATIONAL_ID_BACK", "PENDING"],
+        ["SELFIE", "PENDING"],
+      ),
+    });
+    expect(result.ready).toBe(true);
+    expect(result.nationalId.outcome).toBe("PENDING");
+    expect(result.selfie.outcome).toBe("PENDING");
+  });
+
+  it("blocks a missing, refused or expired capture", () => {
+    const missingSelfie = evaluateSellerManagedApprovalDocuments({
+      documents: documents(["NATIONAL_ID", "PENDING"]),
+    });
+    expect(missingSelfie.ready).toBe(false);
+    expect(missingSelfie.blocking.map((check) => check.type)).toEqual(["SELFIE"]);
+
+    const refusedCard = evaluateSellerManagedApprovalDocuments({
+      documents: documents(
+        ["NATIONAL_ID_FRONT", "REJECTED"],
+        ["NATIONAL_ID_BACK", "APPROVED"],
+        ["SELFIE", "PENDING"],
+      ),
+    });
+    expect(refusedCard.ready).toBe(false);
+    expect(refusedCard.blocking.map((check) => check.type)).toEqual(["NATIONAL_ID_FRONT"]);
+
+    const expired = evaluateSellerManagedApprovalDocuments({
+      documents: documents(["NATIONAL_ID", "EXPIRED"], ["SELFIE", "RESUBMISSION_REQUIRED"]),
+    });
+    expect(expired.ready).toBe(false);
+    expect(expired.blocking).toHaveLength(2);
+  });
+
+  it("accepts the legacy single card image as the NIDA document", () => {
+    const result = evaluateSellerManagedApprovalDocuments({
+      documents: documents(["NATIONAL_ID", "PENDING"], ["SELFIE", "PENDING"]),
+    });
+    expect(result.nationalId.outcome).toBe("PENDING");
+    expect(result.ready).toBe(true);
+  });
+
+  it("reports the outstanding face when only one side is cleared", () => {
+    const result = evaluateSellerManagedApprovalDocuments({
+      documents: documents(["NATIONAL_ID_FRONT", "APPROVED"], ["SELFIE", "APPROVED"]),
+    });
+    expect(result.nationalId).toMatchObject({ type: "NATIONAL_ID_BACK", outcome: "MISSING" });
+    expect(result.ready).toBe(false);
+  });
+
+  it("judges the newest capture, so a resubmission answers a rejection", () => {
+    const result = evaluateSellerManagedApprovalDocuments({
+      documents: dated(
+        ["NATIONAL_ID", "REJECTED", "2026-12-01T09:00:00.000Z"],
+        ["NATIONAL_ID", "PENDING", "2026-12-05T09:00:00.000Z"],
+        ["SELFIE", "PENDING", "2026-12-05T09:10:00.000Z"],
+      ),
+    });
+    expect(result.ready).toBe(true);
+  });
+
+  it("never demands licence, vehicle or authorization paperwork", () => {
+    const result = evaluateSellerManagedApprovalDocuments({
+      documents: documents(...VERIFIED_IDENTITY),
+      // @ts-expect-error the seller-managed evaluator deliberately takes no vehicle answers
+      vehicleType: "TRUCK",
+      ownerType: "OTHER_COMPANY",
+    });
+    for (const check of result.checks) {
+      expect(["NATIONAL_ID", "NATIONAL_ID_FRONT", "NATIONAL_ID_BACK", "SELFIE"]).toContain(
+        check.type,
+      );
+    }
   });
 });

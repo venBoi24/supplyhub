@@ -57,12 +57,28 @@ import {
   reviewDeliveryCompany,
 } from "@/server/delivery/companies";
 import {
-  inviteManagedCourier,
+  activateDriverAccount,
+  cancelManagedDriverAccount,
+  confirmDriverIdentityDetails,
+  createManagedDriverAccount,
+  removeManagedCourierAssociation,
+  resendDriverActivation,
   setManagedCourierAvailability,
   setManagedCourierStatus,
+  updateManagedDriverDetails,
   updateManagedCourierServiceArea,
+  type ManagedDriverUploadFile,
 } from "@/server/delivery/seller-couriers";
+import { hashPassword } from "@/server/auth/password";
+import { createPasswordField, createPhoneNumberSchema } from "@/features/identity/validation";
+import type { Translator } from "@/i18n/dictionary";
 import { generateOtp, verifyOtp } from "@/server/delivery/proofs";
+import {
+  FEE_AMOUNT_PATTERN,
+  normalizeFeeCollectionMethods,
+  recordDeliveryFee,
+  setFeeCollectionMethods,
+} from "@/server/delivery/fees";
 import { reviewCourierApplication } from "@/server/delivery/couriers";
 import { computeQuote } from "@/server/delivery/pricing";
 import { uploadDocument, reviewDocument } from "@/server/delivery/documents";
@@ -626,72 +642,445 @@ export async function verifyOtpAndCompleteAction(
         .string()
         .trim()
         .regex(/^\d{6}$/),
+      actualFee: z.string().trim().regex(FEE_AMOUNT_PATTERN),
+      collectionMethod: z.enum(["CASH", "MOBILE_MONEY", "OTHER"]),
     })
     .safeParse({
       shipmentId: formData.get("shipmentId"),
       proofId: formData.get("proofId"),
       code: formData.get("code"),
+      actualFee: formData.get("actualFee"),
+      collectionMethod: formData.get("collectionMethod"),
     });
   if (!parsed.success) return { status: "error", message: t("common.errors.invalidInput") };
 
   const auth = await authorizeManageShipment(viewer, parsed.data.shipmentId);
   if (!auth.ok) return { status: "error", message: message(t, auth.error) };
 
+  const state = await getDatabase().shipment.findUnique({
+    where: { id: parsed.data.shipmentId },
+    select: {
+      id: true,
+      status: true,
+      shipmentNumber: true,
+      recipientEmail: true,
+      assignments: { where: { isActive: true }, select: { courierId: true } },
+    },
+  });
+  if (!state) return { status: "error", message: message(t, "not_found") };
+
   const proof = await getDatabase().deliveryProof.findUnique({
     where: { id: parsed.data.proofId },
-    select: { id: true, shipmentId: true },
+    select: { id: true, shipmentId: true, otpVerifiedAt: true },
   });
   if (!proof || proof.shipmentId !== parsed.data.shipmentId) {
     return { status: "error", message: message(t, "not_found") };
   }
 
-  const verified = await verifyOtp(parsed.data.proofId, parsed.data.code);
-  if (!verified.ok) return { status: "error", message: message(t, verified.error) };
+  // The buyer's code is accepted once. A form resubmitted after a later hiccup arrives with
+  // the proof already verified, and must be able to finish the job instead of dead-ending on
+  // a replay error — the verified proof *is* the buyer's confirmation.
+  if (!proof.otpVerifiedAt) {
+    const verified = await verifyOtp(parsed.data.proofId, parsed.data.code);
+    if (!verified.ok) return { status: "error", message: message(t, verified.error) };
+  }
 
-  const result = await transitionShipment({
-    shipmentId: parsed.data.shipmentId,
-    to: "DELIVERED",
-    actorId: viewer.userId,
-    actorRole: actorRoleFor(viewer.role),
-    note: t("delivery.messages.otpVerifiedNote"),
-  });
-  if (!result.ok) return { status: "error", message: message(t, result.error) };
+  // The fee record rides the same buyer confirmation: actual fee and collection method are
+  // recorded against the exact proof row the code verified, and only then does the record
+  // become CONFIRMED. The money itself never touches SupplyHub. The record belongs to the
+  // delivering courier — the active assignee — and a company-only handoff has no courier to
+  // pay, so no record is opened.
+  const deliveringCourier = state.assignments
+    .map((assignment) => assignment.courierId)
+    .find((id): id is string => Boolean(id));
+  if (deliveringCourier) {
+    const fee = await recordDeliveryFee({
+      actorId: viewer.userId,
+      courierId: deliveringCourier,
+      shipmentId: parsed.data.shipmentId,
+      actualFee: parsed.data.actualFee,
+      collectionMethod: parsed.data.collectionMethod,
+      otpProofId: parsed.data.proofId,
+    });
+    // A resubmission reaching an already-confirmed record is the duplicate the fee module
+    // refuses; the record it kept is the confirmation, so completion continues.
+    if (!fee.ok && fee.error !== "fee_already_confirmed") {
+      return { status: "error", message: message(t, fee.error) };
+    }
+  }
+
+  if (state.status !== "DELIVERED") {
+    const result = await transitionShipment({
+      shipmentId: parsed.data.shipmentId,
+      to: "DELIVERED",
+      actorId: viewer.userId,
+      actorRole: actorRoleFor(viewer.role),
+      note: t("delivery.messages.otpVerifiedNote"),
+    });
+    if (!result.ok) return { status: "error", message: message(t, result.error) };
+  }
 
   revalidateDelivery();
   return { status: "success", message: t("delivery.messages.delivered") };
 }
 
+// ---------------------------------------------------------------- delivery fees
+
+/**
+ * The courier states which payment methods they accept for the delivery fee. The buyer is
+ * shown these beside the expected fee as the payment instructions; the money is paid
+ * directly to the delivery person and never through SupplyHub.
+ */
+export async function setFeeCollectionMethodsAction(
+  _previous: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  const { t } = await getServerI18n();
+  const { actor, courierId } = await requireApprovedCourier("/courier");
+
+  const methods = formData.getAll("methods").map((value) => String(value));
+  const normalized = normalizeFeeCollectionMethods(methods);
+  if (!normalized) return { status: "error", message: t("common.errors.invalidInput") };
+
+  const result = await setFeeCollectionMethods(courierId, actor.id, normalized);
+  if (!result.ok) return { status: "error", message: message(t, result.error) };
+
+  revalidateDelivery();
+  return { status: "success", message: t("delivery.messages.feeMethodsUpdated") };
+}
+
+/**
+ * The fallback record: what was actually collected, before or without the buyer's code. It
+ * always lands PENDING — only the OTP completion path may confirm a fee, and only against
+ * the proof the code verified.
+ */
+export async function recordDeliveryFeeAction(
+  _previous: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  const { t } = await getServerI18n();
+  const { actor, courierId } = await requireApprovedCourier("/courier");
+
+  const parsed = z
+    .object({
+      shipmentId: uuid,
+      actualFee: z.string().trim().regex(FEE_AMOUNT_PATTERN),
+      collectionMethod: z.enum(["CASH", "MOBILE_MONEY", "OTHER"]),
+    })
+    .safeParse({
+      shipmentId: formData.get("shipmentId"),
+      actualFee: formData.get("actualFee"),
+      collectionMethod: formData.get("collectionMethod"),
+    });
+  if (!parsed.success) return { status: "error", message: t("common.errors.invalidInput") };
+
+  const result = await recordDeliveryFee({
+    actorId: actor.id,
+    courierId,
+    shipmentId: parsed.data.shipmentId,
+    actualFee: parsed.data.actualFee,
+    collectionMethod: parsed.data.collectionMethod,
+  });
+  if (!result.ok) return { status: "error", message: message(t, result.error) };
+
+  revalidateDelivery();
+  return { status: "success", message: t("delivery.messages.feeRecorded") };
+}
+
 // ---------------------------------------------------------------- seller couriers
 
-const managedCourierSchema = z.object({
-  email: z.string().trim().email(),
-  legalName: z.string().trim().min(3).max(160),
-  phone: z.string().trim().min(7).max(20),
-  region: z.string().trim().min(2).max(80),
-  district: z.string().trim().min(2).max(80),
-});
+/** The two captures the seller records while creating the account. */
+const MANAGED_DRIVER_UPLOAD_FIELDS = [
+  { field: "selfie", type: "SELFIE" },
+  { field: "nationalId", type: "NATIONAL_ID" },
+] as const;
 
-export async function inviteManagedCourierAction(
+const createManagedDriverSchema = (t: Translator) =>
+  z.object({
+    email: z.string().trim().email().max(255),
+    name: z.string().trim().min(2).max(160),
+    phone: createPhoneNumberSchema(t),
+    legalName: z.string().trim().min(2).max(160),
+    nationalIdNumber: z.string().trim().min(3).max(40),
+    region: z.string().trim().min(2).max(80),
+    district: z.string().trim().min(2).max(80),
+    residentialAddress: z.string().trim().max(500).optional(),
+    dateOfBirth: z
+      .string()
+      .trim()
+      .regex(/^\d{4}-\d{2}-\d{2}$/)
+      .optional(),
+  });
+
+/**
+ * Create the real delivery person account on the seller's word: identity details and
+ * the two captures go in now, the driver's password never does. The activation link is
+ * the driver's own to open — it is where they accept the association and choose their
+ * password.
+ */
+export async function createManagedDriverAction(
+  _previous: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  const { actor, vendorId } = await requireApprovedVendor("/vendor/couriers/new");
+  const { t } = await getServerI18n();
+
+  const parsed = createManagedDriverSchema(t).safeParse({
+    email: formData.get("email"),
+    name: formData.get("name"),
+    phone: formData.get("phone"),
+    legalName: formData.get("legalName"),
+    nationalIdNumber: formData.get("nationalIdNumber"),
+    region: formData.get("region"),
+    district: formData.get("district"),
+    residentialAddress: (formData.get("residentialAddress") as string) || undefined,
+    dateOfBirth: (formData.get("dateOfBirth") as string) || undefined,
+  });
+  if (!parsed.success) return { status: "error", message: t("common.errors.invalidInput") };
+
+  const files: ManagedDriverUploadFile[] = [];
+  for (const slot of MANAGED_DRIVER_UPLOAD_FIELDS) {
+    const file = formData.get(slot.field);
+    if (!(file instanceof File) || file.size === 0) {
+      return { status: "error", message: t("delivery.errors.identity_slots_required") };
+    }
+    if (file.size > IDENTITY_DOCUMENT_MAX_BYTES) {
+      return { status: "error", message: t("delivery.errors.identity_file_too_large") };
+    }
+    files.push({
+      type: slot.type,
+      filename: file.name,
+      contentType: file.type,
+      bytes: new Uint8Array(await file.arrayBuffer()),
+    });
+  }
+
+  const result = await createManagedDriverAccount(vendorId, actor.id, {
+    email: parsed.data.email,
+    name: parsed.data.name,
+    phone: parsed.data.phone,
+    legalName: parsed.data.legalName,
+    nationalIdNumber: parsed.data.nationalIdNumber,
+    region: parsed.data.region,
+    district: parsed.data.district,
+    residentialAddress: parsed.data.residentialAddress ?? null,
+    dateOfBirth: parsed.data.dateOfBirth ? new Date(parsed.data.dateOfBirth) : null,
+    files,
+  });
+  if (!result.ok) return { status: "error", message: message(t, result.error) };
+
+  const vendor = await getDatabase().vendor.findUnique({
+    where: { id: vendorId },
+    select: { name: true, companyName: true },
+  });
+
+  await deliverAccountEmail({
+    purpose: "driver-activation",
+    to: result.email,
+    token: result.token,
+    sellerName: vendor?.companyName || vendor?.name || "",
+    driverName: parsed.data.legalName,
+  });
+
+  revalidateDelivery();
+  redirect("/vendor/couriers");
+}
+
+/**
+ * Mail a fresh activation for an account whose link is still unopened. Issuing the
+ * replacement retires the old link, so there is only ever one live activation.
+ */
+export async function resendDriverActivationAction(
+  _previous: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  const { actor, vendorId } = await requireApprovedVendor("/vendor/couriers");
+  const { t } = await getServerI18n();
+
+  const parsed = z.object({ courierId: uuid }).safeParse({ courierId: formData.get("courierId") });
+  if (!parsed.success) return { status: "error", message: t("common.errors.invalidInput") };
+
+  const result = await resendDriverActivation(vendorId, actor.id, parsed.data.courierId);
+  if (!result.ok) return { status: "error", message: message(t, result.error) };
+
+  const vendor = await getDatabase().vendor.findUnique({
+    where: { id: vendorId },
+    select: { name: true, companyName: true },
+  });
+
+  await deliverAccountEmail({
+    purpose: "driver-activation",
+    to: result.email,
+    token: result.token,
+    sellerName: vendor?.companyName || vendor?.name || "",
+    driverName: result.driverName,
+  });
+
+  revalidateDelivery();
+  return { status: "success", message: t("delivery.messages.activationResent") };
+}
+
+/**
+ * Retire an account creation before anyone opened it. The rows and documents stay
+ * for the record; the pending association and its links go.
+ */
+export async function cancelManagedDriverAccountAction(
+  _previous: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  const { actor, vendorId } = await requireApprovedVendor("/vendor/couriers");
+  const { t } = await getServerI18n();
+
+  const parsed = z
+    .object({
+      courierId: uuid,
+      reason: z.string().trim().max(500).optional(),
+    })
+    .safeParse({
+      courierId: formData.get("courierId"),
+      reason: (formData.get("reason") as string) || undefined,
+    });
+  if (!parsed.success) return { status: "error", message: t("common.errors.invalidInput") };
+
+  const result = await cancelManagedDriverAccount(
+    vendorId,
+    actor.id,
+    parsed.data.courierId,
+    parsed.data.reason,
+  );
+  if (!result.ok) return { status: "error", message: message(t, result.error) };
+
+  revalidateDelivery();
+  return { status: "success", message: t("delivery.messages.accountCancelled") };
+}
+
+const activateAccountSchema = (t: Translator) =>
+  z
+    .object({
+      token: z.string().trim().min(20).max(200),
+      password: createPasswordField(t),
+      confirmPassword: z.string(),
+      acknowledged: z.literal("true"),
+    })
+    .refine((value) => value.password === value.confirmPassword, {
+      message: t("validation.passwordsDoNotMatch"),
+      path: ["confirmPassword"],
+    });
+
+/**
+ * Spend the activation link the seller mailed: the password is chosen here by the
+ * driver and the acknowledgement is what binds the account to the seller. No
+ * session is required — the one-time token is the credential.
+ */
+export async function activateDriverAccountAction(
+  _previous: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  const { t } = await getServerI18n();
+
+  const parsed = activateAccountSchema(t).safeParse({
+    token: formData.get("token"),
+    password: formData.get("password"),
+    confirmPassword: formData.get("confirmPassword"),
+    acknowledged: (formData.get("acknowledged") as string) || "",
+  });
+  if (!parsed.success) return { status: "error", message: t("common.errors.invalidInput") };
+
+  const passwordHash = await hashPassword(parsed.data.password);
+  const result = await activateDriverAccount(parsed.data.token, { passwordHash });
+  if (!result.ok) return { status: "error", message: message(t, result.error) };
+
+  redirect("/sign-in?activated=1");
+}
+
+/**
+ * The driver's sign-off on the identity record the seller created for them.
+ */
+export async function confirmDriverDetailsAction(
+  _previous: FormState,
+  _formData: FormData,
+): Promise<FormState> {
+  const { actor } = await requireCourier("/courier/details");
+  const { t } = await getServerI18n();
+
+  const result = await confirmDriverIdentityDetails(actor.id);
+  if (!result.ok) return { status: "error", message: message(t, result.error) };
+
+  revalidateDelivery();
+  return { status: "success", message: t("delivery.messages.detailsConfirmed") };
+}
+
+const updateDriverDetailsSchema = (t: Translator) =>
+  z.object({
+    phone: createPhoneNumberSchema(t),
+    residentialAddress: z.string().trim().max(500).optional(),
+    experienceNote: z.string().trim().max(1000).optional(),
+    emergencyContactName: z.string().trim().max(160).optional(),
+    emergencyContactPhone: z.string().trim().max(24).optional(),
+  });
+
+/** Contact and context corrections only — the proven identity fields are not editable here. */
+export async function updateDriverDetailsAction(
+  _previous: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  const { actor } = await requireCourier("/courier/details");
+  const { t } = await getServerI18n();
+
+  const parsed = updateDriverDetailsSchema(t).safeParse({
+    phone: formData.get("phone"),
+    residentialAddress: (formData.get("residentialAddress") as string) || undefined,
+    experienceNote: (formData.get("experienceNote") as string) || undefined,
+    emergencyContactName: (formData.get("emergencyContactName") as string) || undefined,
+    emergencyContactPhone: (formData.get("emergencyContactPhone") as string) || undefined,
+  });
+  if (!parsed.success) return { status: "error", message: t("common.errors.invalidInput") };
+
+  const result = await updateManagedDriverDetails(actor.id, {
+    phone: parsed.data.phone,
+    residentialAddress: parsed.data.residentialAddress ?? null,
+    experienceNote: parsed.data.experienceNote ?? null,
+    emergencyContactName: parsed.data.emergencyContactName ?? null,
+    emergencyContactPhone: parsed.data.emergencyContactPhone ?? null,
+  });
+  if (!result.ok) return { status: "error", message: message(t, result.error) };
+
+  revalidateDelivery();
+  return { status: "success", message: t("delivery.messages.detailsUpdated") };
+}
+
+/**
+ * Detach a seller-managed driver without deleting anything. The reason travels with the
+ * link row and the audit trail; the driver's account, documents and history stay put.
+ */
+export async function removeManagedCourierAssociationAction(
   _previous: FormState,
   formData: FormData,
 ): Promise<FormState> {
   const { actor, vendorId } = await requireApprovedVendor("/vendor/deliveries");
   const { t } = await getServerI18n();
 
-  const parsed = managedCourierSchema.safeParse({
-    email: formData.get("email"),
-    legalName: formData.get("legalName"),
-    phone: formData.get("phone"),
-    region: formData.get("region"),
-    district: formData.get("district"),
-  });
-  if (!parsed.success) return { status: "error", message: t("common.errors.invalidInput") };
+  const parsed = z
+    .object({
+      courierId: uuid,
+      reason: z.string().trim().min(3).max(500),
+    })
+    .safeParse({
+      courierId: formData.get("courierId"),
+      reason: formData.get("reason"),
+    });
+  if (!parsed.success) return { status: "error", message: t("delivery.errors.reason_required") };
 
-  const result = await inviteManagedCourier(vendorId, actor.id, parsed.data);
+  const result = await removeManagedCourierAssociation(
+    vendorId,
+    actor.id,
+    parsed.data.courierId,
+    parsed.data.reason,
+  );
   if (!result.ok) return { status: "error", message: message(t, result.error) };
 
   revalidateDelivery();
-  return { status: "success", message: t("delivery.messages.courierInvited") };
+  return { status: "success", message: t("delivery.messages.courierRemoved") };
 }
 
 export async function setManagedCourierStatusAction(
@@ -704,7 +1093,7 @@ export async function setManagedCourierStatusAction(
   const parsed = z
     .object({
       courierId: uuid,
-      status: z.enum(["APPROVED", "SUSPENDED", "DEACTIVATED", "PENDING"]),
+      status: z.enum(["APPROVED", "REJECTED", "SUSPENDED", "DEACTIVATED", "PENDING"]),
       note: z.string().trim().max(500).optional(),
     })
     .safeParse({
@@ -761,7 +1150,7 @@ export async function setManagedCourierAvailabilityAction(
   _previous: FormState,
   formData: FormData,
 ): Promise<FormState> {
-  const { vendorId } = await requireApprovedVendor("/vendor/deliveries");
+  const { actor, vendorId } = await requireApprovedVendor("/vendor/deliveries");
   const { t } = await getServerI18n();
 
   const parsed = z
@@ -776,6 +1165,7 @@ export async function setManagedCourierAvailabilityAction(
     vendorId,
     parsed.data.courierId,
     parsed.data.availability,
+    actor.id,
   );
   if (!result.ok) return { status: "error", message: message(t, result.error) };
 
@@ -1238,9 +1628,16 @@ export async function getAuthorizedDocumentUrlAction(
   const doc = await getDocumentAccess(documentId);
   if (!doc || doc.deletedAt) return { ok: false, error: "not_found" };
 
+  const courier = doc.courierApplication?.courier ?? null;
   const allowed = canReadPrivateDocument(viewer, {
-    courierUserId: doc.courierApplication?.courier.userId ?? null,
+    courierUserId: courier?.userId ?? null,
     companyUserId: doc.company?.userId ?? null,
+    courierVendorIds: courier
+      ? [courier.vendorId, ...courier.vendorLinks.map((link) => link.vendorId)].filter(
+          (id): id is string => id !== null,
+        )
+      : [],
+    courierRegistrationSource: courier?.registrationSource ?? null,
   });
   if (!allowed) return { ok: false, error: "forbidden" };
 
@@ -1250,14 +1647,21 @@ export async function getAuthorizedDocumentUrlAction(
 function revalidateDelivery(): void {
   revalidatePath("/account");
   revalidatePath("/account/deliveries");
+  revalidatePath("/account/deliveries/[shipmentId]", "page");
   revalidatePath("/account/orders");
   revalidatePath("/orders/[orderNumber]", "page");
+  revalidatePath("/vendor/couriers");
   revalidatePath("/vendor/deliveries");
+  revalidatePath("/vendor/deliveries/[shipmentId]", "page");
   revalidatePath("/courier");
   revalidatePath("/courier/identity");
   revalidatePath("/courier/documents");
+  revalidatePath("/courier/register");
+  revalidatePath("/courier/register/review");
+  revalidatePath("/courier/shipments/[shipmentId]", "page");
   revalidatePath("/courier/company");
   revalidatePath("/courier/company/drivers");
   revalidatePath("/courier/company/vehicles");
-  revalidatePath("/admin/delivery");
+  // Whole segment: the overview, the shipped/review/courier listings and every applicant page.
+  revalidatePath("/admin/delivery", "layout");
 }

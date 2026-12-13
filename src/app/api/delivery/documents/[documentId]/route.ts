@@ -30,9 +30,16 @@ export async function GET(
   }
 
   const viewer = await buildViewerContext(actor);
+  const courier = document.courierApplication?.courier ?? null;
   const allowed = canReadPrivateDocument(viewer, {
-    courierUserId: document.courierApplication?.courier.userId ?? null,
+    courierUserId: courier?.userId ?? null,
     companyUserId: document.company?.userId ?? null,
+    courierVendorIds: courier
+      ? [courier.vendorId, ...courier.vendorLinks.map((link) => link.vendorId)].filter(
+          (id): id is string => id !== null,
+        )
+      : [],
+    courierRegistrationSource: courier?.registrationSource ?? null,
   });
   if (!allowed) {
     logger.warn("delivery.document.access_denied", {

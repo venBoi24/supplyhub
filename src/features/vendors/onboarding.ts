@@ -1,7 +1,8 @@
 /**
- * Seller onboarding is a four-step sequence: create account, company details, shop
- * details, verification. The account step is the existing sign-up form; this module owns
- * the three steps that follow it.
+ * Seller onboarding is a five-page sequence: create account, company details, shop details,
+ * verification. The account page lives with the rest of the application under `/vendor/register`,
+ * so the progress bar reads the same from the first screen; this module owns the steps and the
+ * rules that follow it.
  *
  * Everything here is framework-free and derived from persisted columns only, so a seller
  * who closes the tab mid-flow lands back on the same step when they return, and the
@@ -70,6 +71,22 @@ export const SELLER_ONBOARDING_STEPS = [
 ] as const satisfies readonly { id: OnboardingStep; href: string; labelKey: string }[];
 
 export const SELLER_ONBOARDING_STEP_COUNT = SELLER_ONBOARDING_STEPS.length;
+
+/**
+ * Step one of the seller application is the account itself, so it has a page of its own the way a
+ * courier's does, and the stepper can name it. Nothing here gates on it: an account either exists,
+ * or the server-side guards send the visitor to sign in.
+ */
+export const SELLER_ACCOUNT_STEP_HREF = "/vendor/register/account";
+
+/** The state of an applicant who has not saved anything yet, which is everyone on step one. */
+export function emptyOnboardingState(): OnboardingState {
+  return {
+    companyCompletedAt: null,
+    shopCompletedAt: null,
+    verificationSubmittedAt: null,
+  };
+}
 
 export function onboardingHref(step: OnboardingStep): string {
   return SELLER_ONBOARDING_STEPS.find((entry) => entry.id === step)?.href ?? "/vendor/onboarding";

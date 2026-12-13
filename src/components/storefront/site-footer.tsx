@@ -4,6 +4,7 @@ import Link from "next/link";
 import { departmentImageFor } from "@/features/catalog/department-images";
 
 import { listCategorySummaries, listVendorSummaries } from "@/features/catalog/queries";
+import { legalDocuments } from "@/content/legal/registry";
 import { getServerI18n } from "@/i18n/server";
 
 import { PageShell } from "./page-shell";
@@ -110,9 +111,28 @@ export async function SiteFooter() {
           </div>
         </div>
 
-        <div className="mt-12 flex flex-col gap-2 border-t border-primary-foreground/15 pt-6 text-xs text-primary-foreground/55 sm:flex-row sm:items-center sm:justify-between">
-          <p>{t("footer.copyright")}</p>
-          <p className="font-mono tracking-[0.12em] uppercase">{t("footer.stack")}</p>
+        <div className="mt-12 border-t border-primary-foreground/15 pt-6">
+          {/* Legal links belong to a document pack, not to the browsing columns, and they stay in the
+              footer's own voice: only documents that actually exist get an entry. */}
+          <nav aria-label={t("footer.legal")} className="flex flex-wrap gap-x-6 gap-y-2">
+            <Link href="/legal" className={footerLinkClassName}>
+              {t("footer.legalCenter")}
+            </Link>
+            {legalDocuments.map((document) => (
+              <Link
+                key={document.slug}
+                href={`/legal/${document.slug}`}
+                className={footerLinkClassName}
+              >
+                {t(document.labelKey)}
+              </Link>
+            ))}
+          </nav>
+
+          <div className="mt-6 flex flex-col gap-2 text-xs text-primary-foreground/55 sm:flex-row sm:items-center sm:justify-between">
+            <p>{t("footer.copyright")}</p>
+            <p className="font-mono tracking-[0.12em] uppercase">{t("footer.stack")}</p>
+          </div>
         </div>
       </PageShell>
     </footer>

@@ -71,9 +71,20 @@ function readStoredLocale(): Locale | null {
   }
 }
 
+/**
+ * The attributes the locale preference is stored with. `Secure` is decided from the live scheme rather
+ * than from a build flag because this string is written by the browser: a `Secure` cookie sent over
+ * plain HTTP is dropped outright, so an unconditional attribute would silently break language
+ * persistence on a local `http://localhost` preview.
+ */
+export function localeCookie(locale: Locale, protocol: string): string {
+  const secure = protocol === "https:" ? "; secure" : "";
+  return `${LOCALE_COOKIE}=${locale}; path=/; max-age=31536000; samesite=lax${secure}`;
+}
+
 function persistLocale(locale: Locale) {
   if (typeof document !== "undefined") {
-    document.cookie = `${LOCALE_COOKIE}=${locale}; path=/; max-age=31536000; samesite=lax`;
+    document.cookie = localeCookie(locale, window.location.protocol);
   }
   try {
     window.localStorage.setItem(STORAGE_KEY, locale);

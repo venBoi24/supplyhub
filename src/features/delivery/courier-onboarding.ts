@@ -10,9 +10,14 @@
 import {
   isAuthorizationRequired,
   isLicenceRequired,
+  isSellerManagedCourier,
   requiredVerificationSlots,
 } from "@/features/delivery/verification-rules";
-import type { VehicleOwnerType, VehicleType } from "@/generated/prisma/enums";
+import type {
+  CourierRegistrationSource,
+  VehicleOwnerType,
+  VehicleType,
+} from "@/generated/prisma/enums";
 
 export type CourierOnboardingStep = "account" | "personal" | "verification" | "service";
 
@@ -118,6 +123,12 @@ export interface CourierOnboardingState {
     licenceNumber: string | null;
     licenceClass: string | null;
   } | null;
+  /**
+   * `courier_profiles.registration_source` — the authoritative answer to "who owns this
+   * application", never inferred from `vendor_id`. Null before a profile exists, which
+   * behaves like the independent route.
+   */
+  registrationSource: CourierRegistrationSource | null;
   /** Live (`deletedAt: null`) document types attached to the current application. */
   documentTypes: readonly string[];
   /** The live vehicle's answers, or null while no vehicle row exists. */
@@ -131,6 +142,8 @@ export interface CourierOnboardingState {
   } | null;
   vehicleCount: number;
   serviceAreaCount: number;
+  /** True once the applicant deliberately skipped the live selfie for now. */
+  verificationSkipped: boolean;
   /** True once the application has left DRAFT, so review is closed. */
   submitted: boolean;
 }
@@ -138,10 +151,12 @@ export interface CourierOnboardingState {
 export function emptyCourierOnboardingState(): CourierOnboardingState {
   return {
     profile: null,
+    registrationSource: null,
     documentTypes: [],
     vehicle: null,
     vehicleCount: 0,
     serviceAreaCount: 0,
+    verificationSkipped: false,
     submitted: false,
   };
 }
@@ -177,9 +192,12 @@ export function hasVerificationDocuments(
   documentTypes: readonly string[],
   vehicleType: VehicleType | null,
   ownerType: VehicleOwnerType | null,
+  registrationSource?: CourierRegistrationSource | string | null,
+  selfieSkipped = false,
 ): boolean {
-  return requiredVerificationSlots({ vehicleType, ownerType }).every(
+  return requiredVerificationSlots({ vehicleType, ownerType, registrationSource }).every(
     (type) =>
+      (selfieSkipped && type === "SELFIE") ||
       documentTypes.includes(type) ||
       ((type === NATIONAL_ID_FRONT || type === NATIONAL_ID_BACK) &&
         documentTypes.includes(NATIONAL_ID_LEGACY)),
@@ -192,8 +210,16 @@ export function hasVerificationDocuments(
  * licence details are on the profile when the vehicle needs a licence, and every mandatory document
  * slot holds a live capture. A bare document count would let an applicant reach review with an
  * undocumented, unnamed vehicle the administrator cannot decide on.
+ *
+ * A seller-managed driver owes exactly the two vetting items — NIDA and a live selfie. Vehicle
+ * answers, ownership, licence details and every independent vehicle document are demands of the
+ * independent route and must never gate this one.
  */
 export function isCourierVerificationComplete(state: CourierOnboardingState): boolean {
+  if (isSellerManagedCourier(state.registrationSource)) {
+    return hasVerificationDocuments(state.documentTypes, null, null, state.registrationSource);
+  }
+
   const vehicle = state.vehicle;
   if (!vehicle || !filled(vehicle.make) || !filled(vehicle.model) || !filled(vehicle.plateNumber)) {
     return false;
@@ -213,7 +239,13 @@ export function isCourierVerificationComplete(state: CourierOnboardingState): bo
     return false;
   }
 
-  return hasVerificationDocuments(state.documentTypes, vehicleType, ownerType);
+  return hasVerificationDocuments(
+    state.documentTypes,
+    vehicleType,
+    ownerType,
+    state.registrationSource,
+    state.verificationSkipped,
+  );
 }
 
 export function isCourierStepComplete(

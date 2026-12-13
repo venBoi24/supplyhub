@@ -12,6 +12,12 @@ import {
   getPostSignInDestination,
   getSocialSignInDestination,
 } from "@/features/identity/sign-in-destination";
+import {
+  isAffirming,
+  legalAcceptanceView,
+  legalAcceptanceViewForFlow,
+} from "@/features/legal/acceptance-view";
+import { LEGAL_ACCEPTANCE_FIELD } from "@/features/legal/ticks";
 import { consumeAccountToken, issueAccountToken } from "@/server/auth/account-tokens";
 import { signIn, signOut } from "@/server/auth/config";
 import { completeSocialLink } from "@/server/auth/oauth-accounts";
@@ -21,6 +27,7 @@ import { findPendingOtpContext, issueSignInOtp, verifySignInOtp } from "@/server
 import { writeSignUpIntentCookie } from "@/server/auth/sign-up-intent";
 import { getPendingSignIn, getSessionActor } from "@/server/auth/session";
 import { getDatabase } from "@/server/db/client";
+import { recordRegistrationAcceptance } from "@/server/legal/acceptance";
 import { createSellerAccount } from "@/server/vendors/registration";
 import { deliverAccountEmail } from "@/server/email/account-email";
 import { AUTH_RATE_LIMITS } from "@/server/security/auth-rate-limits";
@@ -91,21 +98,33 @@ export async function signInAction(
 
   const account = await getDatabase().user.findUnique({
     where: { email: parsed.data.email },
-    select: { id: true, role: true, vendor: { select: { status: true } } },
+    select: {
+      id: true,
+      role: true,
+      vendor: { select: { status: true } },
+      courierProfile: { select: { id: true } },
+    },
   });
 
   if (account) {
     await mergeGuestCartIntoUserCart(account.id);
   }
 
-  redirect(getPostSignInDestination(parsed.data.next, account?.role, account?.vendor?.status));
+  redirect(
+    getPostSignInDestination(
+      parsed.data.next,
+      account?.role,
+      account?.vendor?.status,
+      Boolean(account?.courierProfile),
+    ),
+  );
 }
 
 export async function signUpAction(
   _previousState: FormState,
   formData: FormData,
 ): Promise<FormState> {
-  const { t } = await getServerI18n();
+  const { t, locale } = await getServerI18n();
   const parsed = createSignUpSchema(t).safeParse({
     name: formValue(formData, "name"),
     email: formValue(formData, "email"),
@@ -137,6 +156,24 @@ export async function signUpAction(
   const passwordHash = await hashPassword(parsed.data.password);
 
   const wantsToSell = parsed.data.accountType === "SELLER";
+  // The tick is the only acceptance value read from the form. Whether it counts as agreement is decided
+  // against the documents the server computed for this flow, and versions, fingerprints and the moment of
+  // agreement are all decided on the server below.
+  const acceptance = await legalAcceptanceViewForFlow(
+    wantsToSell ? "SELLER_SIGN_UP" : "BUYER_SIGN_UP",
+  );
+  const affirmed = isAffirming(acceptance, formData);
+
+  if (acceptance.controls.length > 0 && !affirmed) {
+    // There is no account to half-create: the documents this flow offers were not all agreed to, so
+    // nothing is written and the form says which box is still empty.
+    return {
+      status: "error",
+      message: t("legal.acceptMissingTick"),
+      fieldErrors: { [LEGAL_ACCEPTANCE_FIELD]: t("legal.acceptMissingTick") },
+    };
+  }
+  const acceptedAt = new Date();
   let user: { id: string; email: string };
 
   try {
@@ -146,18 +183,35 @@ export async function signUpAction(
         email: parsed.data.email,
         phone: parsed.data.phone ?? null,
         passwordHash,
+        affirmed,
+        locale,
+        acceptedAt,
       });
 
       user = { id: account.userId, email: parsed.data.email };
     } else {
-      user = await getDatabase().user.create({
-        data: {
-          name: parsed.data.name,
-          email: parsed.data.email,
-          phone: parsed.data.phone,
-          passwordHash,
-        },
-        select: { id: true, email: true },
+      // The buyer's agreement is written inside the transaction that creates the account, so the buyer
+      // row and the acceptance that authorised it either both exist or neither does.
+      user = await getDatabase().$transaction(async (transaction) => {
+        const created = await transaction.user.create({
+          data: {
+            name: parsed.data.name,
+            email: parsed.data.email,
+            phone: parsed.data.phone,
+            passwordHash,
+          },
+          select: { id: true, email: true },
+        });
+
+        await recordRegistrationAcceptance(transaction, {
+          subjectReference: created.id,
+          flow: "BUYER_SIGN_UP",
+          locale,
+          acceptedAt,
+          affirmed,
+        });
+
+        return created;
       });
     }
   } catch (error) {
@@ -513,19 +567,28 @@ export async function verifySignInOtpAction(
 
   await mergeGuestCartIntoUserCart(pending.userId);
 
-  redirect(
-    getSocialSignInDestination({
-      intentRole: result.otp.intentRole,
-      // The intent stored before the provider round trip wins: it is what the visitor chose. The
-      // form's own value exists only for a session that arrived here from a guard, which had no
-      // chance to write an intent.
-      nextPath: result.otp.nextPath ?? formNextPath(formValue(formData, "next")),
-      role: user?.role,
-      vendorStatus: user?.vendor?.status,
-      hasVendor: Boolean(user?.vendor),
-      hasCourierProfile: Boolean(user?.courierProfile),
-    }),
-  );
+  // The intent stored before the provider round trip wins: it is what the visitor chose. The form's own
+  // value exists only for a session that arrived here from a guard, which had no chance to write one.
+  const nextPath = result.otp.nextPath ?? formNextPath(formValue(formData, "next"));
+  const destination = getSocialSignInDestination({
+    intentRole: result.otp.intentRole,
+    nextPath,
+    role: user?.role,
+    vendorStatus: user?.vendor?.status,
+    hasVendor: Boolean(user?.vendor),
+    hasCourierProfile: Boolean(user?.courierProfile),
+  });
+
+  // A social account is created inside the callback with no form in front of it, so this first
+  // authenticated request is where its agreement is collected — on the account panel, not from a
+  // callback, which keeps a legal record out of the authentication failure modes (§10 row 6). A page the
+  // visitor was aiming at still wins, and while nothing in the pack is published nothing is outstanding,
+  // so this branch does not fire yet.
+  if (!nextPath && user && (await legalAcceptanceView(user)).controls.length > 0) {
+    redirect("/account/settings#legal");
+  }
+
+  redirect(destination);
 }
 
 export async function resendSignInOtpAction(): Promise<void> {

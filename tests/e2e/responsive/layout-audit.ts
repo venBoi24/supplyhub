@@ -11,6 +11,8 @@ export interface LayoutAudit {
   clipped: string[];
   /** Controls smaller than the WCAG 2.5.8 minimum target, for review. */
   smallTargets: string[];
+  /** Fields a phone would zoom the page to focus: computed text below 16px below the `lg` breakpoint. */
+  smallFields: string[];
   wideTables: string[];
   rendered: number;
   tables: number;
@@ -123,6 +125,35 @@ export async function auditLayout(page: Page): Promise<LayoutAudit> {
       }
     }
 
+    // iOS raises the page's scale when a focused field computes to less than 16px, which is a lurch
+    // sideways in the middle of typing an address. Only widths where the app's own field rule is
+    // meant to hold are judged, and only fields a person types into: a file picker, a checkbox or a
+    // hidden control never receives the caret that triggers the zoom.
+    const ZOOM_FREE_PX = 16;
+    const smallFields: string[] = [];
+    if (viewport < 1024) {
+      for (const field of document.querySelectorAll("input, select, textarea")) {
+        if (!isVisible(field) || field.closest(".sr-only")) continue;
+        const kind = field.getAttribute("type");
+        if (
+          field.tagName === "INPUT" &&
+          kind !== "email" &&
+          kind !== "number" &&
+          kind !== "password" &&
+          kind !== "search" &&
+          kind !== "tel" &&
+          kind !== "text" &&
+          kind !== "url"
+        ) {
+          continue;
+        }
+        const size = Number.parseFloat(getComputedStyle(field).fontSize);
+        if (size < ZOOM_FREE_PX) {
+          smallFields.push(`${describe(field)} types at ${size}px`);
+        }
+      }
+    }
+
     const wideTables = [...document.querySelectorAll("table")]
       .filter((table) => {
         const parent = table.parentElement;
@@ -143,6 +174,7 @@ export async function auditLayout(page: Page): Promise<LayoutAudit> {
       offenders: [...new Set(offenders)].slice(0, 12),
       clipped: [...new Set(clipped)].slice(0, 12),
       smallTargets: [...new Set(smallTargets)].slice(0, 10),
+      smallFields: [...new Set(smallFields)].slice(0, 10),
       wideTables,
       rendered: document.body.innerText.trim().length,
       tables: document.querySelectorAll("table").length,

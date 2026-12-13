@@ -5,6 +5,7 @@ import {
   ReceiptText,
   Settings,
   Truck,
+  Users,
   Wallet,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
@@ -68,8 +69,14 @@ export const studioTabs = [
     href: "/vendor/deliveries",
     labelKey: "studio.deliveries",
     icon: Truck,
-    active: (pathname: string) =>
-      pathname.startsWith("/vendor/deliveries") || pathname.startsWith("/vendor/couriers"),
+    active: (pathname: string) => pathname.startsWith("/vendor/deliveries"),
+    inBottomNav: false,
+  },
+  {
+    href: "/vendor/couriers",
+    labelKey: "studio.couriers",
+    icon: Users,
+    active: (pathname: string) => pathname.startsWith("/vendor/couriers"),
     inBottomNav: false,
   },
   {

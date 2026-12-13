@@ -55,6 +55,14 @@ describe("getPostSignInDestination", () => {
     expect(getPostSignInDestination(undefined, "CUSTOMER", null)).toBe("/account");
   });
 
+  it("routes a buyer whose courier registration is in flight into the courier flow", () => {
+    expect(getPostSignInDestination(undefined, "CUSTOMER", null, true)).toBe("/courier");
+    // An explicit destination still wins, exactly like the seller row above.
+    expect(getPostSignInDestination("/cart", "CUSTOMER", null, true)).toBe("/cart");
+    // A seller application in flight keeps the studio as the landing place.
+    expect(getPostSignInDestination(undefined, "CUSTOMER", "ONBOARDING", true)).toBe("/vendor");
+  });
+
   it("carries a scanned QR handoff token through the login redirect", () => {
     const handoff =
       "/courier/register/verification/handoff?handoff=Zm9vYmFyYmF6MTIzNDU2Nzg5MDEyMzQ1Njc4OTAxMjM0NTY3OA";
@@ -88,13 +96,15 @@ describe("getSocialSignInDestination", () => {
         vendorStatus: "PENDING",
       }),
     ).toBe("/vendor");
+    // The hint is no longer needed: the existing courier profile itself routes the sign-in,
+    // and `/courier` forwards the applicant to the step that finishes the application.
     expect(
       getSocialSignInDestination({
         intentRole: "COURIER",
         role: "CUSTOMER",
         hasCourierProfile: true,
       }),
-    ).toBe("/account");
+    ).toBe("/courier");
   });
 
   it("prefers an explicit return path over the hint", () => {

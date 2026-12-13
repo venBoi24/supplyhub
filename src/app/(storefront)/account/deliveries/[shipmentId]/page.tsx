@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { ArrowLeft, MapPin, Package } from "lucide-react";
+import { ArrowLeft, Banknote, MapPin, Package } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
@@ -19,6 +19,7 @@ import { decimalToCents, formatMoney } from "@/features/catalog/money";
 import { buyerVehicle, shipmentMapPoints } from "@/features/delivery/shipment-location";
 import { PROVIDER_TYPE_LABEL_KEYS } from "@/features/delivery/status";
 import { getBuyerShipment } from "@/server/delivery/queries";
+import { getDeliveryFeeView } from "@/server/delivery/fees";
 import { requireActor } from "@/server/auth/guards";
 import { getServerI18n } from "@/i18n/server";
 import type { ShipmentStatus } from "@/generated/prisma/enums";
@@ -60,6 +61,8 @@ async function ShipmentContent({
   ]);
   const shipment = await getBuyerShipment(actor.id, shipmentId);
   if (!shipment) notFound();
+
+  const feeView = await getDeliveryFeeView(shipment.id);
 
   const assignment = shipment.assignments[0] ?? null;
   const courier = assignment?.courier ?? null;
@@ -276,6 +279,60 @@ async function ShipmentContent({
               ) : null}
             </address>
           </section>
+
+          {feeView ? (
+            <section
+              aria-labelledby="fee-heading"
+              className="rounded-xl border border-border bg-surface p-6 sm:p-8"
+            >
+              <div className="flex items-center gap-2">
+                <Banknote className="size-4 text-muted-foreground" aria-hidden="true" />
+                <h2 id="fee-heading" className="eyebrow text-muted-foreground">
+                  {t("delivery.buyer.feeTitle")}
+                </h2>
+              </div>
+              <div className="mt-4 space-y-1.5 text-sm leading-6">
+                <p>
+                  {t("delivery.buyer.feeExpected")}:{" "}
+                  <span className="font-medium tabular-nums">
+                    {formatMoney(decimalToCents(feeView.expectedFee), feeView.currency)}
+                  </span>
+                </p>
+                {feeView.collectionMethods.length > 0 ? (
+                  <p className="text-muted-foreground">
+                    {t("delivery.buyer.feeInstructions")}:{" "}
+                    {feeView.collectionMethods
+                      .map((method) => t(`delivery.fee.methods.${method}`))
+                      .join(", ")}
+                  </p>
+                ) : null}
+                {feeView.actualFee !== null ? (
+                  <p>
+                    {t("delivery.buyer.feeActual")}:{" "}
+                    <span className="font-medium tabular-nums">
+                      {formatMoney(decimalToCents(feeView.actualFee), feeView.currency)}
+                    </span>
+                    {feeView.collectionMethod ? (
+                      <span className="text-muted-foreground">
+                        {" · "}
+                        {t(`delivery.fee.methods.${feeView.collectionMethod}`)}
+                      </span>
+                    ) : null}
+                  </p>
+                ) : null}
+                <p className="text-xs leading-5 text-muted-foreground">
+                  {t("delivery.buyer.feePayDirect")}
+                </p>
+                {feeView.actualFee !== null ? (
+                  <p className="text-xs leading-5 text-muted-foreground">
+                    {feeView.confirmed
+                      ? t("delivery.buyer.feeConfirmed")
+                      : t("delivery.buyer.feeUnconfirmed")}
+                  </p>
+                ) : null}
+              </div>
+            </section>
+          ) : null}
 
           {shipment.failureReason ? (
             <section className="rounded-xl border border-danger/30 bg-danger/5 p-6 text-sm">

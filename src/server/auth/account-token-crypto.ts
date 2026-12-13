@@ -24,6 +24,9 @@ export const ACCOUNT_TOKEN_LIFETIME_MS: Record<AccountTokenPurpose, number> = {
   EMAIL_VERIFICATION: 24 * 60 * 60 * 1000,
   PASSWORD_RESET: 60 * 60 * 1000,
   VERIFICATION_HANDOFF: 10 * 60 * 1000,
+  // Three days: the driver did not choose to be here, and a link that dies
+  // overnight would leave the seller with an account nobody can open.
+  DRIVER_ACTIVATION: 72 * 60 * 60 * 1000,
 };
 
 export function accountTokenExpiry(purpose: AccountTokenPurpose, now = new Date()): Date {

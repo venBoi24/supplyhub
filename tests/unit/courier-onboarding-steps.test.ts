@@ -268,3 +268,129 @@ describe("the consolidated verification step", () => {
     expect(toRegistrationOwnerType("SELF")).toBe("SELF");
   });
 });
+
+describe("the deferred selfie", () => {
+  /** The selfie slot is deliberately skipped; every other capture and answer is unchanged. */
+  const skipped: CourierOnboardingState = {
+    ...withVerification,
+    documentTypes: IDENTITY_AND_VEHICLE_DOCS.filter((type) => type !== "SELFIE"),
+    verificationSkipped: true,
+  };
+
+  it("completes the step without the selfie and moves on to review", () => {
+    expect(isCourierVerificationComplete(skipped)).toBe(true);
+    expect(currentCourierOnboardingStep({ ...skipped, serviceAreaCount: 2 })).toBe("review");
+  });
+
+  it("waives only the selfie slot, never the card or vehicle captures", () => {
+    const noVehicleDocs: CourierOnboardingState = {
+      ...skipped,
+      documentTypes: ["NATIONAL_ID_FRONT", "NATIONAL_ID_BACK"],
+    };
+    expect(isCourierStepComplete("verification", noVehicleDocs)).toBe(false);
+    expect(currentCourierOnboardingStep(noVehicleDocs)).toBe("verification");
+  });
+
+  it("does nothing until the skip is actually recorded", () => {
+    const unflagged: CourierOnboardingState = { ...skipped, verificationSkipped: false };
+    expect(isCourierStepComplete("verification", unflagged)).toBe(false);
+  });
+
+  it("still accepts a selfie that landed after the skip was recorded", () => {
+    expect(
+      isCourierVerificationComplete({ ...skipped, documentTypes: IDENTITY_AND_VEHICLE_DOCS }),
+    ).toBe(true);
+  });
+});
+
+describe("the seller-managed verification step", () => {
+  const sellerManaged = (state: CourierOnboardingState): CourierOnboardingState => ({
+    ...state,
+    registrationSource: "SELLER_MANAGED",
+  });
+
+  it("completes on the NIDA card and a live selfie alone", () => {
+    const bare: CourierOnboardingState = sellerManaged({
+      ...withAddress,
+      documentTypes: ["NATIONAL_ID_FRONT", "NATIONAL_ID_BACK", "SELFIE"],
+    });
+    expect(isCourierVerificationComplete(bare)).toBe(true);
+    expect(isCourierStepComplete("verification", bare)).toBe(true);
+  });
+
+  it("accepts the legacy single card image as the NIDA document", () => {
+    const legacy: CourierOnboardingState = sellerManaged({
+      ...withAddress,
+      documentTypes: ["NATIONAL_ID", "SELFIE"],
+    });
+    expect(isCourierVerificationComplete(legacy)).toBe(true);
+  });
+
+  it("still demands both identity items", () => {
+    const noSelfie: CourierOnboardingState = sellerManaged({
+      ...withAddress,
+      documentTypes: ["NATIONAL_ID_FRONT", "NATIONAL_ID_BACK"],
+    });
+    expect(isCourierVerificationComplete(noSelfie)).toBe(false);
+
+    const oneFace: CourierOnboardingState = sellerManaged({
+      ...withAddress,
+      documentTypes: ["NATIONAL_ID_FRONT", "SELFIE"],
+    });
+    expect(isCourierVerificationComplete(oneFace)).toBe(false);
+  });
+
+  it("asks nothing about vehicles, ownership or a driving licence", () => {
+    // Not even the vehicle row existing or not may matter: the two vetting items are the step.
+    const noVehicleNoLicence: CourierOnboardingState = sellerManaged({
+      ...withAddress,
+      documentTypes: ["NATIONAL_ID_FRONT", "NATIONAL_ID_BACK", "SELFIE"],
+      vehicle: null,
+      vehicleCount: 0,
+    });
+    expect(isCourierVerificationComplete(noVehicleNoLicence)).toBe(true);
+
+    const borrowedTruck: CourierOnboardingState = sellerManaged({
+      ...withAddress,
+      documentTypes: ["NATIONAL_ID_FRONT", "NATIONAL_ID_BACK", "SELFIE"],
+      vehicle: {
+        type: "TRUCK",
+        make: "",
+        model: "",
+        plateNumber: "",
+        ownerType: "OTHER_COMPANY",
+        ownerName: null,
+      },
+      vehicleCount: 1,
+    });
+    expect(isCourierVerificationComplete(borrowedTruck)).toBe(true);
+  });
+
+  it("hands the source through hasVerificationDocuments and keeps the default independent", () => {
+    expect(
+      hasVerificationDocuments(
+        ["NATIONAL_ID_FRONT", "NATIONAL_ID_BACK", "SELFIE"],
+        null,
+        null,
+        "SELLER_MANAGED",
+      ),
+    ).toBe(true);
+    expect(
+      hasVerificationDocuments(["NATIONAL_ID_FRONT", "NATIONAL_ID_BACK", "SELFIE"], null, null),
+    ).toBe(false);
+  });
+
+  it("leaves the independent route's demands untouched when the source is INDEPENDENT", () => {
+    const independent: CourierOnboardingState = {
+      ...withVerification,
+      registrationSource: "INDEPENDENT",
+    };
+    expect(isCourierVerificationComplete(independent)).toBe(true);
+
+    const independentNoVehicleDocs: CourierOnboardingState = {
+      ...independent,
+      documentTypes: ["NATIONAL_ID_FRONT", "NATIONAL_ID_BACK", "SELFIE"],
+    };
+    expect(isCourierVerificationComplete(independentNoVehicleDocs)).toBe(false);
+  });
+});

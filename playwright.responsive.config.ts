@@ -32,7 +32,7 @@ const HEIGHTS: Record<number, number> = {
 
 const heightFor = (width: number) => HEIGHTS[width] ?? (width >= 1920 ? 1440 : 900);
 
-const layoutMatch = /(?:(?:delivery|account|vendor)-responsive)\.spec\.ts/;
+const layoutMatch = /(?:(?:delivery|account|vendor|legal)-responsive)\.spec\.ts/;
 
 const portrait = WIDTHS.map((width) => ({
   name: `w${width}`,

@@ -10,6 +10,7 @@ import {
   COURIER_ONBOARDING_STEPS,
   isCourierStepComplete,
 } from "@/features/delivery/courier-onboarding";
+import { courierAcceptanceView } from "@/features/legal/acceptance-view";
 import { getServerI18n } from "@/i18n/server";
 import type { Translator } from "@/i18n/dictionary";
 import { requireCourierReviewAccess } from "@/server/auth/guards";
@@ -57,6 +58,10 @@ async function ReviewContent({
   };
 
   const submitted = row.applicationStatus !== "DRAFT";
+  // A courier employed by a seller is bound by the seller-managed document and an unattached one by the
+  // independent-agent document. Which of the two applies is read from their own profile, never asked of
+  // the browser, and the delivery company that may employ them is never accepted on anyone's behalf.
+  const acceptance = submitted ? null : await courierAcceptanceView(access.actor.id);
 
   return (
     <>
@@ -118,6 +123,7 @@ async function ReviewContent({
               lines: summaryLines(step.id, row, t),
             }))}
             documents={row.documentTypes.map((type) => t(`delivery.documentTypes.${type}`))}
+            acceptance={acceptance?.controls ?? []}
           />
         </div>
       )}

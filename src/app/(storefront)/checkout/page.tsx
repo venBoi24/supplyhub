@@ -183,6 +183,10 @@ async function CheckoutContent() {
             </p>
           </div>
 
+          <p className="mt-4 text-xs leading-5 text-muted-foreground">
+            {t("delivery.buyer.feePayDirect")}
+          </p>
+
           <p className="mt-5 flex items-start gap-2 text-xs leading-5 text-muted-foreground">
             <Lock className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
             {t("checkout.sandboxNote")}

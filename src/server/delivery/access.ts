@@ -82,10 +82,29 @@ export function canReviewDeliveryApplications(viewer: ViewerContext): boolean {
 
 export function canReadPrivateDocument(
   viewer: ViewerContext,
-  resource: { courierUserId: string | null; companyUserId: string | null },
+  resource: {
+    courierUserId: string | null;
+    companyUserId: string | null;
+    /**
+     * Present for courier documents: the sellers holding a live claim on a seller-managed
+     * driver (the stamped owner after activation, plus the pending link before it) may read
+     * their driver's vetting captures (NIDA and selfie) — that is what reviewing them means.
+     * Nothing else opens: an independent courier's documents stay admin-and-self only.
+     */
+    courierVendorIds?: readonly string[];
+    courierRegistrationSource?: string | null;
+  },
 ): boolean {
   if (viewer.role === "ADMIN") return true;
   if (resource.courierUserId && viewer.userId === resource.courierUserId) return true;
   if (resource.companyUserId && viewer.userId === resource.companyUserId) return true;
+  if (
+    viewer.role === "VENDOR" &&
+    viewer.vendorId !== null &&
+    resource.courierRegistrationSource === "SELLER_MANAGED" &&
+    (resource.courierVendorIds ?? []).includes(viewer.vendorId)
+  ) {
+    return true;
+  }
   return false;
 }

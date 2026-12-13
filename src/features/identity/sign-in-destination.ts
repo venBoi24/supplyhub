@@ -5,6 +5,7 @@ export function getPostSignInDestination(
   nextPath: string | undefined,
   role: "CUSTOMER" | "VENDOR" | "ADMIN" | "COURIER" | "DELIVERY_COMPANY" | null | undefined,
   vendorStatus: VendorStatus | null | undefined,
+  hasCourierProfile = false,
 ): string {
   if (role === "ADMIN") {
     if (nextPath) {
@@ -62,6 +63,13 @@ export function getPostSignInDestination(
     return "/vendor";
   }
 
+  // Same reasoning as the seller row above: the COURIER role only lands when the application is
+  // submitted, so a buyer whose courier registration is in flight belongs in `/courier`, which
+  // forwards them to the step that finishes it.
+  if (hasCourierProfile) {
+    return "/courier";
+  }
+
   return "/account";
 }
 
@@ -94,5 +102,5 @@ export function getSocialSignInDestination(input: {
     return safeNextPath(next, "/vendor/onboarding");
   }
 
-  return getPostSignInDestination(next, role, vendorStatus);
+  return getPostSignInDestination(next, role, vendorStatus, input.hasCourierProfile);
 }

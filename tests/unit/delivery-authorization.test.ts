@@ -147,4 +147,57 @@ describe("delivery authorization: private resources", () => {
       }),
     ).toBe(true);
   });
+
+  it("admits the owning seller for their seller-managed driver's documents only", () => {
+    const managed = {
+      courierUserId: "courier-user",
+      companyUserId: null,
+      courierVendorIds: ["vendor-1"],
+      courierRegistrationSource: "SELLER_MANAGED",
+    };
+
+    // The owning seller is the reviewer of their own driver's NIDA and selfie.
+    expect(canReadPrivateDocument(viewer({ role: "VENDOR", vendorId: "vendor-1" }), managed)).toBe(
+      true,
+    );
+
+    // Before activation the profile owner is still null, so the live pending link is what
+    // carries the claim — same answer for the seller who created the account.
+    expect(
+      canReadPrivateDocument(viewer({ role: "VENDOR", vendorId: "vendor-1" }), {
+        ...managed,
+        courierVendorIds: ["vendor-1"],
+      }),
+    ).toBe(true);
+
+    // Seller-to-seller isolation, and no seller reading an independent applicant's identity.
+    expect(canReadPrivateDocument(viewer({ role: "VENDOR", vendorId: "vendor-2" }), managed)).toBe(
+      false,
+    );
+    expect(
+      canReadPrivateDocument(viewer({ role: "VENDOR", vendorId: "vendor-1" }), {
+        ...managed,
+        courierVendorIds: [],
+        courierRegistrationSource: "INDEPENDENT",
+      }),
+    ).toBe(false);
+
+    // A cancelled or removed claim leaves no live link, so no seller may read the captures.
+    expect(
+      canReadPrivateDocument(viewer({ role: "VENDOR", vendorId: "vendor-1" }), {
+        ...managed,
+        courierVendorIds: [],
+      }),
+    ).toBe(false);
+
+    // The pre-existing resource shape keeps its exact old behavior.
+    expect(
+      canReadPrivateDocument(viewer({ role: "VENDOR", vendorId: "vendor-1" }), {
+        courierUserId: "courier-user",
+        companyUserId: null,
+      }),
+    ).toBe(false);
+    expect(canReadPrivateDocument(viewer({ userId: "courier-user" }), managed)).toBe(true);
+    expect(canReadPrivateDocument(viewer({ role: "ADMIN" }), managed)).toBe(true);
+  });
 });

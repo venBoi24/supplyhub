@@ -620,6 +620,6 @@ describe("pinned mobile bars", () => {
   it("puts the reservation on the element that wraps the admin content", () => {
     expect(layout).toContain("<AdminHeader");
     expect(layout).toContain("<AdminBottomNav");
-    expect(layout).toMatch(/<main className="bottom-nav-clearance/);
+    expect(layout).toMatch(/<main className="[^"]*\bbottom-nav-clearance\b/);
   });
 });

@@ -12,6 +12,14 @@ import {
 } from "@/features/vendors/onboarding";
 import { canReadStudio } from "@/features/vendors/verification";
 import {
+  canOpenVerificationStep,
+  currentVerificationFlowStep,
+  evaluateVerificationProgress,
+  verificationStepHref,
+  type VerificationFlowStep,
+} from "@/features/vendors/verification";
+import { getVendorVerificationPack } from "@/features/vendors/queries";
+import {
   canOpenCourierStep,
   courierOnboardingHref,
   currentCourierOnboardingStep,
@@ -206,12 +214,61 @@ export async function requireOnboardingAccess(
   return { actor, vendor };
 }
 
+/**
+ * Access rule for one page of step four.
+ *
+ * The question is asked in two halves on purpose. `requireOnboardingAccess()` decides whether the
+ * verification step is open at all — an approved-and-verified shop has no business here, and a pack
+ * with the review team belongs on the in-review page. This function then decides which capture of it
+ * may be read, from the same `vendor_documents` rows the progress bar counts, so typing
+ * `/vendor/onboarding/verification/selfie` cannot skip a national ID that was never photographed.
+ *
+ * Both halves read persisted facts, never a query string: the seller who closes a tab mid-capture,
+ * loses a phone, or finishes on a different device is returned to the first capture genuinely owed.
+ */
+export async function requireVerificationStepAccess(
+  step: VerificationFlowStep,
+  returnTo = verificationStepHref(step),
+) {
+  const access = await requireOnboardingAccess("verification", returnTo);
+  const { actor, vendor } = access;
+  const pack = await getVendorVerificationPack(actor.id);
+
+  if (!vendor || !pack) {
+    // No shop row means no captures can exist. The company step is what creates the row, and the
+    // outer guard has already sent an eligible applicant there.
+    redirect("/vendor/onboarding/company");
+  }
+
+  const progress = evaluateVerificationProgress(pack.documents, pack);
+  const resume = currentVerificationFlowStep(progress);
+
+  if (!canOpenVerificationStep(step, progress)) {
+    redirect(verificationStepHref(resume));
+  }
+
+  return { actor, vendor, pack, progress, resume };
+}
+
 export async function requireCourier(
   nextPath = "/courier",
 ): Promise<{ actor: Actor; courierId: string }> {
   const actor = await requireActor(nextPath);
 
   if (actor.role !== "COURIER") {
+    // A buyer who already started courier registration keeps a courier row and only gains
+    // the COURIER role when they submit it: send them back to the step that finishes the
+    // registration instead of a dead end that reads as "no access".
+    if (actor.role === "CUSTOMER") {
+      const row = await loadCourierOnboardingRow(actor.id);
+      if (row) {
+        redirect(
+          courierOnboardingHref(
+            row.applicationStatus === "DRAFT" ? courierResumeStep(row) : "review",
+          ),
+        );
+      }
+    }
     redirect("/account?denied=courier");
   }
 
@@ -278,8 +335,8 @@ export async function requireCourierReviewAccess() {
  * Read access to the courier registration surface.
  *
  * `returnTo` lets the verification page keep a scanned handoff token inside the sign-in destination,
- * so a phone that walks away from a desk with a QR has nothing but `?handoff=` to identify itself,
- * and the token must survive the login redirect to still be spendable.
+ * exactly like the seller selfie step: a phone that walks away from a desk with a QR has nothing but
+ * `?handoff=` to identify itself, so the token must survive the login redirect to still be spendable.
  */
 export async function requireCourierOnboardingAccess(
   step: CourierOnboardingStep,

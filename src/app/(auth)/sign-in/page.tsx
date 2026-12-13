@@ -7,6 +7,7 @@ import { AuthModeToggle } from "@/components/auth/auth-mode-toggle";
 import { AuthFormSkeleton } from "@/components/auth/auth-skeleton";
 import { SignInForm } from "@/components/auth/sign-in-form";
 import { SocialSignInButtons } from "@/components/auth/social-sign-in-buttons";
+import { ScrubHandoffNext } from "@/components/auth/scrub-handoff-next";
 import { Notice } from "@/components/ui/notice";
 import { getServerI18n } from "@/i18n/server";
 import { safeNextPath } from "@/lib/security/safe-redirect";
@@ -70,6 +71,9 @@ async function SignInContent({
 
   return (
     <>
+      {/* The render has already read a handoff token from `next` into the form; keep it out of history. */}
+      {next ? <ScrubHandoffNext /> : null}
+
       <AuthModeToggle active="sign-in" className="mb-6" />
 
       <AuthIntro
@@ -92,12 +96,7 @@ async function SignInContent({
 
       <SignInForm next={next} />
 
-      <SocialSignInButtons
-        providers={socialProviders}
-        next={next}
-        showHint
-        className="mt-8"
-      />
+      <SocialSignInButtons providers={socialProviders} next={next} showHint className="mt-8" />
 
       <div className="mt-6 space-y-2 text-sm text-muted-foreground">
         <p>{t("auth.rejectedNote")}</p>

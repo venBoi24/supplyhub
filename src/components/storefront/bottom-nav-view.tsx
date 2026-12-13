@@ -7,6 +7,7 @@ import {
   House,
   LogOut,
   Package,
+  Scale,
   Settings,
   ShoppingCart,
   Store,
@@ -130,6 +131,8 @@ export function BottomNavView({
       label: t("account.shell.settings"),
       icon: Settings,
     },
+    // Public reading material: a guest is sent to sign-in for an account page, never for this one.
+    { href: "/legal", label: t("account.shell.legal"), icon: Scale },
   ];
 
   return (

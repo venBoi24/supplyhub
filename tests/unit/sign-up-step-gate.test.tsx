@@ -15,6 +15,7 @@ vi.mock("@/components/auth/social-sign-in-buttons", () => ({
 vi.mock("@/features/identity/actions", () => ({
   signUpAction: async () => ({ status: "idle" }),
 }));
+vi.mock("@/features/legal/actions", () => ({ acceptLegalDocumentsAction: vi.fn() }));
 
 import { SignUpForm } from "@/components/auth/sign-up-form";
 

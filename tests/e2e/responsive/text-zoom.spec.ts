@@ -10,6 +10,7 @@ import { openPage, type LayoutTarget } from "./pages";
 
 const PAGES: LayoutTarget[] = [
   { name: "courier-sign-up-wizard", path: "/sign-up?accountType=COURIER", captured: false },
+  { name: "vendor-register-account", path: "/vendor/register/account", captured: false },
   { name: "courier-dashboard", path: "/courier", captured: true },
   { name: "admin-delivery", path: "/admin/delivery", captured: true },
 ];

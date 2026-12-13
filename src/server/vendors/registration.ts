@@ -2,12 +2,18 @@ import "server-only";
 
 import { slugifyCompanyName } from "@/features/vendors/onboarding";
 import { getDatabase } from "@/server/db/client";
+import { recordRegistrationAcceptance } from "@/server/legal/acceptance";
 
 export interface CreateSellerAccountInput {
   readonly name: string;
   readonly email: string;
   readonly phone: string | null;
   readonly passwordHash: string;
+  /** The tick beside the seller documents. Nothing else about the acceptance comes from the form. */
+  readonly affirmed: boolean;
+  readonly locale: string;
+  /** Taken from the server clock in the request, shared with any other write in this submission. */
+  readonly acceptedAt: Date;
 }
 
 export interface SellerAccountRecord {
@@ -48,7 +54,8 @@ export async function reserveProvisionalSlug(base: string): Promise<string> {
  * step instead of falling back to the buyer account page.
  *
  * One transaction means a half-written applicant cannot exist: if the application row fails, the
- * login account is not created either.
+ * login account is not created either. The seller acceptance is written inside the same transaction, so
+ * there is no seller application in the database that the person did not agree to bind themselves by.
  */
 export async function createSellerAccount(
   input: CreateSellerAccountInput,
@@ -80,6 +87,18 @@ export async function createSellerAccount(
         status: "ONBOARDING",
       },
       select: { id: true, slug: true },
+    });
+
+    // In the same transaction, so a seller application cannot exist without the agreement that
+    // created it, and an agreement cannot exist without the application. The capacity is the row just
+    // written, not a claim from the form, and nothing is written at all while the pack is unpublished.
+    await recordRegistrationAcceptance(transaction, {
+      subjectReference: user.id,
+      flow: "SELLER_SIGN_UP",
+      locale: input.locale,
+      acceptedAt: input.acceptedAt,
+      links: { vendorId: vendor.id },
+      affirmed: input.affirmed,
     });
 
     return { userId: user.id, vendorId: vendor.id, slug: vendor.slug };

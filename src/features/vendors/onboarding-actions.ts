@@ -26,6 +26,9 @@ import { AUTH_RATE_LIMITS } from "@/server/security/auth-rate-limits";
 import { consumeRateLimits } from "@/server/security/rate-limit";
 
 import { firstFieldErrors, formValue, type FormState } from "@/features/identity/form-state";
+import { isAffirming, legalAcceptanceViewForFlow } from "@/features/legal/acceptance-view";
+import { LEGAL_ACCEPTANCE_FIELD } from "@/features/legal/ticks";
+import { recordAcceptanceDecline, recordRegistrationAcceptance } from "@/server/legal/acceptance";
 
 import { currentOnboardingStep, onboardingHref, slugifyCompanyName } from "./onboarding";
 import {
@@ -317,7 +320,7 @@ export async function submitSellerVerificationAction(
   formData: FormData,
 ): Promise<FormState> {
   const actor = await getSessionActor();
-  const { t } = await getServerI18n();
+  const { t, locale } = await getServerI18n();
 
   if (!actor) {
     redirect("/sign-in?next=%2Fvendor%2Fonboarding%2Fverification");
@@ -398,6 +401,31 @@ export async function submitSellerVerificationAction(
     )
     .map((document) => document.id);
 
+  // Seller terms bind the account in the seller's own name, which is what this submission asks to be
+  // reviewed as. The tick is read against the documents the server computed for this vendor, and a
+  // submission that leaves one out is not sent at all rather than sent unagreed (§10 row 3).
+  const acceptance = await legalAcceptanceViewForFlow(
+    "SELLER_VERIFICATION",
+    { vendorId: row.id },
+    actor.id,
+  );
+  const affirmed = isAffirming(acceptance, formData);
+
+  if (acceptance.controls.length > 0 && !affirmed) {
+    // The account exists, so the refusal is worth keeping: what was asked and that it was not agreed to.
+    await recordAcceptanceDecline({
+      subjectReference: actor.id,
+      documentCodes: acceptance.controls.map((control) => control.code),
+      source: "SELLER_VERIFICATION",
+    });
+
+    return {
+      status: "error",
+      message: t("legal.acceptMissingTick"),
+      fieldErrors: { [LEGAL_ACCEPTANCE_FIELD]: t("legal.acceptMissingTick") },
+    };
+  }
+
   const now = new Date();
 
   try {
@@ -442,6 +470,18 @@ export async function submitSellerVerificationAction(
             })),
           resubmission: row.verificationSubmittedAt !== null,
         },
+      });
+
+      // Inside the same transaction as the submission it authorises: while the pack is unpublished the
+      // writer records nothing, and once it is published there cannot be a verification queue that the
+      // seller did not agree to bind themselves by.
+      await recordRegistrationAcceptance(transaction, {
+        subjectReference: actor.id,
+        flow: "SELLER_VERIFICATION",
+        locale,
+        acceptedAt: now,
+        links: { vendorId: row.id },
+        affirmed,
       });
     });
   } catch (error) {

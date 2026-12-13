@@ -54,4 +54,8 @@ export const AUTH_RATE_LIMITS = {
   paymentStatusByUser: { limit: 120, windowMs: 10 * 60 * 1000 },
   refundByAdmin: { limit: 20, windowMs: 10 * 60 * 1000 },
   payoutByAdmin: { limit: 20, windowMs: 10 * 60 * 1000 },
+  // Legal acceptance is authenticated, tiny in volume (a person accepts each document once per
+  // version per capacity) and append-only, so the budget only has to outpace somebody scripting
+  // inserts against the table.
+  legalAcceptanceByUser: { limit: 12, windowMs: 60 * 60 * 1000 },
 } satisfies Record<string, RateLimitRule>;

@@ -5,6 +5,7 @@ import {
   Heart,
   LayoutGrid,
   Package,
+  Scale,
   Settings,
   ShoppingCart,
   type LucideIcon,
@@ -62,6 +63,8 @@ export const ACCOUNT_NAV_ITEMS: readonly AccountNavItem[] = [
     icon: Settings,
     bottomBar: true,
   },
+  // The document pack is public, so it belongs on the desktop rail but never in the five-target bar.
+  { href: "/legal", labelKey: "account.shell.legal", icon: Scale },
 ];
 
 function isActive(pathname: string, item: AccountNavItem): boolean {
