@@ -441,7 +441,7 @@ describe("courier application review", () => {
     expect(state.db.$transaction).not.toHaveBeenCalled();
   });
 
-  it("still demands a live selfie while the deferred-skip column is not migrated", async () => {
+  it("lets the administrator decide when the selfie was explicitly deferred", async () => {
     state.db.application.courier.verificationSkippedAt = new Date("2026-12-13T09:00:00.000Z");
     state.db.application.documents = state.db.application.documents.filter(
       (document: any) => document.type !== "SELFIE",
@@ -449,12 +449,12 @@ describe("courier application review", () => {
 
     const result = await reviewCourierApplication("application-1", "admin-user-1", "APPROVED");
 
-    expect(result).toMatchObject({
-      ok: false,
-      error: "approval_documents_not_approved",
-      blocking: [expect.objectContaining({ type: "SELFIE", outcome: "MISSING", status: null })],
-    });
-    expect(state.db.$transaction).not.toHaveBeenCalled();
+    // The deferral was recorded by the applicant and audited; the slot reports SKIPPED, and the
+    // administrator still makes the decision — this is not an automatic approval.
+    expect(result).toEqual({ ok: true });
+    expect(state.db.courierProfile.update).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ status: "APPROVED" }) }),
+    );
   });
 
   it("still refuses a deferred-selfie application whose other captures are unapproved", async () => {

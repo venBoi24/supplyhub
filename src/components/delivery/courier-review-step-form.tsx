@@ -5,6 +5,7 @@ import { useActionState } from "react";
 import { CourierStepActions } from "@/components/delivery/courier-step-actions";
 import { Field } from "@/components/ui/field";
 import { FormMessage } from "@/components/ui/form-message";
+import { Notice } from "@/components/ui/notice";
 import { courierReviewStepAction } from "@/features/delivery/courier-onboarding-actions";
 import { initialFormState } from "@/features/identity/form-state";
 import { LegalAcceptanceChecks } from "@/features/legal/legal-acceptance-form";
@@ -31,15 +32,19 @@ export function CourierReviewStepForm({
   sections,
   documents,
   acceptance = [],
+  missingStep = null,
 }: {
   sections: CourierReviewSection[];
   documents: string[];
   /** Computed on the server from the applicant's own profile: which delivery pack binds them. */
   acceptance?: readonly LegalAcceptanceControl[];
+  /** The first step still incomplete, named so the applicant knows exactly what to finish. */
+  missingStep?: { href: string; label: string } | null;
 }) {
   const t = useT();
   const [state, action] = useActionState(courierReviewStepAction, initialFormState);
   const errors = state.fieldErrors;
+  const canSubmit = missingStep === null;
 
   return (
     <form action={action} className="space-y-6">
@@ -130,9 +135,19 @@ export function CourierReviewStepForm({
 
       <p className="text-xs leading-5 text-muted-foreground">{t("auth.courierAccountNote")}</p>
 
+      {missingStep ? (
+        <Notice tone="warning">
+          {t("delivery.courierOnboarding.errors.stepIncomplete", { step: missingStep.label })}{" "}
+          <a href={missingStep.href} className="font-semibold underline underline-offset-4">
+            {t("delivery.courierOnboarding.editStep", { step: missingStep.label })}
+          </a>
+        </Notice>
+      ) : null}
+
       <CourierStepActions
         backHref="/courier/register/service"
-        submitLabel={t("delivery.courierOnboarding.submit")}
+        submitHidden={!canSubmit}
+        submitLabel={t("delivery.courierOnboarding.confirmSubmit")}
         pendingLabel={t("delivery.courierOnboarding.submitting")}
       />
     </form>

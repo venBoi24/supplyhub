@@ -1450,6 +1450,7 @@ export async function listAdminCourierApplications(filter: AdminCourierApplicati
           district: true,
           licenceNumber: true,
           licenceClass: true,
+          verificationSkippedAt: true,
           vehicles: {
             where: { active: true },
             orderBy: { createdAt: "desc" },
@@ -1491,6 +1492,7 @@ export async function loadAdminCourierApplication(courierId: string) {
       availability: true,
       status: true,
       registrationSource: true,
+      verificationSkippedAt: true,
       identityConfirmedAt: true,
       createdAt: true,
       user: { select: { id: true, email: true, name: true, status: true } },

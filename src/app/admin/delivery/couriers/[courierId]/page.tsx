@@ -66,6 +66,7 @@ async function CourierDetailContent({
     documents,
     vehicleType: liveVehicle?.type ?? null,
     ownerType: liveVehicle?.ownerType ?? null,
+    selfieSkipped: Boolean(courier.verificationSkippedAt),
   });
   const sellerName = courier.vendor?.companyName || courier.vendor?.name || null;
   const extraDocuments = documentTypeViews(documents, t);

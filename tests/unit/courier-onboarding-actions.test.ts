@@ -20,6 +20,7 @@ const state = vi.hoisted(() => ({
   deliverEmail: vi.fn(),
   notifyUser: vi.fn(),
   onboardingAccess: vi.fn(),
+  reviewAccess: vi.fn(),
   requireActor: vi.fn(),
 }));
 
@@ -52,6 +53,7 @@ vi.mock("@/server/db/client", () => ({ getDatabase: () => state.db }));
 vi.mock("@/server/auth/guards", () => ({
   requireActor: state.requireActor,
   requireCourierOnboardingAccess: state.onboardingAccess,
+  requireCourierReviewAccess: state.reviewAccess,
 }));
 
 vi.mock("@/server/security/rate-limit", () => ({
@@ -151,7 +153,8 @@ beforeEach(() => {
   state.actor = { id: "user-1", email: "delivery.test@supplyhub.local", role: "CUSTOMER" };
   state.row = draftRow();
   state.requireActor.mockResolvedValue(state.actor);
-  state.onboardingAccess.mockResolvedValue({ actor: state.actor, row: state.row });
+  state.onboardingAccess.mockImplementation(async () => ({ actor: state.actor, row: state.row }));
+  state.reviewAccess.mockImplementation(async () => ({ actor: state.actor, row: state.row }));
   state.createProfile.mockResolvedValue({ ok: true });
   state.submitApplication.mockResolvedValue({ ok: true });
   state.hashPassword.mockResolvedValue("argon2-digest");
@@ -479,6 +482,8 @@ describe("courierReviewStepAction", () => {
   }
 
   it("asks for the confirmation instead of bouncing the applicant somewhere else", async () => {
+    state.row = draftRow({ serviceAreaCount: 2 });
+
     const result = await courierReviewStepAction({ status: "idle" }, reviewForm(null));
 
     expect(result.status).toBe("error");
@@ -494,8 +499,31 @@ describe("courierReviewStepAction", () => {
 
     expect(result.status).toBe("error");
     expect(result.message).toBe("delivery.courierOnboarding.errors.stepIncomplete");
+    expect(result.fieldErrors?.["/courier/register/verification"]).toBe(
+      "delivery.courierOnboarding.errors.stepIncompleteShort",
+    );
     expect(result.values?.consent).toBe("true");
     expect(state.submitApplication).not.toHaveBeenCalled();
+    // The step gate that bounces a page is exactly what used to swallow this answer: the action
+    // must stay readable from the review page and explain the gap in place.
+    expect(state.onboardingAccess).not.toHaveBeenCalled();
+  });
+
+  it("accepts an explicitly deferred selfie instead of deadlocking the application", async () => {
+    state.row = draftRow({
+      documentTypes: ["NATIONAL_ID", "DRIVING_LICENCE", "VEHICLE_PHOTO", "VEHICLE_REGISTRATION"],
+      verificationSkippedAt: new Date("2026-12-13T09:00:00.000Z"),
+      serviceAreaCount: 2,
+    });
+
+    await expect(courierReviewStepAction({ status: "idle" }, reviewForm("true"))).rejects.toThrow(
+      "redirect:/courier/register/review?submitted=1",
+    );
+
+    expect(state.submitApplication).toHaveBeenCalledWith(
+      "courier-1",
+      expect.objectContaining({ actorId: "user-1" }),
+    );
   });
 
   it("submits the application and promotes the account to a courier", async () => {

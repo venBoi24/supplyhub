@@ -14,18 +14,23 @@ export function CourierStepActions({
   backHref,
   submitLabel,
   pendingLabel,
+  submitHidden = false,
 }: {
   backHref: string | null;
   submitLabel?: string;
   pendingLabel?: string;
+  /** The review page holds the submit back until every step is genuinely complete. */
+  submitHidden?: boolean;
 }) {
   const t = useT();
 
   return (
     <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
-      <SubmitButton pendingLabel={pendingLabel ?? t("common.saving")} className="w-auto">
-        {submitLabel ?? t("delivery.courierOnboarding.continue")}
-      </SubmitButton>
+      {submitHidden ? null : (
+        <SubmitButton pendingLabel={pendingLabel ?? t("common.saving")} className="w-auto">
+          {submitLabel ?? t("delivery.courierOnboarding.continue")}
+        </SubmitButton>
+      )}
       {backHref ? (
         <a
           href={backHref}

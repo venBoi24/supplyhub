@@ -141,6 +141,7 @@ function ApplicationRow({
     documents: application.documents,
     vehicleType: liveVehicle?.type ?? null,
     ownerType: liveVehicle?.ownerType ?? null,
+    selfieSkipped: Boolean(courier.verificationSkippedAt),
   });
   const href = `/admin/delivery/couriers/${courier.id}`;
 

@@ -27,7 +27,11 @@ import { recordAcceptanceDecline } from "@/server/legal/acceptance";
 import { hashPassword } from "@/server/auth/password";
 import { signIn } from "@/server/auth/config";
 import { getDatabase } from "@/server/db/client";
-import { requireActor, requireCourierOnboardingAccess } from "@/server/auth/guards";
+import {
+  requireActor,
+  requireCourierOnboardingAccess,
+  requireCourierReviewAccess,
+} from "@/server/auth/guards";
 import {
   courierStateOf,
   isCourierUniqueError,
@@ -530,25 +534,19 @@ export async function courierReviewStepAction(
   formData: FormData,
 ): Promise<FormState> {
   const { t, locale } = await getServerI18n();
-  const { actor } = await requireCourierOnboardingAccess("service");
-
-  if (formValue(formData, "consent") !== "true") {
-    return {
-      status: "error",
-      message: t("delivery.courierOnboarding.errors.consentRequired"),
-      values: { consent: "" },
-    };
-  }
-
-  const row = await loadCourierOnboardingRow(actor.id);
-  const state = courierStateOf(row);
-  const firstIncomplete = COURIER_ONBOARDING_STEPS.find(
-    (entry) => !isCourierStepComplete(entry.id, state),
-  );
+  // The review page is deliberately readable while a step is incomplete, so this action must not
+  // sit behind the step gate: that guard redirects to the missing step, which turned "Confirm and
+  // submit" into a silent bounce. Completeness is still enforced below, from the persisted row.
+  const { actor, row } = await requireCourierReviewAccess();
 
   if (!row?.applicationId || !row.courierId) {
     return { status: "error", message: t("delivery.courierOnboarding.errors.noApplication") };
   }
+
+  const state = courierStateOf(row);
+  const firstIncomplete = COURIER_ONBOARDING_STEPS.find(
+    (entry) => !isCourierStepComplete(entry.id, state),
+  );
 
   if (firstIncomplete) {
     // Saying which step is missing beats a silent bounce: the applicant can see the gap.
@@ -558,10 +556,18 @@ export async function courierReviewStepAction(
         step: t(firstIncomplete.labelKey),
       }),
       fieldErrors: {
-        [firstIncomplete.id]: t("delivery.courierOnboarding.errors.stepIncompleteShort"),
+        [firstIncomplete.href]: t("delivery.courierOnboarding.errors.stepIncompleteShort"),
       },
       // The tick was honest; only the missing step was the problem.
-      values: { consent: "true" },
+      values: { consent: formValue(formData, "consent") === "true" ? "true" : "" },
+    };
+  }
+
+  if (formValue(formData, "consent") !== "true") {
+    return {
+      status: "error",
+      message: t("delivery.courierOnboarding.errors.consentRequired"),
+      values: { consent: "" },
     };
   }
 

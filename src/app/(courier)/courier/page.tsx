@@ -116,17 +116,23 @@ async function CourierContent() {
   const sellerName = profile.vendor?.companyName || profile.vendor?.name || null;
   const submitted = Boolean(application?.submittedAt);
   const inReview = stage !== "rejected" && stage !== "resubmission";
+  // A DRAFT is not "pending": nobody is reviewing it yet, and the applicant still owns the next
+  // move. Naming that clearly — and linking straight to the page that finishes it — is what keeps
+  // a half-finished registration from sitting silently.
+  const unfinished = stage === "draft" && !submitted;
   const lockedTitle = !inReview
     ? t("delivery.courier.rejectedTitle")
-    : sellerManaged && !submitted
+    : unfinished
       ? t("delivery.courier.finishApplicationTitle")
       : sellerManaged
         ? t("delivery.courier.managedReviewTitle")
         : t("delivery.courier.offersLockedTitle");
   const lockedBody = !inReview
     ? (reviewNote ?? t("delivery.courier.offersLockedBody"))
-    : sellerManaged && !submitted
-      ? t("delivery.courier.finishApplicationBody")
+    : unfinished
+      ? sellerManaged
+        ? t("delivery.courier.finishApplicationBody")
+        : t("delivery.courier.finishIndependentBody")
       : sellerManaged
         ? t("delivery.courier.managedReviewBody", { seller: sellerName ?? "" })
         : t("delivery.courier.offersLockedBody");
@@ -337,7 +343,8 @@ async function CourierContent() {
             </div>
           ) : (
             <p className="border-t border-border px-4 py-4 text-xs leading-5 text-muted-foreground">
-              {t("delivery.courier.pendingHint")} {t("delivery.courier.availabilityLocked")}
+              {unfinished ? t("delivery.courier.draftHint") : t("delivery.courier.pendingHint")}{" "}
+              {t("delivery.courier.availabilityLocked")}
             </p>
           )}
 
@@ -582,7 +589,7 @@ async function CourierContent() {
                 <div className="min-w-0">
                   <p className="text-xs font-medium">{lockedTitle}</p>
                   <p className="mt-1 text-xs leading-5 text-muted-foreground">{lockedBody}</p>
-                  {inReview && sellerManaged && !submitted ? (
+                  {unfinished ? (
                     <Button asChild variant="secondary" size="sm" className="mt-3">
                       <Link href="/courier/register/review">
                         {t("delivery.courier.submitApplication")}

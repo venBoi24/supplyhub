@@ -11,6 +11,7 @@ import { PageShell } from "@/components/storefront/page-shell";
 import { Skeleton } from "@/components/ui/skeleton";
 import { countUnreadAccountNotifications } from "@/features/account/notifications";
 import { getAccountProfile } from "@/features/identity/queries";
+import { courierWorkspaceFor } from "@/server/auth/policies";
 import { requireActor } from "@/server/auth/guards";
 
 /**
@@ -21,6 +22,16 @@ import { requireActor } from "@/server/auth/guards";
  */
 export default async function AccountLayout({ children }: LayoutProps<"/account">) {
   const actor = await requireActor("/account");
+
+  // The buyer account surface is not a courier's home. A signed-in delivery person always belongs
+  // in the courier workspace — a pending or unsubmitted applicant included, where `/courier`
+  // shows a locked dashboard and the step that finishes the application rather than buyer panels.
+  // Enforced here, on the server, so a bookmark or a stale post-login `next` cannot reopen it.
+  const courierWorkspace = courierWorkspaceFor(actor.role);
+  if (courierWorkspace) {
+    redirect(courierWorkspace);
+  }
+
   const profile = await getAccountProfile(actor.id);
 
   if (!profile) {

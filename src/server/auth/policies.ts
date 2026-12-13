@@ -22,6 +22,15 @@ export function isApprovedCourier(actor: Actor | null): boolean {
   return actor.role === "COURIER";
 }
 
+/**
+ * The workspace a delivery person owns. The buyer account surface redirects here, so a courier
+ * session — including one whose application is still DRAFT — can never render buyer panels, no
+ * matter which `next` a sign-in link carried or how old a bookmark is.
+ */
+export function courierWorkspaceFor(role: Actor["role"] | null | undefined): string | null {
+  return role === "COURIER" ? "/courier" : null;
+}
+
 export function isApprovedDeliveryCompany(actor: Actor | null): boolean {
   if (!isActiveActor(actor)) return false;
   return actor.role === "DELIVERY_COMPANY";

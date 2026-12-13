@@ -481,6 +481,7 @@ export async function reviewCourierApplication(
         select: {
           userId: true,
           registrationSource: true,
+          verificationSkippedAt: true,
           vehicles: {
             where: { active: true },
             orderBy: { createdAt: "desc" },
@@ -516,8 +517,10 @@ export async function reviewCourierApplication(
             documents: app.documents,
             vehicleType: app.courier.vehicles[0]?.type ?? null,
             ownerType: app.courier.vehicles[0]?.ownerType ?? null,
-            // The deferred-selfie waiver stays dormant until `verification_skipped_at` is
-            // migrated onto the database; a live selfie capture remains mandatory to approve.
+            // An applicant who explicitly deferred the live selfie was recorded at that moment,
+            // with an audit entry, and the slot is reported as SKIPPED rather than missing. The
+            // administrator still makes the decision; nothing here approves on its own.
+            selfieSkipped: Boolean(app.courier.verificationSkippedAt),
           });
     if (!readiness.ready) {
       return {

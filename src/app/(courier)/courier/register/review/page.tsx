@@ -58,6 +58,11 @@ async function ReviewContent({
   };
 
   const submitted = row.applicationStatus !== "DRAFT";
+  // The final action is only offered once the server agrees every step is finished; the same
+  // check runs again inside the submit action, so a crafted post cannot skip a step either.
+  const missingStep = submitted
+    ? null
+    : (COURIER_ONBOARDING_STEPS.find((step) => !isCourierStepComplete(step.id, state)) ?? null);
   // A courier employed by a seller is bound by the seller-managed document and an unattached one by the
   // independent-agent document. Which of the two applies is read from their own profile, never asked of
   // the browser, and the delivery company that may employ them is never accepted on anyone's behalf.
@@ -124,6 +129,9 @@ async function ReviewContent({
             }))}
             documents={row.documentTypes.map((type) => t(`delivery.documentTypes.${type}`))}
             acceptance={acceptance?.controls ?? []}
+            missingStep={
+              missingStep ? { href: missingStep.href, label: t(missingStep.labelKey) } : null
+            }
           />
         </div>
       )}

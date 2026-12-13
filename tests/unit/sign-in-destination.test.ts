@@ -47,6 +47,12 @@ describe("getPostSignInDestination", () => {
     );
   });
 
+  it("keeps a courier out of the buyer account whatever the next path asked for", () => {
+    expect(getPostSignInDestination("/account", "COURIER", null)).toBe("/courier");
+    expect(getPostSignInDestination("/account/orders", "COURIER", null)).toBe("/courier");
+    expect(getPostSignInDestination("/cart", "COURIER", null)).toBe("/courier");
+  });
+
   it("sends administrators to the admin dashboard", () => {
     expect(getPostSignInDestination(undefined, "ADMIN", null)).toBe("/admin");
   });

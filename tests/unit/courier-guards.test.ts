@@ -39,6 +39,7 @@ vi.mock("@/server/db/client", () => ({
 }));
 
 import { requireAdmin, requireApprovedCourier, requireCourier } from "@/server/auth/guards";
+import { courierWorkspaceFor } from "@/server/auth/policies";
 
 const courierActor: Actor = {
   id: "courier-user-1",
@@ -147,5 +148,19 @@ describe("administrator review access", () => {
     state.actor = { ...courierActor, role: "ADMIN", status: "ACTIVE" };
 
     await expect(requireAdmin()).resolves.toMatchObject({ id: "courier-user-1", role: "ADMIN" });
+  });
+});
+
+describe("buyer surface routing for delivery roles", () => {
+  it("sends every courier — approved, pending or draft — to the courier workspace", () => {
+    expect(courierWorkspaceFor("COURIER")).toBe("/courier");
+  });
+
+  it("leaves every other role on the buyer surface", () => {
+    for (const role of ["CUSTOMER", "VENDOR", "ADMIN", "DELIVERY_COMPANY"] as const) {
+      expect(courierWorkspaceFor(role)).toBeNull();
+    }
+    expect(courierWorkspaceFor(null)).toBeNull();
+    expect(courierWorkspaceFor(undefined)).toBeNull();
   });
 });
