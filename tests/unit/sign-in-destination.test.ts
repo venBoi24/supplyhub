@@ -78,6 +78,90 @@ describe("getPostSignInDestination", () => {
     // A mid-onboarding seller role flip must not outrank the phone's pending capture either.
     expect(getPostSignInDestination(handoff, "CUSTOMER", "ONBOARDING")).toBe(handoff);
   });
+
+  it("sends an approved delivery person straight to the courier workspace", () => {
+    expect(getPostSignInDestination(undefined, "COURIER", null, true, "approved")).toBe("/courier");
+    expect(getPostSignInDestination("/courier/offers", "COURIER", null, true, "approved")).toBe(
+      "/courier/offers",
+    );
+    expect(getPostSignInDestination("/account", "COURIER", null, true, "approved")).toBe(
+      "/courier",
+    );
+    expect(getPostSignInDestination("/admin", "COURIER", null, true, "approved")).toBe("/courier");
+  });
+
+  it("never sends an approved delivery person into courier onboarding or another role area", () => {
+    expect(getPostSignInDestination("/courier/register", "COURIER", null, true, "approved")).toBe(
+      "/courier",
+    );
+    expect(
+      getPostSignInDestination(
+        "/courier/register/verification/handoff?handoff=abc",
+        "COURIER",
+        null,
+        true,
+        "approved",
+      ),
+    ).toBe("/courier");
+    expect(getPostSignInDestination("/courier/company", "COURIER", null, true, "approved")).toBe(
+      "/courier",
+    );
+  });
+
+  it("routes a draft delivery applicant into the application completion flow", () => {
+    expect(getPostSignInDestination(undefined, "COURIER", null, true, "not_submitted")).toBe(
+      "/courier/register",
+    );
+    expect(
+      getPostSignInDestination(
+        "/courier/register/verification/handoff?handoff=abc",
+        "COURIER",
+        null,
+        true,
+        "not_submitted",
+      ),
+    ).toBe("/courier/register/verification/handoff?handoff=abc");
+    expect(getPostSignInDestination("/cart", "COURIER", null, true, "not_submitted")).toBe(
+      "/courier/register",
+    );
+    expect(getPostSignInDestination(undefined, "CUSTOMER", null, true, "not_submitted")).toBe(
+      "/courier/register",
+    );
+  });
+
+  it.each(["submitted", "rejected", "resubmission", "suspended", "deactivated"] as const)(
+    "keeps a %s delivery person on the courier status screen",
+    (lifecycle) => {
+      expect(getPostSignInDestination(undefined, "COURIER", null, true, lifecycle)).toBe(
+        "/courier",
+      );
+      expect(getPostSignInDestination("/courier/offers", "COURIER", null, true, lifecycle)).toBe(
+        "/courier",
+      );
+      expect(getPostSignInDestination("/courier/register", "COURIER", null, true, lifecycle)).toBe(
+        "/courier",
+      );
+      expect(getPostSignInDestination("/account", "COURIER", null, true, lifecycle)).toBe(
+        "/courier",
+      );
+    },
+  );
+
+  it("keeps an approved profile out of the buyer area even when the role is stale", () => {
+    expect(getPostSignInDestination("/cart", "CUSTOMER", null, true, "approved")).toBe("/courier");
+    expect(getPostSignInDestination(undefined, "CUSTOMER", null, true, "approved")).toBe(
+      "/courier",
+    );
+  });
+
+  it("leaves other roles on their existing destinations when courier facts are supplied", () => {
+    expect(getPostSignInDestination(undefined, "ADMIN", null, false, null)).toBe("/admin");
+    expect(getPostSignInDestination("/admin/vendors", "ADMIN", null, false, null)).toBe(
+      "/admin/vendors",
+    );
+    expect(getPostSignInDestination(undefined, "VENDOR", "PENDING", false, null)).toBe("/vendor");
+    expect(getPostSignInDestination(undefined, "CUSTOMER", null, false, null)).toBe("/account");
+  });
 });
 
 describe("getSocialSignInDestination", () => {
@@ -133,5 +217,33 @@ describe("getSocialSignInDestination", () => {
         vendorStatus: "REJECTED",
       }),
     ).toBe("/vendor?appeal=1#appeal");
+  });
+
+  it("uses the stored courier lifecycle for social sign-in too", () => {
+    expect(
+      getSocialSignInDestination({
+        intentRole: "COURIER",
+        role: "COURIER",
+        hasCourierProfile: true,
+        courierLifecycle: "approved",
+      }),
+    ).toBe("/courier");
+    expect(
+      getSocialSignInDestination({
+        intentRole: "COURIER",
+        role: "CUSTOMER",
+        hasCourierProfile: true,
+        courierLifecycle: "not_submitted",
+      }),
+    ).toBe("/courier/register");
+    expect(
+      getSocialSignInDestination({
+        intentRole: "COURIER",
+        role: "COURIER",
+        hasCourierProfile: true,
+        courierLifecycle: "submitted",
+        nextPath: "/courier/offers",
+      }),
+    ).toBe("/courier");
   });
 });

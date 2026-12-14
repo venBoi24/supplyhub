@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { Suspense } from "react";
 
 import { AuthIntro } from "@/components/auth/auth-intro";
@@ -10,8 +11,11 @@ import { SocialSignInButtons } from "@/components/auth/social-sign-in-buttons";
 import { ScrubHandoffNext } from "@/components/auth/scrub-handoff-next";
 import { Notice } from "@/components/ui/notice";
 import { getServerI18n } from "@/i18n/server";
+import { getPostSignInDestination } from "@/features/identity/sign-in-destination";
 import { safeNextPath } from "@/lib/security/safe-redirect";
 import { getEnabledSocialProviders } from "@/server/auth/providers";
+import { getSessionActor } from "@/server/auth/session";
+import { loadCourierSignInFacts } from "@/server/delivery/courier-sign-in";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getServerI18n();
@@ -27,7 +31,27 @@ function queryValue(value: string | string[] | undefined): string | undefined {
   return Array.isArray(value) ? value[0] : value;
 }
 
-export default function SignInPage({ searchParams }: PageProps<"/sign-in">) {
+export default async function SignInPage({ searchParams }: PageProps<"/sign-in">) {
+  const params = await searchParams;
+  const nextValue = queryValue(params.next);
+  const next = nextValue ? safeNextPath(nextValue, "/account") : undefined;
+
+  const actor = await getSessionActor();
+  if (actor && (actor.role === "COURIER" || actor.role === "CUSTOMER")) {
+    const courier = await loadCourierSignInFacts(actor.id);
+    if (actor.role === "COURIER" || courier.hasProfile) {
+      redirect(
+        getPostSignInDestination(
+          next,
+          actor.role,
+          actor.vendor?.status,
+          courier.hasProfile,
+          courier.lifecycle,
+        ),
+      );
+    }
+  }
+
   return (
     <Suspense fallback={<AuthFormSkeleton />}>
       <SignInContent searchParams={searchParams} />

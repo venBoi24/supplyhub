@@ -6,6 +6,7 @@ import { revalidatePath } from "next/cache";
 
 import { Prisma } from "@/generated/prisma/client";
 import { mergeGuestCartIntoUserCart } from "@/features/cart/service";
+import { courierApplicationLifecycle } from "@/features/delivery/courier-status";
 import { logger } from "@/lib/logging/logger";
 import { safeNextPath } from "@/lib/security/safe-redirect";
 import {
@@ -27,6 +28,7 @@ import { findPendingOtpContext, issueSignInOtp, verifySignInOtp } from "@/server
 import { writeSignUpIntentCookie } from "@/server/auth/sign-up-intent";
 import { getPendingSignIn, getSessionActor } from "@/server/auth/session";
 import { getDatabase } from "@/server/db/client";
+import { loadCourierSignInFacts } from "@/server/delivery/courier-sign-in";
 import { recordRegistrationAcceptance } from "@/server/legal/acceptance";
 import { createSellerAccount } from "@/server/vendors/registration";
 import { deliverAccountEmail } from "@/server/email/account-email";
@@ -102,7 +104,17 @@ export async function signInAction(
       id: true,
       role: true,
       vendor: { select: { status: true } },
-      courierProfile: { select: { id: true } },
+      courierProfile: {
+        select: {
+          id: true,
+          status: true,
+          applications: {
+            take: 1,
+            orderBy: { createdAt: "desc" },
+            select: { status: true },
+          },
+        },
+      },
     },
   });
 
@@ -110,12 +122,20 @@ export async function signInAction(
     await mergeGuestCartIntoUserCart(account.id);
   }
 
+  const courierLifecycle = account?.courierProfile
+    ? courierApplicationLifecycle(
+        account.courierProfile.status,
+        account.courierProfile.applications[0]?.status,
+      )
+    : null;
+
   redirect(
     getPostSignInDestination(
       parsed.data.next,
       account?.role,
       account?.vendor?.status,
       Boolean(account?.courierProfile),
+      courierLifecycle,
     ),
   );
 }
@@ -465,7 +485,16 @@ export async function startSocialSignInAction(input: {
   // start a second provider round trip.
   const actor = await getSessionActor();
   if (actor) {
-    redirect(getPostSignInDestination(parsed.data.next, actor.role, actor.vendor?.status));
+    const courier = await loadCourierSignInFacts(actor.id);
+    redirect(
+      getPostSignInDestination(
+        parsed.data.next,
+        actor.role,
+        actor.vendor?.status,
+        courier.hasProfile,
+        courier.lifecycle,
+      ),
+    );
   }
 
   if (await getPendingSignIn()) {
@@ -561,11 +590,28 @@ export async function verifySignInOtpAction(
       id: true,
       role: true,
       vendor: { select: { status: true } },
-      courierProfile: { select: { id: true } },
+      courierProfile: {
+        select: {
+          id: true,
+          status: true,
+          applications: {
+            take: 1,
+            orderBy: { createdAt: "desc" },
+            select: { status: true },
+          },
+        },
+      },
     },
   });
 
   await mergeGuestCartIntoUserCart(pending.userId);
+
+  const courierLifecycle = user?.courierProfile
+    ? courierApplicationLifecycle(
+        user.courierProfile.status,
+        user.courierProfile.applications[0]?.status,
+      )
+    : null;
 
   // The intent stored before the provider round trip wins: it is what the visitor chose. The form's own
   // value exists only for a session that arrived here from a guard, which had no chance to write one.
@@ -577,6 +623,7 @@ export async function verifySignInOtpAction(
     vendorStatus: user?.vendor?.status,
     hasVendor: Boolean(user?.vendor),
     hasCourierProfile: Boolean(user?.courierProfile),
+    courierLifecycle,
   });
 
   // A social account is created inside the callback with no form in front of it, so this first
