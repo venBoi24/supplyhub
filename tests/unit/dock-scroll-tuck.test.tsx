@@ -272,9 +272,15 @@ describe("every role's dock answers the same way", () => {
     },
     {
       name: "courier",
-      path: "/courier/documents",
+      path: "/courier/deliveries",
       view: <CourierBottomNav role={UserRole.COURIER} />,
-      hrefs: ["/courier", "/courier/identity", "/courier/documents", "/courier/profile"],
+      hrefs: [
+        "/courier",
+        "/courier/deliveries",
+        "/courier/map",
+        "/courier/earnings",
+        "/courier/settings",
+      ],
     },
     {
       name: "admin",

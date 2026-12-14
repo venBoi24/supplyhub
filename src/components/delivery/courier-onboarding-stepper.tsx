@@ -1,116 +1,119 @@
-import { Check } from "lucide-react";
+import { Check, Circle } from "lucide-react";
 
-import { cn } from "@/lib/utils/cn";
-import { getServerI18n } from "@/i18n/server";
 import {
-  COURIER_ONBOARDING_STEP_COUNT,
-  COURIER_ONBOARDING_STEPS,
-  completedCourierStepCount,
-  currentCourierOnboardingStep,
-  courierOnboardingHref,
-  isCourierStepComplete,
-  stepIndexOf,
-  type CourierOnboardingState,
-  type CourierOnboardingStep,
+  courierPresentationSteps,
+  type CourierPresentationStepStatus,
+} from "@/features/delivery/courier-presentation";
+import type {
+  CourierOnboardingState,
+  CourierOnboardingStep,
 } from "@/features/delivery/courier-onboarding";
+import { getServerI18n } from "@/i18n/server";
+import { cn } from "@/lib/utils/cn";
+
+const STATUS_LABEL_KEYS: Record<CourierPresentationStepStatus, string> = {
+  done: "delivery.courierApp.application.stepStatusDone",
+  current: "delivery.courierApp.application.stepStatusCurrent",
+  pending: "delivery.courierApp.application.stepStatusPending",
+};
 
 /**
- * Progress across the courier registration pages.
- *
- * The labels collapse below `sm` into one "Step 2 of 5 — Personal details" line for the same reason
- * the seller stepper does it: five labelled columns do not fit a 320px screen, and a stepper you have
- * to scroll sideways to read is not progress.
+ * Progress across the courier application, shown as the six-step journey the applicant is walked
+ * through. Links only point at backend steps the guard already permits.
  */
 export async function CourierOnboardingStepper({
   state,
-  active,
+  active = null,
+  className,
 }: {
   state: CourierOnboardingState;
-  active: CourierOnboardingStep | "review";
+  active?: CourierOnboardingStep | "review" | null;
+  className?: string;
 }) {
   const { t } = await getServerI18n();
-
-  const total = COURIER_ONBOARDING_STEP_COUNT;
-  const done = completedCourierStepCount(state);
-  const resume = currentCourierOnboardingStep(state);
-  const position = active === "review" ? total : stepIndexOf(active) + 1;
-  // Review is the last position, not an extra step, so the bar still reports the steps actually
-  // saved: an applicant who jumps to the review page early sees 4 of 5 filled, not a full bar.
-  const filled = Math.min(done + 1, total);
-  const labelKey =
-    active === "review"
-      ? "delivery.courierOnboarding.steps.review"
-      : (COURIER_ONBOARDING_STEPS.find((entry) => entry.id === active)?.labelKey ?? "");
+  const steps = courierPresentationSteps(state, active);
+  const total = steps.length;
+  const done = steps.filter((step) => step.status === "done").length;
+  const current = steps.find((step) => step.status === "current") ?? null;
+  const position = current ? current.index : Math.min(done + 1, total);
+  const filled = Math.max(done, position);
+  const heading = current ? t(current.labelKey) : t("delivery.courierApp.application.steps.review");
 
   return (
-    <div className="mb-6">
-      <p className="text-[0.6875rem] font-medium tracking-[0.08em] text-muted-foreground uppercase">
-        {t("delivery.courierOnboarding.stepOf", {
-          current: String(position),
-          total: String(total),
-          step: t(labelKey),
-        })}
-      </p>
+    <section
+      className={cn("mb-6", className)}
+      aria-label={t("delivery.courierApp.application.stepsHeading")}
+    >
+      <div className="courier-glass p-4 sm:p-5">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <p className="text-[0.6875rem] font-semibold tracking-[0.16em] text-accent uppercase">
+              {t("delivery.courierApp.application.stepsHeading")}
+            </p>
+            <p className="mt-1 font-display text-lg leading-tight font-semibold tracking-[-0.02em] text-balance">
+              {t("delivery.courierOnboarding.stepOf", {
+                current: String(position),
+                total: String(total),
+                step: heading,
+              })}
+            </p>
+          </div>
+          <p className="text-xs text-muted-foreground tabular-nums">
+            {t("delivery.courierApp.application.stepsSummary", {
+              done: String(done),
+              total: String(total),
+            })}
+          </p>
+        </div>
 
-      <div
-        role="progressbar"
-        aria-label={t("delivery.courierOnboarding.progressAria", {
-          done: String(done),
-          total: String(total),
-        })}
-        aria-valuemin={0}
-        aria-valuemax={total}
-        aria-valuenow={filled}
-        className="mt-2 h-1.5 overflow-hidden rounded-full bg-surface-muted"
-      >
-        <span
-          className="block h-full rounded-full bg-accent transition-[width] duration-500 ease-out"
-          style={{ width: `${Math.min(100, (filled / total) * 100)}%` }}
-        />
-      </div>
+        <div
+          role="progressbar"
+          aria-label={t("delivery.courierOnboarding.progressAria", {
+            done: String(done),
+            total: String(total),
+          })}
+          aria-valuemin={0}
+          aria-valuemax={total}
+          aria-valuenow={filled}
+          className="mt-3 h-1.5 overflow-hidden rounded-full bg-surface-muted"
+        >
+          <span
+            className="block h-full rounded-full bg-accent transition-[width] duration-500 ease-out"
+            style={{ width: `${Math.min(100, (filled / total) * 100)}%` }}
+          />
+        </div>
 
-      <ol
-        className="mt-3 flex items-center gap-1.5"
-        aria-label={t("delivery.courierOnboarding.stepsAria")}
-      >
-        {COURIER_ONBOARDING_STEPS.map((step, offset) => {
-          const complete = isCourierStepComplete(step.id, state);
-
-          return (
+        <ol
+          className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6"
+          aria-label={t("delivery.courierOnboarding.stepsAria")}
+        >
+          {steps.map((step) => (
             <StepperItem
-              key={step.id}
-              index={offset + 1}
+              key={step.key}
+              index={step.index}
               label={t(step.labelKey)}
-              complete={complete}
-              active={active === step.id}
-              // A finished step can be reopened to correct an answer; an unreached one has
-              // nothing to show, and the server refuses it too.
-              href={
-                active === step.id
-                  ? null
-                  : complete || resume === step.id
-                    ? courierOnboardingHref(step.id)
-                    : null
-              }
+              statusLabel={t(STATUS_LABEL_KEYS[step.status])}
+              status={step.status}
+              href={step.href}
             />
-          );
-        })}
-      </ol>
-    </div>
+          ))}
+        </ol>
+      </div>
+    </section>
   );
 }
 
 function StepperItem({
   index,
   label,
-  complete,
-  active,
+  statusLabel,
+  status,
   href,
 }: {
   index: number;
   label: string;
-  complete: boolean;
-  active: boolean;
+  statusLabel: string;
+  status: CourierPresentationStepStatus;
   href: string | null;
 }) {
   const body = (
@@ -118,41 +121,74 @@ function StepperItem({
       <span
         aria-hidden="true"
         className={cn(
-          "grid size-5 shrink-0 place-items-center rounded-full text-[0.625rem] font-semibold",
-          complete && !active
-            ? "bg-accent text-primary-foreground"
-            : active
-              ? "border-2 border-accent text-accent"
-              : "border border-border text-muted-foreground",
+          "grid size-6 shrink-0 place-items-center rounded-full text-[0.6875rem] font-semibold",
+          status === "done"
+            ? "bg-success/15 text-success ring-1 ring-success/35"
+            : status === "current"
+              ? "bg-accent text-accent-foreground"
+              : "bg-surface-muted text-muted-foreground ring-1 ring-border/80",
         )}
       >
-        {complete && !active ? <Check className="size-3" /> : index}
+        {status === "done" ? (
+          <Check className="size-3.5" />
+        ) : status === "current" ? (
+          index
+        ) : (
+          <Circle className="size-1.5 fill-current" />
+        )}
       </span>
-      <span
-        className={cn(
-          "hidden truncate text-xs sm:inline",
-          active ? "font-semibold text-foreground" : "text-muted-foreground",
-        )}
-      >
-        {label}
+      <span className="min-w-0">
+        <span
+          className={cn(
+            "block text-[0.75rem] leading-4 font-medium text-balance",
+            status === "current"
+              ? "text-foreground"
+              : status === "done"
+                ? "text-foreground/80"
+                : "text-muted-foreground",
+          )}
+        >
+          {label}
+        </span>
+        <span
+          className={cn(
+            "mt-0.5 block text-[0.625rem] leading-3 font-medium tracking-wide uppercase",
+            status === "done"
+              ? "text-success/80"
+              : status === "current"
+                ? "text-accent"
+                : "text-muted-foreground/70",
+          )}
+        >
+          {statusLabel}
+        </span>
       </span>
     </>
   );
 
+  const baseClass = cn(
+    "flex h-full min-w-0 items-start gap-2 rounded-xl border px-2.5 py-2.5 transition-colors",
+    status === "done"
+      ? "border-success/20 bg-success/5"
+      : status === "current"
+        ? "border-accent/45 bg-accent-soft"
+        : "border-border/60 bg-surface-sunken/35",
+  );
+
   return (
-    <li className="flex min-w-0 flex-1 items-center gap-1.5 last:flex-none">
+    <li className="min-w-0">
       {href ? (
         <a
           href={href}
-          className="flex min-w-0 items-center gap-1.5 rounded-full px-1 py-0.5 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none"
+          className={cn(
+            baseClass,
+            "hover:border-accent/60 hover:bg-surface-muted/70 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none",
+          )}
         >
           {body}
         </a>
       ) : (
-        <span
-          className="flex min-w-0 items-center gap-1.5 px-1 py-0.5"
-          aria-current={active ? "step" : undefined}
-        >
+        <span className={baseClass} aria-current={status === "current" ? "step" : undefined}>
           {body}
         </span>
       )}

@@ -6,11 +6,7 @@ import { auditDelivery } from "@/server/delivery/audit";
 import { recordRegistrationAcceptance } from "@/server/legal/acceptance";
 import { notifyAdmins, notifyUser } from "@/server/delivery/notifications";
 import type { PreparedCourierDocument } from "@/server/delivery/documents";
-import {
-  evaluateCourierApprovalDocuments,
-  evaluateSellerManagedApprovalDocuments,
-  type DocumentCheck,
-} from "@/server/delivery/document-policy";
+import { evaluateApprovalForSource, type DocumentCheck } from "@/server/delivery/document-policy";
 import { stampSellerManagedDocuments } from "@/server/delivery/seller-couriers";
 import type { CourierAvailability, VehicleType } from "@/generated/prisma/enums";
 
@@ -326,6 +322,16 @@ export async function createCourierAccount(
  * independent one. The notification is deliberately left outside: a write transaction does not wait on
  * email.
  */
+/** Prisma raises P2025 when an optimistic `where` no longer matches the row. */
+function isRecordNotFound(error: unknown): boolean {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "code" in error &&
+    (error as { code?: unknown }).code === "P2025"
+  );
+}
+
 export async function submitCourierApplication(
   courierId: string,
   input: { actorId: string; locale: string; affirmed: boolean },
@@ -333,44 +339,78 @@ export async function submitCourierApplication(
   const db = getDatabase();
   const submittedAt = new Date();
 
-  const submitted = await db.$transaction(async (tx) => {
-    const profile = await tx.courierProfile.findUnique({
-      where: { id: courierId },
-      select: { userId: true, vendorId: true },
-    });
-    if (!profile || profile.userId !== input.actorId) return null;
+  const outcome = await db.$transaction(
+    async (
+      tx,
+    ): Promise<
+      | { ok: true; applicationId: string }
+      | { ok: false; error: "no_application" | "already_submitted" }
+    > => {
+      const profile = await tx.courierProfile.findUnique({
+        where: { id: courierId },
+        select: { userId: true, vendorId: true },
+      });
+      if (!profile || profile.userId !== input.actorId) {
+        return { ok: false, error: "no_application" };
+      }
 
-    const app = await tx.courierApplication.findFirst({
-      where: { courierId },
-      orderBy: { createdAt: "desc" },
-      select: { id: true },
-    });
-    if (!app) return null;
+      const app = await tx.courierApplication.findFirst({
+        where: { courierId },
+        orderBy: { createdAt: "desc" },
+        select: { id: true, status: true },
+      });
+      if (!app) return { ok: false, error: "no_application" };
 
-    await tx.courierApplication.update({
-      where: { id: app.id },
-      data: { status: "PENDING_REVIEW", submittedAt },
-    });
+      // Only a draft can be handed in. A second submit (double click, stale tab) must not
+      // overwrite a review that already happened or reset the submitted timestamp.
+      if (app.status !== "DRAFT") return { ok: false, error: "already_submitted" };
 
-    await tx.user.update({ where: { id: profile.userId }, data: { role: "COURIER" } });
+      try {
+        await tx.courierApplication.update({
+          where: { id: app.id, status: "DRAFT" },
+          data: { status: "PENDING_REVIEW", submittedAt },
+        });
+      } catch (error) {
+        if (isRecordNotFound(error)) return { ok: false, error: "already_submitted" };
+        throw error;
+      }
 
-    await recordRegistrationAcceptance(tx, {
-      subjectReference: profile.userId,
-      flow: "COURIER_APPLICATION",
-      locale: input.locale,
-      acceptedAt: submittedAt,
-      links: { courierVendorId: profile.vendorId ?? null },
-      affirmed: input.affirmed,
-    });
+      await tx.user.update({ where: { id: profile.userId }, data: { role: "COURIER" } });
 
-    return app;
+      await recordRegistrationAcceptance(tx, {
+        subjectReference: profile.userId,
+        flow: "COURIER_APPLICATION",
+        locale: input.locale,
+        acceptedAt: submittedAt,
+        links: { courierVendorId: profile.vendorId ?? null },
+        affirmed: input.affirmed,
+      });
+
+      await auditDelivery(tx, {
+        actorId: input.actorId,
+        action: "COURIER_APPLICATION_SUBMITTED",
+        targetType: "courier",
+        targetId: courierId,
+        metadata: {
+          applicationId: app.id,
+          source: "onboarding",
+          previousStatus: app.status,
+          submittedAt: submittedAt.toISOString(),
+        },
+      });
+
+      return { ok: true, applicationId: app.id };
+    },
+  );
+
+  if (!outcome.ok) return { ok: false, error: outcome.error };
+
+  await announceReviewRequest(outcome.applicationId, courierId, submittedAt);
+
+  logger.info("courier.application.submitted", {
+    courierId,
+    applicationId: outcome.applicationId,
   });
-
-  if (!submitted) return { ok: false, error: "no_application" };
-
-  await announceReviewRequest(submitted.id, courierId, submittedAt);
-
-  logger.info("courier.application.submitted", { courierId, applicationId: submitted.id });
   return { ok: true };
 }
 
@@ -462,11 +502,26 @@ const REVIEW_NOTIFICATION = {
   RESUBMISSION_REQUIRED: "courierApplicationResubmissionRequired",
 } as const;
 
+type ReviewDecision = "APPROVED" | "REJECTED" | "RESUBMISSION_REQUIRED" | "SUSPENDED";
+
+/**
+ * Which application states each decision may act on. A draft has not been handed in, so it is
+ * never reviewable; a decision already made cannot be replayed. Approval is final until a
+ * suspension, and rejection/resubmission wait for the courier to hand the file back in.
+ */
+const REVIEWABLE_STATUSES: Record<ReviewDecision, readonly string[]> = {
+  APPROVED: ["PENDING_REVIEW", "UNDER_REVIEW"],
+  REJECTED: ["PENDING_REVIEW", "UNDER_REVIEW"],
+  RESUBMISSION_REQUIRED: ["PENDING_REVIEW", "UNDER_REVIEW"],
+  SUSPENDED: ["PENDING_REVIEW", "UNDER_REVIEW", "APPROVED"],
+};
+
 export async function reviewCourierApplication(
   applicationId: string,
   reviewerId: string,
-  decision: "APPROVED" | "REJECTED" | "RESUBMISSION_REQUIRED" | "SUSPENDED",
+  decision: ReviewDecision,
   note?: string,
+  options: { confirmed?: boolean } = {},
 ): Promise<{ ok: boolean; error?: string; blocking?: DocumentCheck[] }> {
   const db = getDatabase();
 
@@ -503,6 +558,16 @@ export async function reviewCourierApplication(
     return { ok: false, error: "self_approval_forbidden" };
   }
 
+  if (app.status === "DRAFT") {
+    return { ok: false, error: "application_not_submitted" };
+  }
+  if (decision === "APPROVED" && app.status === "APPROVED") {
+    return { ok: false, error: "already_approved" };
+  }
+  if (!REVIEWABLE_STATUSES[decision].includes(app.status)) {
+    return { ok: false, error: "invalid_state" };
+  }
+
   // Mandatory documents gate approval only. Rejection, suspension and a request
   // for changes stay available precisely so a reviewer can act on a bad file.
   // Which documents are mandatory is decided by the registration source: an independent
@@ -510,18 +575,17 @@ export async function reviewCourierApplication(
   // approved, while a seller-managed courier owes the NIDA card and a live selfie and is
   // normally decided by their own seller (this path is the administrator's intervention).
   if (decision === "APPROVED") {
-    const readiness =
-      app.courier.registrationSource === "SELLER_MANAGED"
-        ? evaluateSellerManagedApprovalDocuments({ documents: app.documents })
-        : evaluateCourierApprovalDocuments({
-            documents: app.documents,
-            vehicleType: app.courier.vehicles[0]?.type ?? null,
-            ownerType: app.courier.vehicles[0]?.ownerType ?? null,
-            // An applicant who explicitly deferred the live selfie was recorded at that moment,
-            // with an audit entry, and the slot is reported as SKIPPED rather than missing. The
-            // administrator still makes the decision; nothing here approves on its own.
-            selfieSkipped: Boolean(app.courier.verificationSkippedAt),
-          });
+    const sellerManaged = app.courier.registrationSource === "SELLER_MANAGED";
+    const readiness = evaluateApprovalForSource({
+      registrationSource: app.courier.registrationSource,
+      documents: app.documents,
+      vehicleType: app.courier.vehicles[0]?.type ?? null,
+      ownerType: app.courier.vehicles[0]?.ownerType ?? null,
+      // An applicant who explicitly deferred the live selfie was recorded at that moment,
+      // with an audit entry, and the slot is reported as SKIPPED rather than missing. The
+      // administrator still makes the decision; nothing here approves on its own.
+      selfieSkipped: Boolean(app.courier.verificationSkippedAt),
+    });
     if (!readiness.ready) {
       return {
         ok: false,
@@ -529,61 +593,85 @@ export async function reviewCourierApplication(
         blocking: readiness.blocking,
       };
     }
+
+    // The independent route's licence, registration and ownership demands are read off the
+    // vehicle row, so without one the checklist would silently skip them.
+    if (!sellerManaged && app.courier.vehicles.length === 0) {
+      return { ok: false, error: "vehicle_required" };
+    }
+
+    // Approval is an explicit decision: the reviewer must tick the confirmation box, so a
+    // stray or replayed form post can never open a courier account on its own.
+    if (options.confirmed !== true) {
+      return { ok: false, error: "approval_confirmation_required" };
+    }
   }
 
   const reviewedAt = new Date();
-  await db.$transaction(async (tx) => {
-    await tx.courierApplication.update({
-      where: { id: applicationId },
-      data: {
-        status: decision,
-        reviewedAt,
-        reviewedById: reviewerId,
-        reviewNote: note ?? null,
-        ...(decision === "REJECTED" ? { rejectionReason: note ?? null } : {}),
-      },
-    });
-
-    if (decision === "APPROVED") {
-      await tx.courierProfile.update({
-        where: { id: app.courierId },
-        data: { status: "APPROVED", approvedAt: reviewedAt },
+  try {
+    await db.$transaction(async (tx) => {
+      // Optimistic guard: the row must still be in the state the guards above judged. If a
+      // concurrent decision changed it (double-submit), Prisma raises P2025 and we refuse.
+      await tx.courierApplication.update({
+        where: { id: applicationId, status: app.status },
+        data: {
+          status: decision,
+          reviewedAt,
+          reviewedById: reviewerId,
+          reviewNote: note ?? null,
+          ...(decision === "REJECTED" ? { rejectionReason: note ?? null } : {}),
+        },
       });
-      if (app.courier.registrationSource === "SELLER_MANAGED") {
-        await stampSellerManagedDocuments(tx, applicationId, reviewerId, reviewedAt);
+
+      if (decision === "APPROVED") {
+        await tx.courierProfile.update({
+          where: { id: app.courierId },
+          data: { status: "APPROVED", approvedAt: reviewedAt },
+        });
+        if (app.courier.registrationSource === "SELLER_MANAGED") {
+          await stampSellerManagedDocuments(tx, applicationId, reviewerId, reviewedAt);
+        }
+      } else if (decision === "REJECTED") {
+        await tx.courierProfile.update({
+          where: { id: app.courierId },
+          data: { status: "REJECTED" },
+        });
+      } else if (decision === "SUSPENDED") {
+        await tx.courierProfile.update({
+          where: { id: app.courierId },
+          data: { status: "SUSPENDED", suspendedAt: reviewedAt, suspensionReason: note ?? null },
+        });
       }
-    } else if (decision === "REJECTED") {
-      await tx.courierProfile.update({
-        where: { id: app.courierId },
-        data: { status: "REJECTED" },
-      });
-    } else if (decision === "SUSPENDED") {
-      await tx.courierProfile.update({
-        where: { id: app.courierId },
-        data: { status: "SUSPENDED", suspendedAt: reviewedAt, suspensionReason: note ?? null },
-      });
-    }
 
-    await auditDelivery(tx, {
-      actorId: reviewerId,
-      action:
-        decision === "APPROVED"
-          ? "COURIER_APPROVED"
-          : decision === "REJECTED"
-            ? "COURIER_REJECTED"
-            : decision === "SUSPENDED"
-              ? "COURIER_SUSPENDED"
-              : "COURIER_RESUBMISSION_REQUESTED",
-      targetType: "courier",
-      targetId: app.courierId,
-      metadata: {
-        applicationId,
-        decision,
-        note: note ?? null,
-        registrationSource: app.courier.registrationSource,
-      },
+      await auditDelivery(tx, {
+        actorId: reviewerId,
+        action:
+          decision === "APPROVED"
+            ? "COURIER_APPROVED"
+            : decision === "REJECTED"
+              ? "COURIER_REJECTED"
+              : decision === "SUSPENDED"
+                ? "COURIER_SUSPENDED"
+                : "COURIER_RESUBMISSION_REQUESTED",
+        targetType: "courier",
+        targetId: app.courierId,
+        metadata: {
+          applicationId,
+          decision,
+          note: note ?? null,
+          registrationSource: app.courier.registrationSource,
+          previousStatus: app.status,
+          submittedAt: app.submittedAt ? app.submittedAt.toISOString() : null,
+          decidedAt: reviewedAt.toISOString(),
+        },
+      });
     });
-  });
+  } catch (error) {
+    if (isRecordNotFound(error)) {
+      return { ok: false, error: "invalid_state" };
+    }
+    throw error;
+  }
 
   const messageKey = REVIEW_NOTIFICATION[decision];
 

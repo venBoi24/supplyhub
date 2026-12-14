@@ -17,13 +17,11 @@ export function CourierStepHead({
 }) {
   return (
     <header className="mb-5">
-      <h1 className="font-display text-2xl font-semibold tracking-[-0.03em] sm:text-[1.75rem]">
+      <h1 className="font-display text-2xl font-semibold tracking-[-0.03em] text-balance sm:text-[1.75rem]">
         {title}
       </h1>
       {description ? (
-        <p className="mt-1 max-w-2xl text-xs leading-5 text-muted-foreground sm:text-[0.8125rem]">
-          {description}
-        </p>
+        <p className="mt-1.5 max-w-2xl text-sm leading-6 text-muted-foreground">{description}</p>
       ) : null}
       {note ? (
         <p className="mt-2 max-w-2xl text-xs leading-5 text-muted-foreground">{note}</p>

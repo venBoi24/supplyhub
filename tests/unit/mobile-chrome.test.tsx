@@ -41,6 +41,15 @@ vi.mock("@/features/catalog/queries", () => ({
 }));
 vi.mock("@/features/cart/service", () => ({ getCartItemCount: async () => 0 }));
 vi.mock("@/features/identity/actions", () => ({ signOutAction: vi.fn() }));
+// The desktop workspace header is an async Server Component that reads the profile and inbox; this
+// suite renders shells in jsdom and checks the bars, so the header slot stays empty.
+vi.mock("@/components/delivery/courier-workspace-header", () => ({
+  CourierWorkspaceHeader: () => null,
+  CourierWorkspaceHeaderSkeleton: () => null,
+}));
+vi.mock("@/components/delivery/courier-sidebar-status", () => ({
+  CourierSidebarStatus: () => null,
+}));
 vi.mock("@/components/storefront/notifications-bell", () => ({ NotificationsBell: () => null }));
 vi.mock("@/components/storefront/account-menu", () => ({ AccountMenu: () => null }));
 vi.mock("@/components/storefront/cart-link", () => ({ CartLink: () => null }));
@@ -54,7 +63,9 @@ vi.mock("@/components/vendors/vendor-status-badge", () => ({
 
 import DeliveryRoleLayout from "@/app/(courier)/courier/layout";
 import { AccountNav } from "@/components/account/account-nav";
+import { CourierApplicationShell } from "@/components/delivery/courier-application-shell";
 import { CourierBottomNav } from "@/components/delivery/courier-bottom-nav";
+import { CourierWorkspaceShell } from "@/components/delivery/courier-workspace-shell";
 import { BottomNavView } from "@/components/storefront/bottom-nav-view";
 import { SiteHeaderSkeleton } from "@/components/storefront/skeletons";
 import { SiteHeader } from "@/components/storefront/site-header";
@@ -83,7 +94,9 @@ const sharedConsumers: Record<string, string> = {
   accountDock: read("src/components/account/account-nav.tsx"),
   studioShell: read("src/components/vendor/studio-shell.tsx"),
   studioDock: read("src/components/vendor/studio-bottom-nav.tsx"),
-  courierShell: read("src/app/(courier)/courier/layout.tsx"),
+  courierShell: read("src/components/delivery/courier-workspace-shell.tsx"),
+  courierApplicationShell: read("src/components/delivery/courier-application-shell.tsx"),
+  courierCompanyShell: read("src/app/(courier)/courier/layout.tsx"),
   courierDock: read("src/components/delivery/courier-bottom-nav.tsx"),
   adminHeader: read("src/components/admin/admin-header.tsx"),
   adminDock: read("src/components/admin/admin-bottom-nav.tsx"),
@@ -178,6 +191,7 @@ describe("the shared mobile chrome", () => {
       ["account", read("src/app/(storefront)/account/layout.tsx")],
       ["studio", sharedConsumers.studioShell],
       ["courier", sharedConsumers.courierShell],
+      ["courier company", sharedConsumers.courierCompanyShell],
       ["admin", read("src/app/admin/layout.tsx")],
     ] as const) {
       expect(source, name).toMatch(/\.(?:\w+-)*(?:bottom-nav|bar)-clearance|"[^"]*clearance/);
@@ -200,7 +214,8 @@ describe("the shared mobile chrome", () => {
     // card that holds their fields.
     const registrationShells = [
       ["auth frame (buyer, seller and courier sign-up and every login)", authFrame],
-      ["courier shell (registration, identity and documents)", sharedConsumers.courierShell],
+      ["courier shell (workspace and registration)", sharedConsumers.courierShell],
+      ["courier application shell (unapproved steps)", sharedConsumers.courierApplicationShell],
       ["seller account step", read("src/app/(vendor-register)/vendor/register/layout.tsx")],
       ["seller company step", read("src/app/(studio)/vendor/onboarding/company/page.tsx")],
       ["seller shop step", read("src/app/(studio)/vendor/onboarding/shop/page.tsx")],
@@ -407,14 +422,37 @@ describe("the seller's bars", () => {
 });
 
 describe("the courier's bars", () => {
-  async function courierShell(role: UserRole) {
-    route.path = role === UserRole.DELIVERY_COMPANY ? "/courier/company" : "/courier";
-    actor.value = { id: "u1", name: "Ada Otieno", email: "ada@example.test", role };
+  async function companyShell() {
+    route.path = "/courier/company";
+    actor.value = {
+      id: "u1",
+      name: "Ada Otieno",
+      email: "ada@example.test",
+      role: UserRole.DELIVERY_COMPANY,
+    };
     await renderServer(Promise.resolve(DeliveryRoleLayout({ children: <div /> })));
   }
 
-  it("floats the delivery row and keeps its sign-in path", async () => {
-    await courierShell(UserRole.COURIER);
+  async function workspaceShell(path = "/courier") {
+    route.path = path;
+    actor.value = {
+      id: "u1",
+      name: "Ada Otieno",
+      email: "ada@example.test",
+      role: UserRole.COURIER,
+    };
+    await renderServer(
+      Promise.resolve(
+        CourierWorkspaceShell({
+          actor: { id: "u1", name: "Ada Otieno", email: "ada@example.test" },
+          children: <div />,
+        }),
+      ),
+    );
+  }
+
+  it("keeps the company console row on the shared chrome", async () => {
+    await companyShell();
 
     const header = document.querySelector("header")?.className ?? "";
     expect(header).not.toMatch(/(^|\s)(sticky|fixed)(\s|$)/);
@@ -434,18 +472,84 @@ describe("the courier's bars", () => {
     expect(document.querySelector("main")?.className).toContain("courier-bottom-nav-clearance");
   });
 
-  it("gives a courier the courier's destinations", async () => {
-    await courierShell(UserRole.COURIER);
+  it("frames the approved courier workspace with a nine-item sidebar, mobile header and a five-cell dock", async () => {
+    await workspaceShell("/courier");
+
+    const panel = document.querySelector(".mobile-chrome-panel");
+    expect(panel).not.toBeNull();
+    expect(panel?.className).toContain("bg-primary/80");
+    const header = document.querySelector("header") as HTMLElement;
+    expect(within(header).getByRole("link", { name: "SupplyHub home" })).not.toBeNull();
+    expect(within(header).getByRole("button", { name: "Sign out" })).not.toBeNull();
+    expect(within(header).getByRole("button", { name: "Choose language" })).not.toBeNull();
+
+    // Desktop lists all nine destinations; the phone dock keeps the approved five below `lg`.
+    const sidebar = document.querySelector("aside nav");
+    expect(sidebar).not.toBeNull();
+    expect(dockHrefs(sidebar)).toEqual([
+      "/courier",
+      "/courier/offers",
+      "/courier/deliveries",
+      "/courier/map",
+      "/courier/earnings",
+      "/courier/performance",
+      "/courier/reviews",
+      "/courier/notifications",
+      "/courier/settings",
+    ]);
+    expect(document.querySelectorAll('nav[aria-label="Delivery navigation"]')).toHaveLength(2);
+    expect(document.querySelector("main")?.className).toContain("courier-bottom-nav-clearance");
+    expect(document.querySelector("main")?.className).toContain("mobile-fields");
+  });
+
+  it("gives a courier the five-cell dock without a More destination", async () => {
+    await workspaceShell("/courier/deliveries");
     expect(dockHrefs(findDock("courier"))).toEqual([
       "/courier",
-      "/courier/identity",
-      "/courier/documents",
-      "/courier/profile",
+      "/courier/deliveries",
+      "/courier/map",
+      "/courier/earnings",
+      "/courier/settings",
     ]);
+    expect(
+      findDock("courier")
+        .querySelector('a[href="/courier/deliveries"]')
+        ?.getAttribute("aria-current"),
+    ).toBe("page");
+  });
+
+  it("keeps the application experience dock-free before approval", async () => {
+    route.path = "/courier/register/personal";
+    actor.value = {
+      id: "u1",
+      name: "Ada Otieno",
+      email: "ada@example.test",
+      role: UserRole.COURIER,
+    };
+    await renderServer(Promise.resolve(CourierApplicationShell({ children: <div /> })));
+
+    expect(document.querySelector('[data-mobile-dock="courier"]')).toBeNull();
+    expect(document.querySelector(".mobile-chrome-panel")).not.toBeNull();
+    expect(document.querySelector("main")?.className).toContain("mobile-fields");
+    const hrefs = [...document.querySelectorAll("a[href]")].map(
+      (link) => link.getAttribute("href") ?? "",
+    );
+    for (const hidden of [
+      "/courier/offers",
+      "/courier/deliveries",
+      "/courier/map",
+      "/courier/earnings",
+      "/courier/performance",
+      "/courier/reviews",
+      "/courier/notifications",
+      "/courier/settings",
+    ]) {
+      expect(hrefs).not.toContain(hidden);
+    }
   });
 
   it("gives a delivery company its own list instead", async () => {
-    await courierShell(UserRole.DELIVERY_COMPANY);
+    await companyShell();
     expect(dockHrefs(findDock("courier"))).toEqual([
       "/courier/company",
       "/courier/company/drivers",
@@ -499,7 +603,14 @@ describe("no role reaches another role's bar", () => {
       email: "ada@example.test",
       role: UserRole.COURIER,
     };
-    await renderServer(Promise.resolve(DeliveryRoleLayout({ children: <div /> })));
+    await renderServer(
+      Promise.resolve(
+        CourierWorkspaceShell({
+          actor: { id: "u1", name: "Ada Otieno", email: "ada@example.test" },
+          children: <div />,
+        }),
+      ),
+    );
 
     const hrefs = [...document.querySelectorAll("a[href]")].map(
       (link) => link.getAttribute("href") ?? "",
@@ -507,7 +618,7 @@ describe("no role reaches another role's bar", () => {
     expect(hrefs.filter((href) => href.startsWith("/vendor"))).toEqual([]);
     expect(hrefs.filter((href) => href.startsWith("/admin"))).toEqual([]);
     expect(hrefs.filter((href) => href.startsWith("/account"))).toEqual([]);
-    expect(within(findDock("courier")).getAllByRole("link")).toHaveLength(4);
+    expect(within(findDock("courier")).getAllByRole("link")).toHaveLength(5);
   });
 });
 

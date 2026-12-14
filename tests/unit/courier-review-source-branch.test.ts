@@ -91,6 +91,8 @@ function appWith(
   return {
     id: "application-1",
     courierId: "courier-1",
+    status: "PENDING_REVIEW",
+    submittedAt: new Date("2026-12-02"),
     courier: { userId: "user-driver", registrationSource, vehicles },
     documents,
   };
@@ -105,7 +107,15 @@ describe("reviewCourierApplication by registration source", () => {
       { type: "SELFIE", status: "PENDING", createdAt: new Date("2026-12-01") },
     ]);
 
-    const result = await reviewCourierApplication("application-1", "user-admin", "APPROVED");
+    const result = await reviewCourierApplication(
+      "application-1",
+      "user-admin",
+      "APPROVED",
+      undefined,
+      {
+        confirmed: true,
+      },
+    );
     expect(result).toEqual({ ok: true });
     expect(fake.profileUpdates[0]).toMatchObject({
       data: { status: "APPROVED", approvedAt: expect.any(Date) },
@@ -159,7 +169,11 @@ describe("reviewCourierApplication by registration source", () => {
       [{ type: "MOTORCYCLE", ownerType: "SELF" }],
     );
 
-    expect(await reviewCourierApplication("application-1", "user-admin", "APPROVED")).toEqual({
+    expect(
+      await reviewCourierApplication("application-1", "user-admin", "APPROVED", undefined, {
+        confirmed: true,
+      }),
+    ).toEqual({
       ok: true,
     });
     expect(fake.audits[0]).toMatchObject({

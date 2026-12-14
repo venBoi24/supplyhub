@@ -11,6 +11,7 @@ import {
   hasVerificationDocuments,
   isCourierStepComplete,
   isCourierVerificationComplete,
+  requiredDocumentSlotStates,
   stepIndexOf,
   toRegistrationOwnerType,
   toRegistrationVehicleType,
@@ -392,5 +393,120 @@ describe("the seller-managed verification step", () => {
       documentTypes: ["NATIONAL_ID_FRONT", "NATIONAL_ID_BACK", "SELFIE"],
     };
     expect(isCourierVerificationComplete(independentNoVehicleDocs)).toBe(false);
+  });
+});
+
+describe("requiredDocumentSlotStates", () => {
+  const approvedSlots = (types: string[]) => types.map((type) => ({ type, status: "APPROVED" }));
+
+  it("satisfies each required slot once a usable capture is on file", () => {
+    const slots = requiredDocumentSlotStates({
+      documents: approvedSlots(IDENTITY_AND_VEHICLE_DOCS),
+      vehicleType: "BICYCLE",
+      ownerType: "SELF",
+      registrationSource: "INDEPENDENT",
+    });
+
+    expect(slots.every((slot) => slot.satisfied)).toBe(true);
+    expect(slots.map((slot) => slot.type)).toContain("VEHICLE_REGISTRATION");
+  });
+
+  it("lets a legacy single National ID stand for both card faces", () => {
+    const slots = requiredDocumentSlotStates({
+      documents: approvedSlots(["NATIONAL_ID", "SELFIE"]),
+      vehicleType: "BICYCLE",
+      ownerType: "SELF",
+      registrationSource: "SELLER_MANAGED",
+    });
+
+    expect(slots.map((slot) => [slot.type, slot.status, slot.satisfied])).toEqual([
+      ["NATIONAL_ID_FRONT", "APPROVED", true],
+      ["NATIONAL_ID_BACK", "APPROVED", true],
+      ["SELFIE", "APPROVED", true],
+    ]);
+  });
+
+  it("marks a slot whose newest capture was refused as not satisfied", () => {
+    const slots = requiredDocumentSlotStates({
+      documents: [
+        { type: "NATIONAL_ID_FRONT", status: "APPROVED" },
+        { type: "NATIONAL_ID_FRONT", status: "REJECTED" },
+        { type: "NATIONAL_ID_BACK", status: "APPROVED" },
+        { type: "SELFIE", status: "APPROVED" },
+      ],
+      vehicleType: "BICYCLE",
+      ownerType: "SELF",
+      registrationSource: "SELLER_MANAGED",
+    });
+
+    expect(slots.find((slot) => slot.type === "NATIONAL_ID_FRONT")).toEqual({
+      type: "NATIONAL_ID_FRONT",
+      status: "REJECTED",
+      deferred: false,
+      satisfied: false,
+    });
+    expect(slots.find((slot) => slot.type === "NATIONAL_ID_BACK")?.satisfied).toBe(true);
+  });
+
+  it("accepts a replacement capture newer than a refusal", () => {
+    const slots = requiredDocumentSlotStates({
+      documents: [
+        { type: "SELFIE", status: "REJECTED" },
+        { type: "SELFIE", status: "PENDING" },
+      ],
+      vehicleType: "BICYCLE",
+      ownerType: "SELF",
+      registrationSource: "SELLER_MANAGED",
+    });
+
+    expect(slots.find((slot) => slot.type === "SELFIE")).toEqual({
+      type: "SELFIE",
+      status: "PENDING",
+      deferred: false,
+      satisfied: true,
+    });
+  });
+
+  it("reports a deferred live selfie as satisfied but never invents a capture", () => {
+    const deferred = requiredDocumentSlotStates({
+      documents: approvedSlots(["NATIONAL_ID"]),
+      vehicleType: "BICYCLE",
+      ownerType: "SELF",
+      selfieSkipped: true,
+    });
+    const missing = requiredDocumentSlotStates({
+      documents: approvedSlots(["NATIONAL_ID"]),
+      vehicleType: "BICYCLE",
+      ownerType: "SELF",
+    });
+
+    expect(deferred.find((slot) => slot.type === "SELFIE")).toEqual({
+      type: "SELFIE",
+      status: null,
+      deferred: true,
+      satisfied: true,
+    });
+    expect(missing.find((slot) => slot.type === "SELFIE")).toEqual({
+      type: "SELFIE",
+      status: null,
+      deferred: false,
+      satisfied: false,
+    });
+  });
+
+  it("keeps seller-managed slots to the NIDA card and selfie only", () => {
+    const slots = requiredDocumentSlotStates({
+      documents: [],
+      vehicleType: "TRUCK",
+      ownerType: "OTHER_COMPANY",
+      registrationSource: "SELLER_MANAGED",
+    });
+
+    expect(slots.map((slot) => slot.type)).toEqual([
+      "NATIONAL_ID_FRONT",
+      "NATIONAL_ID_BACK",
+      "SELFIE",
+    ]);
+    expect(slots.every((slot) => !slot.satisfied)).toBe(true);
   });
 });

@@ -10,8 +10,11 @@ import type {
 import {
   canCourierAcceptOffers,
   computeCourierProfileCompletion,
+  courierApplicationLifecycle,
   courierApplicationStage,
   courierCanResubmit,
+  courierLifecycleLabelKey,
+  courierLifecycleTone,
   getCourierDocumentIssues,
   getCourierVerificationState,
 } from "@/features/delivery/courier-status";
@@ -48,6 +51,50 @@ describe("courier offer eligibility", () => {
     expect(courierCanResubmit("pending")).toBe(false);
     expect(courierCanResubmit("approved")).toBe(false);
     expect(courierCanResubmit("suspended")).toBe(false);
+  });
+});
+
+describe("courier application lifecycle", () => {
+  it("reads an unsubmitted draft as not submitted, never as pending review", () => {
+    // The old contradictory pair: profile PENDING rendered as "Pending review" beside a DRAFT
+    // application. The lifecycle collapses them into one honest label.
+    expect(courierApplicationLifecycle("PENDING", "DRAFT")).toBe("not_submitted");
+    expect(courierApplicationLifecycle("PENDING", null)).toBe("not_submitted");
+  });
+
+  it("reads a submitted application as submitted regardless of whether review started", () => {
+    expect(courierApplicationLifecycle("PENDING", "PENDING_REVIEW")).toBe("submitted");
+    expect(courierApplicationLifecycle("PENDING", "UNDER_REVIEW")).toBe("submitted");
+  });
+
+  it("carries every terminal and account-level decision through", () => {
+    expect(courierApplicationLifecycle("APPROVED", "APPROVED")).toBe("approved");
+    expect(courierApplicationLifecycle("REJECTED", "REJECTED")).toBe("rejected");
+    expect(courierApplicationLifecycle("PENDING", "RESUBMISSION_REQUIRED")).toBe("resubmission");
+    expect(courierApplicationLifecycle("SUSPENDED", "APPROVED")).toBe("suspended");
+    expect(courierApplicationLifecycle("DEACTIVATED", "APPROVED")).toBe("deactivated");
+  });
+
+  it("names the reviewer for a seller-managed submission", () => {
+    expect(courierLifecycleLabelKey("submitted", "SELLER_MANAGED")).toBe(
+      "delivery.lifecycle.submittedForSeller",
+    );
+    expect(courierLifecycleLabelKey("submitted", "INDEPENDENT")).toBe(
+      "delivery.lifecycle.submittedForReview",
+    );
+    expect(courierLifecycleLabelKey("submitted", null)).toBe(
+      "delivery.lifecycle.submittedForReview",
+    );
+  });
+
+  it("maps each lifecycle onto its badge tone", () => {
+    expect(courierLifecycleTone("approved")).toBe("success");
+    expect(courierLifecycleTone("submitted")).toBe("accent");
+    expect(courierLifecycleTone("resubmission")).toBe("clay");
+    expect(courierLifecycleTone("rejected")).toBe("danger");
+    expect(courierLifecycleTone("suspended")).toBe("danger");
+    expect(courierLifecycleTone("not_submitted")).toBe("neutral");
+    expect(courierLifecycleTone("deactivated")).toBe("neutral");
   });
 });
 

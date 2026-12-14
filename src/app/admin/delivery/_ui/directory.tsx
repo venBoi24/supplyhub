@@ -3,11 +3,13 @@ import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import type { CourierLinkStatus } from "@/generated/prisma/enums";
 import {
-  ACCOUNT_STATUS_LABEL_KEYS,
-  APPLICATION_STATUS_LABEL_KEYS,
+  courierApplicationLifecycle,
+  courierLifecycleLabelKey,
+  courierLifecycleTone,
+} from "@/features/delivery/courier-status";
+import {
   DOCUMENT_STATUS_LABEL_KEYS,
   LINK_STATUS_LABEL_KEYS,
-  accountStatusTone,
   linkStatusTone,
 } from "@/features/delivery/status";
 import type { CourierDirectoryRow } from "@/server/delivery/queries";
@@ -46,6 +48,7 @@ export function DirectoryRow({
   formatDate: ServerI18n["formatDate"];
 }) {
   const application = courier.applications[0] ?? null;
+  const lifecycle = courierApplicationLifecycle(courier.status, application?.status);
   const sellerName = courier.vendor?.companyName || courier.vendor?.name || null;
   const latestLink = courier.vendorLinks[0] ?? null;
 
@@ -103,16 +106,13 @@ export function DirectoryRow({
           <Badge tone={courier.registrationSource === "SELLER_MANAGED" ? "clay" : "neutral"}>
             {t(`delivery.admin.source.${courier.registrationSource}`)}
           </Badge>
-          <Badge tone={accountStatusTone(courier.status)}>
-            {t(ACCOUNT_STATUS_LABEL_KEYS[courier.status])}
+          <Badge tone={courierLifecycleTone(lifecycle)}>
+            {t(courierLifecycleLabelKey(lifecycle, courier.registrationSource))}
           </Badge>
           {latestLink ? (
             <Badge tone={linkStatusTone(latestLink.status)}>
               {t(LINK_STATUS_LABEL_KEYS[latestLink.status])}
             </Badge>
-          ) : null}
-          {application ? (
-            <Badge tone="neutral">{t(APPLICATION_STATUS_LABEL_KEYS[application.status])}</Badge>
           ) : null}
           {applicationHref ? (
             <Link

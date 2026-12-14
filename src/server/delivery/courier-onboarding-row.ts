@@ -7,8 +7,16 @@ import {
   type CourierOnboardingState,
   type CourierOnboardingStep,
 } from "@/features/delivery/courier-onboarding";
+import {
+  courierApplicationLifecycle,
+  type CourierLifecycle,
+} from "@/features/delivery/courier-status";
 import { getDatabase } from "@/server/db/client";
-import type { CourierRegistrationSource } from "@/generated/prisma/enums";
+import type {
+  CourierAccountStatus,
+  CourierApplicationStatus,
+  CourierRegistrationSource,
+} from "@/generated/prisma/enums";
 
 /**
  * The row every courier registration step reads and writes. It lives here rather than in
@@ -46,6 +54,11 @@ export interface CourierOnboardingRow {
   availabilityPreference: string | null;
   profileStatus: string;
   applicationStatus: string;
+  /** When the application was handed in, or null while it is still a draft. */
+  submittedAt: Date | null;
+  reviewedAt: Date | null;
+  reviewNote: string | null;
+  rejectionReason: string | null;
   verificationSkippedAt: Date | null;
   vehicleCount: number;
   /** The live vehicle, so the vehicle page can show what is already saved instead of an empty form. */
@@ -120,6 +133,10 @@ export async function loadCourierOnboardingRow(
         select: {
           id: true,
           status: true,
+          submittedAt: true,
+          reviewedAt: true,
+          reviewNote: true,
+          rejectionReason: true,
           documents: {
             where: { deletedAt: null },
             orderBy: { createdAt: "asc" },
@@ -165,6 +182,10 @@ export async function loadCourierOnboardingRow(
     availabilityPreference: profile.availabilityPreference,
     profileStatus: profile.status,
     applicationStatus: application?.status ?? "DRAFT",
+    submittedAt: application?.submittedAt ?? null,
+    reviewedAt: application?.reviewedAt ?? null,
+    reviewNote: application?.reviewNote ?? null,
+    rejectionReason: application?.rejectionReason ?? null,
     verificationSkippedAt: profile.verificationSkippedAt,
     vehicleCount: profile.vehicles.length,
     vehicle: liveVehicleOf(profile.vehicles),
@@ -253,6 +274,14 @@ export function courierStateOf(row: CourierOnboardingRow | null): CourierOnboard
     verificationSkipped: Boolean(row.verificationSkippedAt),
     submitted: row.applicationStatus !== "DRAFT",
   };
+}
+
+/** The row fields are typed as strings for form echoing; the lifecycle reads them as the enums they are. */
+export function courierRowLifecycle(row: CourierOnboardingRow): CourierLifecycle {
+  return courierApplicationLifecycle(
+    row.profileStatus as CourierAccountStatus,
+    row.applicationStatus as CourierApplicationStatus,
+  );
 }
 
 /** Where the courier belongs right now, used by the dispatcher and by every refusal. */

@@ -3,6 +3,7 @@ import { Suspense } from "react";
 
 import { Notice } from "@/components/ui/notice";
 import { CourierOnboardingStepper } from "@/components/delivery/courier-onboarding-stepper";
+import { CourierPanel } from "@/components/delivery/courier-ui";
 import { CourierStepHead, CourierStepSkeleton } from "@/components/delivery/courier-step-head";
 import { CourierServiceStepForm } from "@/components/delivery/courier-service-step-form";
 import { getServerI18n } from "@/i18n/server";
@@ -71,7 +72,7 @@ async function ServiceContent({
         </Notice>
       ) : null}
 
-      <div className="max-w-3xl rounded-xl border border-border bg-surface p-5 sm:p-8">
+      <CourierPanel className="max-w-3xl p-5 sm:p-8">
         <CourierServiceStepForm
           defaults={{
             region: row.region,
@@ -81,7 +82,7 @@ async function ServiceContent({
           }}
           areaLines={areaLines}
         />
-      </div>
+      </CourierPanel>
     </>
   );
 }

@@ -48,6 +48,69 @@ export function courierCanResubmit(stage: CourierApplicationStage): boolean {
 }
 
 /**
+ * The one status a courier or an administrator reads for "where is this application?".
+ * It is derived from the account status and the latest application so two badges can never
+ * disagree: a never-submitted application is "not submitted", not "pending review".
+ */
+export type CourierLifecycle =
+  | "not_submitted"
+  | "submitted"
+  | "approved"
+  | "resubmission"
+  | "rejected"
+  | "suspended"
+  | "deactivated";
+
+export type CourierLifecycleTone = "neutral" | "accent" | "clay" | "success" | "danger";
+
+export const COURIER_LIFECYCLE_LABEL_KEYS: Record<CourierLifecycle, string> = {
+  not_submitted: "delivery.lifecycle.not_submitted",
+  submitted: "delivery.lifecycle.submittedForReview",
+  approved: "delivery.lifecycle.approved",
+  resubmission: "delivery.lifecycle.resubmission",
+  rejected: "delivery.lifecycle.rejected",
+  suspended: "delivery.lifecycle.suspended",
+  deactivated: "delivery.lifecycle.deactivated",
+};
+
+/** A seller-managed driver is reviewed by their seller, never by an administrator. */
+export function courierLifecycleLabelKey(
+  lifecycle: CourierLifecycle,
+  registrationSource?: string | null,
+): string {
+  if (lifecycle === "submitted" && registrationSource === "SELLER_MANAGED") {
+    return "delivery.lifecycle.submittedForSeller";
+  }
+  return COURIER_LIFECYCLE_LABEL_KEYS[lifecycle];
+}
+
+export function courierLifecycleTone(lifecycle: CourierLifecycle): CourierLifecycleTone {
+  switch (lifecycle) {
+    case "approved":
+      return "success";
+    case "submitted":
+      return "accent";
+    case "resubmission":
+      return "clay";
+    case "rejected":
+    case "suspended":
+      return "danger";
+    default:
+      return "neutral";
+  }
+}
+
+export function courierApplicationLifecycle(
+  accountStatus: CourierAccountStatus,
+  applicationStatus: CourierApplicationStatus | null | undefined,
+): CourierLifecycle {
+  const stage = courierApplicationStage(accountStatus, applicationStatus);
+  if (stage === "draft") return "not_submitted";
+  if (stage === "pending") return applicationStatus ? "submitted" : "not_submitted";
+  return stage;
+}
+
+/**
  * Identity may be supplied either as one flat National ID (every courier
  * verified so far) or as the separate front and back captures.
  */

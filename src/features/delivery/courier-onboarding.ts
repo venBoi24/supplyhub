@@ -15,6 +15,8 @@ import {
 } from "@/features/delivery/verification-rules";
 import type {
   CourierRegistrationSource,
+  DeliveryDocumentStatus,
+  DeliveryDocumentType,
   VehicleOwnerType,
   VehicleType,
 } from "@/generated/prisma/enums";
@@ -246,6 +248,73 @@ export function isCourierVerificationComplete(state: CourierOnboardingState): bo
     state.registrationSource,
     state.verificationSkipped,
   );
+}
+
+export interface CourierDocumentSlotState {
+  type: DeliveryDocumentType;
+  /** Newest capture's status for this slot, or null when nothing is on file. */
+  status: DeliveryDocumentStatus | null;
+  /** True when a live selfie was deferred and nothing is on file for it. */
+  deferred: boolean;
+  /** A capture a reviewer has not refused is on file, or the selfie was deferred. */
+  satisfied: boolean;
+}
+
+const REFUSED_DOCUMENT_STATUSES: readonly string[] = [
+  "REJECTED",
+  "RESUBMISSION_REQUIRED",
+  "EXPIRED",
+];
+
+/**
+ * The required slots for this application with the real state of their newest capture. The
+ * approval policy and the dashboard checklist both read this shape, so a rejected capture is
+ * named as a requirement still outstanding rather than silently counted as uploaded.
+ */
+export function requiredDocumentSlotStates(input: {
+  /** Oldest first, the order the onboarding row loads them in. */
+  documents: readonly { type: string; status: string }[];
+  vehicleType: string | null;
+  ownerType: string | null;
+  registrationSource?: string | null;
+  selfieSkipped?: boolean;
+}): CourierDocumentSlotState[] {
+  const slots = requiredVerificationSlots({
+    vehicleType: toRegistrationVehicleType(input.vehicleType),
+    ownerType: toRegistrationOwnerType(input.ownerType),
+    registrationSource: input.registrationSource,
+  });
+
+  const newest = (type: string) => {
+    let found: { type: string; status: string } | undefined;
+    for (const document of input.documents) {
+      if (document.type === type) found = document;
+    }
+    return found;
+  };
+
+  return slots.map((type) => {
+    const direct = newest(type);
+    const legacy =
+      type === "NATIONAL_ID_FRONT" || type === "NATIONAL_ID_BACK"
+        ? newest(NATIONAL_ID_LEGACY)
+        : undefined;
+    const capture = direct ?? legacy;
+
+    if (!capture && type === "SELFIE" && input.selfieSkipped) {
+      return { type, status: null, deferred: true, satisfied: true };
+    }
+    if (!capture) {
+      return { type, status: null, deferred: false, satisfied: false };
+    }
+    const status = capture.status as DeliveryDocumentStatus;
+    return {
+      type,
+      status,
+      deferred: false,
+      satisfied: !REFUSED_DOCUMENT_STATUSES.includes(status),
+    };
+  });
 }
 
 export function isCourierStepComplete(

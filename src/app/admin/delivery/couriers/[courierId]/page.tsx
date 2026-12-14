@@ -3,20 +3,27 @@ import { ClipboardCheck, FileCheck2, IdCard, MapPin, Truck } from "lucide-react"
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 
+import { ActionForm } from "@/components/delivery/action-form";
 import { Badge } from "@/components/ui/badge";
+import { Field, Textarea } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import { Notice } from "@/components/ui/notice";
 import { Skeleton } from "@/components/ui/skeleton";
 import { reviewCourierApplicationAction } from "@/features/delivery/actions";
+import { AVAILABILITY_LABEL_KEYS, VEHICLE_TYPE_LABEL_KEYS } from "@/features/delivery/status";
 import {
-  ACCOUNT_STATUS_LABEL_KEYS,
-  APPLICATION_STATUS_LABEL_KEYS,
-  AVAILABILITY_LABEL_KEYS,
-  VEHICLE_TYPE_LABEL_KEYS,
-  accountStatusTone,
-} from "@/features/delivery/status";
+  courierApplicationLifecycle,
+  courierLifecycleLabelKey,
+  courierLifecycleTone,
+} from "@/features/delivery/courier-status";
 import { requireAdmin } from "@/server/auth/guards";
-import { evaluateCourierApprovalDocuments } from "@/server/delivery/document-policy";
-import { loadAdminCourierApplication } from "@/server/delivery/queries";
-import { getServerI18n } from "@/i18n/server";
+import { evaluateApprovalForSource, type DocumentCheck } from "@/server/delivery/document-policy";
+import {
+  listCourierDecisionHistory,
+  loadAdminCourierApplication,
+  type CourierDecisionEntry,
+} from "@/server/delivery/queries";
+import { getServerI18n, type ServerI18n } from "@/i18n/server";
 
 import { DocumentSlotCard, documentTypeViews, identitySlotViews } from "../../_ui/documents";
 import {
@@ -25,7 +32,8 @@ import {
   DocumentChecklist,
   Empty,
   Section,
-  StatusAction,
+  documentGateState,
+  documentGateTone,
 } from "../../_ui/panels";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -59,10 +67,14 @@ async function CourierDetailContent({
 
   if (!courier) notFound();
 
+  const history = await listCourierDecisionHistory(courier.id);
   const application = courier.applications[0] ?? null;
   const documents = application?.documents ?? [];
   const liveVehicle = courier.vehicles[0] ?? null;
-  const readiness = evaluateCourierApprovalDocuments({
+  const sellerManaged = courier.registrationSource === "SELLER_MANAGED";
+  const lifecycle = courierApplicationLifecycle(courier.status, application?.status);
+  const readiness = evaluateApprovalForSource({
+    registrationSource: courier.registrationSource,
     documents,
     vehicleType: liveVehicle?.type ?? null,
     ownerType: liveVehicle?.ownerType ?? null,
@@ -70,13 +82,34 @@ async function CourierDetailContent({
   });
   const sellerName = courier.vendor?.companyName || courier.vendor?.name || null;
   const extraDocuments = documentTypeViews(documents, t);
-  const decisions = (
-    [
-      ["APPROVED", t("delivery.statuses.application.APPROVED")],
-      ["REJECTED", t("delivery.statuses.application.REJECTED")],
-      ["RESUBMISSION_REQUIRED", t("delivery.admin.resubmission")],
-    ] as const
-  ).filter(([value]) => readiness.ready || value !== "APPROVED");
+  const vehicleReady = sellerManaged || liveVehicle !== null;
+  const reviewOpen =
+    application?.status === "PENDING_REVIEW" || application?.status === "UNDER_REVIEW";
+  const isDraft = !application || application.status === "DRAFT";
+  const canApprove = reviewOpen && readiness.ready && vehicleReady;
+  const canSuspend =
+    Boolean(application) &&
+    !isDraft &&
+    application?.status !== "SUSPENDED" &&
+    application?.status !== "DEACTIVATED" &&
+    application?.status !== "REJECTED" &&
+    application?.status !== "RESUBMISSION_REQUIRED" &&
+    courier.status !== "SUSPENDED" &&
+    courier.status !== "DEACTIVATED";
+  const satisfiedCount = readiness.checks.filter(
+    (check) => check.outcome === "SATISFIED" || check.outcome === "SKIPPED",
+  ).length;
+  const vehicleChecks = sellerManaged
+    ? []
+    : readiness.checks.filter(
+        (check) =>
+          check.mandatory &&
+          (check.type === "DRIVING_LICENCE" ||
+            check.type === "VEHICLE_REGISTRATION" ||
+            check.type === "VEHICLE_AUTHORIZATION"),
+      );
+  const blockingVehicle =
+    !sellerManaged && !liveVehicle ? t("delivery.admin.vehicleRequirementLabel") : null;
 
   return (
     <div className="px-4 py-6 sm:px-6 lg:px-8">
@@ -92,21 +125,410 @@ async function CourierDetailContent({
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
-          <Badge tone="neutral">
-            {application
-              ? t(APPLICATION_STATUS_LABEL_KEYS[application.status])
-              : t("delivery.admin.notSubmitted")}
+          <Badge tone={courierLifecycleTone(lifecycle)}>
+            {t(courierLifecycleLabelKey(lifecycle, courier.registrationSource))}
           </Badge>
-          <Badge tone={accountStatusTone(courier.status)}>
-            {t(ACCOUNT_STATUS_LABEL_KEYS[courier.status])}
-          </Badge>
-          <Badge tone={courier.registrationSource === "SELLER_MANAGED" ? "clay" : "neutral"}>
+          <Badge tone={sellerManaged ? "clay" : "neutral"}>
             {t(`delivery.admin.source.${courier.registrationSource}`)}
           </Badge>
         </div>
       </div>
 
-      <div className="mt-5 grid items-start gap-3 xl:grid-cols-[0.85fr_1.15fr]">
+      <section
+        id="application-review"
+        aria-labelledby="application-review-heading"
+        className="mt-5 scroll-mt-6 overflow-hidden rounded-xl border border-border bg-surface"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3.5">
+          <div className="flex items-center gap-2">
+            <ClipboardCheck className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+            <h2 id="application-review-heading" className="text-[0.8125rem] font-semibold">
+              {t("delivery.admin.applicationReviewTitle")}
+            </h2>
+          </div>
+          <Badge tone={courierLifecycleTone(lifecycle)}>
+            {t(courierLifecycleLabelKey(lifecycle, courier.registrationSource))}
+          </Badge>
+        </div>
+
+        <div className="grid gap-4 px-4 py-4 lg:grid-cols-[1.05fr_0.95fr]">
+          <div className="min-w-0 space-y-4">
+            <div>
+              <dl>
+                <DetailLine
+                  label={t("delivery.admin.reviewStatusLabel")}
+                  value={t(courierLifecycleLabelKey(lifecycle, courier.registrationSource))}
+                />
+                <DetailLine
+                  label={t("delivery.admin.submittedOnLabel")}
+                  value={
+                    application?.submittedAt
+                      ? formatDate(application.submittedAt)
+                      : t("delivery.admin.notSubmitted")
+                  }
+                />
+                <DetailLine
+                  label={t("delivery.admin.resubmissionsLabel")}
+                  value={
+                    application && application.resubmissionCount > 0
+                      ? String(application.resubmissionCount)
+                      : undefined
+                  }
+                />
+                <DetailLine
+                  label={t("delivery.admin.reviewedByLabel")}
+                  value={
+                    application?.reviewedBy
+                      ? application.reviewedBy.name || application.reviewedBy.email
+                      : undefined
+                  }
+                />
+                <DetailLine
+                  label={t("delivery.admin.reviewedOnLabel")}
+                  value={application?.reviewedAt ? formatDate(application.reviewedAt) : undefined}
+                />
+                <DetailLine
+                  label={t("delivery.courier.reviewerNote")}
+                  value={application?.reviewNote ?? undefined}
+                />
+                <DetailLine
+                  label={t("delivery.admin.rejectionReason")}
+                  value={application?.rejectionReason ?? undefined}
+                />
+              </dl>
+            </div>
+
+            {isDraft ? (
+              <Notice tone="warning">
+                <span className="font-medium">{t("delivery.admin.awaitingSubmission")}</span>
+                <span className="mt-1 block">{t("delivery.admin.awaitingSubmissionBody")}</span>
+              </Notice>
+            ) : null}
+
+            <div className="rounded-lg border border-border bg-surface-muted/30 p-3">
+              <p className="text-xs font-semibold">{t("delivery.admin.identityTitle")}</p>
+              <p
+                className={
+                  courier.identityConfirmedAt
+                    ? "mt-1 text-xs leading-5 text-muted-foreground"
+                    : "mt-1 text-xs leading-5 text-clay"
+                }
+              >
+                {courier.identityConfirmedAt
+                  ? t("delivery.admin.identityConfirmedOn", {
+                      date: formatDate(courier.identityConfirmedAt),
+                    })
+                  : t("delivery.admin.identityNotConfirmed")}
+              </p>
+              <ul className="mt-2 space-y-1.5">
+                <li className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span>{t("delivery.admin.identityDocumentLabel")}</span>
+                  <Badge tone={documentGateTone(readiness.nationalId)}>
+                    {documentGateState(readiness.nationalId, t)}
+                  </Badge>
+                </li>
+                <li className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span>{t("delivery.admin.identitySelfieLabel")}</span>
+                  <Badge tone={documentGateTone(readiness.selfie)}>
+                    {documentGateState(readiness.selfie, t)}
+                  </Badge>
+                </li>
+              </ul>
+            </div>
+
+            <div className="rounded-lg border border-border bg-surface-muted/30 p-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs font-semibold">{t("delivery.admin.documentsSummaryTitle")}</p>
+                <span className="text-xs text-muted-foreground tabular-nums">
+                  {t("delivery.admin.documentsSummaryCount", {
+                    satisfied: satisfiedCount,
+                    total: readiness.checks.length,
+                  })}
+                </span>
+              </div>
+              <ul className="mt-2 space-y-1.5">
+                {readiness.checks
+                  .filter((check) => check.mandatory)
+                  .map((check) => (
+                    <li
+                      key={check.type}
+                      className="flex flex-wrap items-center justify-between gap-2 text-xs"
+                    >
+                      <span>{t(`delivery.documentTypes.${check.type}`)}</span>
+                      <Badge tone={documentGateTone(check)}>{documentGateState(check, t)}</Badge>
+                    </li>
+                  ))}
+              </ul>
+            </div>
+
+            <div className="rounded-lg border border-border bg-surface-muted/30 p-3">
+              <p className="text-xs font-semibold">{t("delivery.admin.vehicleSummaryTitle")}</p>
+              <p className="mt-1 text-xs leading-5">
+                {liveVehicle
+                  ? t("delivery.admin.vehicleOnFile", {
+                      type: t(VEHICLE_TYPE_LABEL_KEYS[liveVehicle.type]),
+                      plate: liveVehicle.plateNumber ?? "—",
+                    })
+                  : t("delivery.admin.vehicleMissing")}
+              </p>
+              {vehicleChecks.length > 0 ? (
+                <ul className="mt-2 space-y-1.5">
+                  {[
+                    readiness.checks.find((check) => check.type === "DRIVING_LICENCE"),
+                    readiness.checks.find((check) => check.type === "VEHICLE_REGISTRATION"),
+                    readiness.vehicleAuthorization,
+                  ]
+                    .filter(
+                      (check): check is DocumentCheck =>
+                        Boolean(check) && Boolean(check?.mandatory),
+                    )
+                    .map((check) => (
+                      <li
+                        key={check.type}
+                        className="flex flex-wrap items-center justify-between gap-2 text-xs"
+                      >
+                        <span>{t(`delivery.documentTypes.${check.type}`)}</span>
+                        <Badge tone={documentGateTone(check)}>{documentGateState(check, t)}</Badge>
+                      </li>
+                    ))}
+                </ul>
+              ) : null}
+            </div>
+
+            <div className="rounded-lg border border-border bg-surface-muted/30 p-3">
+              <p className="text-xs font-semibold">{t("delivery.admin.outstandingTitle")}</p>
+              {readiness.blocking.length === 0 && !blockingVehicle ? (
+                <p className="mt-1 text-xs leading-5 text-muted-foreground">
+                  {t("delivery.admin.outstandingNone")}
+                </p>
+              ) : (
+                <ul className="mt-2 space-y-1.5">
+                  {readiness.blocking.map((check) => (
+                    <li
+                      key={check.type}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-surface px-3 py-2 text-xs"
+                    >
+                      <span>{t(`delivery.documentTypes.${check.type}`)}</span>
+                      <Badge tone={documentGateTone(check)}>{documentGateState(check, t)}</Badge>
+                    </li>
+                  ))}
+                  {blockingVehicle ? (
+                    <li className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-surface px-3 py-2 text-xs">
+                      <span>{blockingVehicle}</span>
+                      <Badge tone="danger">{t("delivery.admin.vehicleMissing")}</Badge>
+                    </li>
+                  ) : null}
+                </ul>
+              )}
+            </div>
+
+            <div className="rounded-lg border border-border bg-surface-muted/30 p-3">
+              <p className="text-xs font-semibold">{t("delivery.admin.previousDecisionsTitle")}</p>
+              {history.length === 0 ? (
+                <p className="mt-1 text-xs leading-5 text-muted-foreground">
+                  {t("delivery.admin.noPreviousDecisions")}
+                </p>
+              ) : (
+                <ol className="mt-2 space-y-1.5">
+                  {history.map((entry) => (
+                    <DecisionHistoryRow
+                      key={entry.id}
+                      entry={entry}
+                      t={t}
+                      formatDate={formatDate}
+                    />
+                  ))}
+                </ol>
+              )}
+            </div>
+          </div>
+
+          <div className="min-w-0 space-y-3 lg:border-l lg:border-border lg:pl-4">
+            <h3 className="font-display text-sm font-semibold tracking-[-0.01em]">
+              {t("delivery.admin.decisionTitle")}
+            </h3>
+
+            {isDraft ? (
+              <p className="text-xs leading-5 text-muted-foreground">
+                {t("delivery.admin.awaitingSubmissionBody")}
+              </p>
+            ) : null}
+
+            {reviewOpen && application ? (
+              <>
+                {canApprove ? (
+                  <div className="rounded-lg border border-accent/30 bg-accent-soft/30 p-4">
+                    <p className="font-display text-sm font-semibold tracking-[-0.01em]">
+                      {t("delivery.admin.approveTitle")}
+                    </p>
+                    <p className="mt-1 text-xs leading-5 text-muted-foreground">
+                      {t("delivery.admin.approveHint")}
+                    </p>
+                    <div className="mt-3">
+                      <ActionForm
+                        action={reviewCourierApplicationAction}
+                        submitLabel={t("delivery.admin.approveSubmit")}
+                        pendingLabel={t("delivery.common.saving")}
+                        size="md"
+                      >
+                        <input type="hidden" name="applicationId" value={application.id} />
+                        <input type="hidden" name="decision" value="APPROVED" />
+                        <label className="flex min-h-11 items-start gap-3 text-xs leading-5">
+                          <input
+                            id={`approve-confirm-${application.id}`}
+                            name="confirm"
+                            type="checkbox"
+                            value="yes"
+                            required
+                            className="mt-0.5 size-4 shrink-0 rounded border-border"
+                          />
+                          <span>{t("delivery.admin.approveConfirm")}</span>
+                        </label>
+                        <Field
+                          label={t("delivery.common.note")}
+                          htmlFor={`approve-note-${application.id}`}
+                        >
+                          <Input
+                            id={`approve-note-${application.id}`}
+                            name="note"
+                            maxLength={1000}
+                          />
+                        </Field>
+                      </ActionForm>
+                    </div>
+                  </div>
+                ) : (
+                  <Notice tone="warning">
+                    <span className="font-medium">{t("delivery.admin.blockedTitle")}</span>
+                    <span className="mt-1 block">{t("delivery.admin.blockedBody")}</span>
+                    <ul className="mt-2 space-y-1">
+                      {readiness.blocking.map((check) => (
+                        <li key={check.type} className="flex flex-wrap items-center gap-2">
+                          <span>{t(`delivery.documentTypes.${check.type}`)}</span>
+                          <Badge tone={documentGateTone(check)}>
+                            {documentGateState(check, t)}
+                          </Badge>
+                        </li>
+                      ))}
+                      {blockingVehicle ? (
+                        <li className="flex flex-wrap items-center gap-2">
+                          <span>{blockingVehicle}</span>
+                          <Badge tone="danger">{t("delivery.admin.vehicleMissing")}</Badge>
+                        </li>
+                      ) : null}
+                    </ul>
+                  </Notice>
+                )}
+
+                <div className="rounded-lg border border-border p-4">
+                  <p className="font-display text-sm font-semibold tracking-[-0.01em]">
+                    {t("delivery.admin.rejectTitle")}
+                  </p>
+                  <div className="mt-3">
+                    <ActionForm
+                      action={reviewCourierApplicationAction}
+                      submitLabel={t("delivery.admin.rejectSubmit")}
+                      pendingLabel={t("delivery.common.saving")}
+                      variant="secondary"
+                      size="md"
+                    >
+                      <input type="hidden" name="applicationId" value={application.id} />
+                      <input type="hidden" name="decision" value="REJECTED" />
+                      <Field
+                        label={t("delivery.admin.rejectReasonLabel")}
+                        hint={t("delivery.admin.rejectReasonHint")}
+                        htmlFor={`reject-note-${application.id}`}
+                      >
+                        <Textarea
+                          id={`reject-note-${application.id}`}
+                          name="note"
+                          required
+                          maxLength={1000}
+                        />
+                      </Field>
+                    </ActionForm>
+                  </div>
+                </div>
+
+                <div className="rounded-lg border border-border p-4">
+                  <p className="font-display text-sm font-semibold tracking-[-0.01em]">
+                    {t("delivery.admin.changesTitle")}
+                  </p>
+                  <div className="mt-3">
+                    <ActionForm
+                      action={reviewCourierApplicationAction}
+                      submitLabel={t("delivery.admin.changesSubmit")}
+                      pendingLabel={t("delivery.common.saving")}
+                      variant="secondary"
+                      size="md"
+                    >
+                      <input type="hidden" name="applicationId" value={application.id} />
+                      <input type="hidden" name="decision" value="RESUBMISSION_REQUIRED" />
+                      <Field
+                        label={t("delivery.admin.changesNoteLabel")}
+                        hint={t("delivery.admin.changesNoteHint")}
+                        htmlFor={`changes-note-${application.id}`}
+                      >
+                        <Textarea
+                          id={`changes-note-${application.id}`}
+                          name="note"
+                          required
+                          maxLength={1000}
+                        />
+                      </Field>
+                    </ActionForm>
+                  </div>
+                </div>
+              </>
+            ) : null}
+
+            {!isDraft && lifecycle === "approved" && application?.status === "APPROVED" ? (
+              <Notice tone="success">{t("delivery.admin.approvedHint")}</Notice>
+            ) : null}
+
+            {!isDraft && (lifecycle === "rejected" || lifecycle === "resubmission") ? (
+              <Notice tone="warning">
+                {application?.rejectionReason ??
+                  application?.reviewNote ??
+                  t("delivery.admin.returnedHint")}
+              </Notice>
+            ) : null}
+
+            {canSuspend && application ? (
+              <div className="rounded-lg border border-border p-4">
+                <p className="font-display text-sm font-semibold tracking-[-0.01em]">
+                  {t("delivery.admin.suspendTitle")}
+                </p>
+                <div className="mt-3">
+                  <ActionForm
+                    action={reviewCourierApplicationAction}
+                    submitLabel={t("delivery.admin.suspendSubmit")}
+                    pendingLabel={t("delivery.common.saving")}
+                    variant="secondary"
+                    size="md"
+                  >
+                    <input type="hidden" name="applicationId" value={application.id} />
+                    <input type="hidden" name="decision" value="SUSPENDED" />
+                    <Field
+                      label={t("delivery.admin.suspendReasonLabel")}
+                      htmlFor={`suspend-note-${application.id}`}
+                    >
+                      <Textarea
+                        id={`suspend-note-${application.id}`}
+                        name="note"
+                        required
+                        maxLength={1000}
+                      />
+                    </Field>
+                  </ActionForm>
+                </div>
+              </div>
+            ) : null}
+          </div>
+        </div>
+      </section>
+
+      <div className="mt-3 grid items-start gap-3 xl:grid-cols-[0.85fr_1.15fr]">
         <div className="grid gap-3">
           <Section icon={IdCard} title={t("delivery.admin.personTitle")}>
             <dl className="px-4 py-1">
@@ -268,81 +690,46 @@ async function CourierDetailContent({
               ) : null}
             </div>
           </Section>
-
-          <Section icon={ClipboardCheck} title={t("delivery.admin.applicationTitle")}>
-            <div className="px-4 py-1">
-              <dl>
-                <DetailLine
-                  label={t("delivery.common.status")}
-                  value={
-                    application
-                      ? t(APPLICATION_STATUS_LABEL_KEYS[application.status])
-                      : t("delivery.admin.notSubmitted")
-                  }
-                />
-                <DetailLine
-                  label={t("delivery.admin.submittedLabel")}
-                  value={
-                    application?.submittedAt
-                      ? formatDate(application.submittedAt)
-                      : t("delivery.admin.notSubmitted")
-                  }
-                />
-                <DetailLine
-                  label={t("delivery.admin.resubmissionsLabel")}
-                  value={application ? String(application.resubmissionCount) : undefined}
-                />
-                <DetailLine
-                  label={t("delivery.courier.reviewerNote")}
-                  value={application?.reviewNote ?? undefined}
-                />
-                <DetailLine
-                  label={t("delivery.admin.rejectionReason")}
-                  value={application?.rejectionReason ?? undefined}
-                />
-                <DetailLine
-                  label={t("delivery.admin.reviewedByLabel")}
-                  value={
-                    application?.reviewedBy
-                      ? application.reviewedBy.name || application.reviewedBy.email
-                      : undefined
-                  }
-                />
-                <DetailLine
-                  label={t("delivery.admin.reviewedOnLabel")}
-                  value={application?.reviewedAt ? formatDate(application.reviewedAt) : undefined}
-                />
-              </dl>
-
-              {!application || application.status === "DRAFT" ? (
-                <p className="mt-3 rounded-lg border border-border bg-surface-muted px-3 py-2 text-[0.6875rem] leading-5 text-muted-foreground">
-                  {t("delivery.admin.notSubmittedHint")}
-                </p>
-              ) : (
-                <div className="mt-3 pb-4">
-                  {readiness.ready ? null : (
-                    <p className="mb-3 text-[0.6875rem] leading-5 text-muted-foreground">
-                      {t("delivery.documentGate.approvalLocked")}
-                    </p>
-                  )}
-                  <StatusAction
-                    action={reviewCourierApplicationAction}
-                    hidden={{ applicationId: application.id }}
-                    decisionLabel={t("delivery.common.decision")}
-                    noteLabel={t("delivery.common.note")}
-                    pendingLabel={t("delivery.common.saving")}
-                    id={`application-${application.id}`}
-                    name="decision"
-                    options={decisions}
-                    submitLabel={t("delivery.common.save")}
-                  />
-                </div>
-              )}
-            </div>
-          </Section>
         </div>
       </div>
     </div>
+  );
+}
+
+function DecisionHistoryRow({
+  entry,
+  t,
+  formatDate,
+}: {
+  entry: CourierDecisionEntry;
+  t: ServerI18n["t"];
+  formatDate: ServerI18n["formatDate"];
+}) {
+  const metadata =
+    entry.metadata && typeof entry.metadata === "object"
+      ? (entry.metadata as Record<string, unknown>)
+      : null;
+  const note =
+    typeof metadata?.note === "string" && metadata.note.trim().length > 0 ? metadata.note : null;
+  const actor = entry.actor
+    ? entry.actor.name || entry.actor.email
+    : t("delivery.admin.historyNoActor");
+
+  return (
+    <li className="rounded-md border border-border bg-surface px-3 py-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="text-xs font-medium">
+          {t(`delivery.admin.historyAction.${entry.action}`)}
+        </span>
+        <span className="text-[0.6875rem] text-muted-foreground tabular-nums">
+          {formatDate(entry.createdAt)}
+        </span>
+      </div>
+      <p className="mt-0.5 text-[0.6875rem] leading-4 text-muted-foreground">
+        {actor}
+        {note ? ` · ${note}` : ""}
+      </p>
+    </li>
   );
 }
 
@@ -353,7 +740,8 @@ async function CourierDetailSkeleton() {
       <Skeleton className="h-4 w-44" />
       <Skeleton className="mt-4 h-7 w-64 max-w-full" />
       <Skeleton className="mt-2 h-3.5 w-80 max-w-full" />
-      <div className="mt-5 grid gap-3 xl:grid-cols-[0.85fr_1.15fr]">
+      <Skeleton className="mt-5 h-96 w-full rounded-xl" />
+      <div className="mt-3 grid gap-3 xl:grid-cols-[0.85fr_1.15fr]">
         <Skeleton className="h-96 w-full rounded-xl" />
         <Skeleton className="h-96 w-full rounded-xl" />
       </div>

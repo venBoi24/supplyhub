@@ -7,6 +7,7 @@ import {
   CourierProfileStartForm,
 } from "@/components/delivery/courier-account-step-form";
 import { CourierOnboardingStepper } from "@/components/delivery/courier-onboarding-stepper";
+import { CourierPanel } from "@/components/delivery/courier-ui";
 import { CourierStepHead, CourierStepSkeleton } from "@/components/delivery/courier-step-head";
 import { emptyCourierOnboardingState } from "@/features/delivery/courier-onboarding";
 import { getServerI18n } from "@/i18n/server";
@@ -43,13 +44,13 @@ async function AccountContent() {
         note={t("auth.courierAccountNote")}
       />
 
-      <div className="max-w-3xl rounded-xl border border-border bg-surface p-5 sm:p-8">
+      <CourierPanel className="max-w-3xl p-5 sm:p-8">
         {access.actor ? (
           <CourierProfileStartForm defaults={{ name: access.actor.name, phone: "" }} />
         ) : (
           <CourierAccountStepForm />
         )}
-      </div>
+      </CourierPanel>
 
       {access.actor ? null : (
         <Notice tone="info" className="mt-4 text-xs leading-5">

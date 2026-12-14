@@ -4,7 +4,13 @@ import Link from "next/link";
 import { Suspense } from "react";
 
 import { ActionForm } from "@/components/delivery/action-form";
+import {
+  CourierPageHeader,
+  CourierPanel,
+  CourierPanelHeading,
+} from "@/components/delivery/courier-ui";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Field, Textarea } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Notice } from "@/components/ui/notice";
@@ -56,41 +62,36 @@ async function CourierDetailsContent() {
 
   return (
     <>
-      <Link
-        href="/courier"
-        className="mb-4 inline-flex items-center gap-1.5 rounded-sm text-xs text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-surface focus-visible:outline-none"
-      >
-        <ArrowLeft className="size-3.5" aria-hidden="true" />
-        {t("delivery.courier.title")}
-      </Link>
+      <CourierPageHeader
+        eyebrow={t("delivery.courierApp.settings.verificationTitle")}
+        title={t("delivery.details.title")}
+        description={
+          sellerName
+            ? `${t("delivery.details.intro")} ${t("delivery.details.sellerFor", { seller: sellerName })}`
+            : t("delivery.details.intro")
+        }
+        action={
+          <>
+            {profile.identityConfirmedAt ? (
+              <Badge tone="success">
+                {t("delivery.details.confirmedOn", {
+                  date: formatDate(profile.identityConfirmedAt),
+                })}
+              </Badge>
+            ) : null}
+            <Button asChild variant="ghost" size="sm">
+              <Link href="/courier/settings/verification">
+                <ArrowLeft className="size-4" aria-hidden="true" />
+                {t("delivery.courierApp.settings.title")}
+              </Link>
+            </Button>
+          </>
+        }
+      />
 
-      <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
-        <div className="min-w-0">
-          <h1 className="font-display text-2xl font-semibold tracking-[-0.03em] text-balance sm:text-[1.75rem]">
-            {t("delivery.details.title")}
-          </h1>
-          <p className="mt-1 max-w-2xl text-xs leading-5 text-muted-foreground sm:text-[0.8125rem]">
-            {t("delivery.details.intro")}
-          </p>
-          {sellerName ? (
-            <p className="mt-2 text-xs font-medium text-muted-foreground">
-              {t("delivery.details.sellerFor", { seller: sellerName })}
-            </p>
-          ) : null}
-        </div>
-        {profile.identityConfirmedAt ? (
-          <Badge tone="success">
-            {t("delivery.details.confirmedOn", { date: formatDate(profile.identityConfirmedAt) })}
-          </Badge>
-        ) : null}
-      </div>
-
-      <section className="overflow-hidden rounded-xl border border-border bg-surface">
-        <div className="flex items-center gap-2 border-b border-border px-4 py-3.5">
-          <IdCard className="size-4 text-muted-foreground" aria-hidden="true" />
-          <h2 className="text-[0.8125rem] font-semibold">{t("delivery.details.identityTitle")}</h2>
-        </div>
-        <dl className="grid gap-x-6 gap-y-3 px-4 py-4 text-xs sm:grid-cols-2">
+      <CourierPanel className="overflow-hidden">
+        <CourierPanelHeading icon={IdCard} title={t("delivery.details.identityTitle")} />
+        <dl className="grid gap-x-6 gap-y-3 px-4 py-4 text-xs sm:grid-cols-2 sm:px-5">
           <div>
             <dt className="text-muted-foreground">{t("auth.legalName")}</dt>
             <dd className="mt-0.5 font-medium">{profile.legalName}</dd>
@@ -137,7 +138,7 @@ async function CourierDetailsContent() {
             <dd className="mt-0.5 font-medium">{profile.experienceNote || "—"}</dd>
           </div>
         </dl>
-        <div className="border-t border-border px-4 py-4">
+        <div className="border-t border-border/60 px-4 py-4 sm:px-5">
           <h3 className="text-xs font-semibold">{t("delivery.seller.documentsTitle")}</h3>
           {documents.length === 0 ? (
             <p className="mt-2 text-xs text-muted-foreground">{t("delivery.seller.noDocuments")}</p>
@@ -146,7 +147,7 @@ async function CourierDetailsContent() {
               {documents.map((document) => (
                 <li
                   key={document.id}
-                  className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border px-2.5 py-1.5"
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border/70 bg-surface-sunken/40 px-2.5 py-2"
                 >
                   <div className="min-w-0">
                     <a
@@ -169,16 +170,12 @@ async function CourierDetailsContent() {
             </ul>
           )}
         </div>
-      </section>
+      </CourierPanel>
 
       <div className="mt-4 grid items-start gap-4 lg:grid-cols-2">
-        <section className="overflow-hidden rounded-xl border border-border bg-surface">
-          <div className="flex items-center gap-2 border-b border-border px-4 py-3.5">
-            <h2 className="text-[0.8125rem] font-semibold">
-              {t("delivery.details.correctionsTitle")}
-            </h2>
-          </div>
-          <div className="px-4 py-4">
+        <CourierPanel className="overflow-hidden">
+          <CourierPanelHeading title={t("delivery.details.correctionsTitle")} />
+          <div className="p-4 sm:p-5">
             <p className="mb-3 text-xs leading-5 text-muted-foreground">
               {t("delivery.details.correctionsHint")}
             </p>
@@ -233,14 +230,11 @@ async function CourierDetailsContent() {
               </Field>
             </ActionForm>
           </div>
-        </section>
+        </CourierPanel>
 
-        <section className="overflow-hidden rounded-xl border border-border bg-surface">
-          <div className="flex items-center gap-2 border-b border-border px-4 py-3.5">
-            <ShieldCheck className="size-4 text-muted-foreground" aria-hidden="true" />
-            <h2 className="text-[0.8125rem] font-semibold">{t("delivery.details.confirmTitle")}</h2>
-          </div>
-          <div className="px-4 py-4">
+        <CourierPanel className="overflow-hidden">
+          <CourierPanelHeading icon={ShieldCheck} title={t("delivery.details.confirmTitle")} />
+          <div className="p-4 sm:p-5">
             {profile.identityConfirmedAt ? (
               <p className="text-xs leading-5 text-muted-foreground">
                 {t("delivery.details.confirmedOn", {
@@ -260,7 +254,7 @@ async function CourierDetailsContent() {
               </>
             )}
           </div>
-        </section>
+        </CourierPanel>
       </div>
     </>
   );
@@ -270,12 +264,12 @@ async function DetailsSkeleton() {
   const { t } = await getServerI18n();
   return (
     <div role="status" aria-label={t("common.loading")}>
-      <Skeleton className="h-7 w-52" />
-      <Skeleton className="mt-2 h-3.5 w-72 max-w-full" />
-      <Skeleton className="mt-5 h-72 w-full rounded-xl" />
+      <Skeleton className="h-8 w-52" />
+      <Skeleton className="mt-2 h-4 w-72 max-w-full" />
+      <Skeleton className="mt-5 h-72 w-full rounded-2xl" />
       <div className="mt-4 grid gap-4 lg:grid-cols-2">
-        <Skeleton className="h-80 w-full rounded-xl" />
-        <Skeleton className="h-56 w-full rounded-xl" />
+        <Skeleton className="h-80 w-full rounded-2xl" />
+        <Skeleton className="h-56 w-full rounded-2xl" />
       </div>
       <span className="sr-only">{t("common.loading")}</span>
     </div>

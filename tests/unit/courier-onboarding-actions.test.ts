@@ -542,6 +542,55 @@ describe("courierReviewStepAction", () => {
     // courier-registration-service.test.ts asserts that write; here it must not happen twice.
     expect(state.db.user.update).not.toHaveBeenCalled();
   });
+
+  const liveDocuments = (overrides: Record<string, string> = {}) =>
+    ["NATIONAL_ID", "SELFIE", "DRIVING_LICENCE", "VEHICLE_PHOTO", "VEHICLE_REGISTRATION"].map(
+      (type) => ({
+        id: `document-${type}`,
+        type,
+        status: overrides[type] ?? "PENDING",
+        contentType: "image/jpeg",
+        byteSize: 2048,
+      }),
+    );
+
+  it("refuses to hand in while a required capture has been rejected", async () => {
+    state.row = draftRow({
+      serviceAreaCount: 2,
+      documents: liveDocuments({ SELFIE: "REJECTED" }),
+    });
+
+    const result = await courierReviewStepAction({ status: "idle" }, reviewForm("true"));
+
+    expect(result.status).toBe("error");
+    expect(result.message).toBe("delivery.courierOnboarding.errors.documentsRejected");
+    expect(result.fieldErrors?.["/courier/register/verification"]).toBe(
+      "delivery.courierOnboarding.errors.documentsRejectedShort",
+    );
+    expect(result.values?.consent).toBe("true");
+    expect(state.submitApplication).not.toHaveBeenCalled();
+  });
+
+  it("hands in a draft when every required capture is live", async () => {
+    state.row = draftRow({ serviceAreaCount: 2, documents: liveDocuments() });
+
+    await expect(courierReviewStepAction({ status: "idle" }, reviewForm("true"))).rejects.toThrow(
+      "redirect:/courier/register/review?submitted=1",
+    );
+
+    expect(state.submitApplication).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows the submitted view when a second tab races the first submit", async () => {
+    state.row = draftRow({ serviceAreaCount: 2, documents: liveDocuments() });
+    state.submitApplication.mockResolvedValueOnce({ ok: false, error: "already_submitted" });
+
+    await expect(courierReviewStepAction({ status: "idle" }, reviewForm("true"))).rejects.toThrow(
+      "redirect:/courier/register/review?submitted=1",
+    );
+
+    expect(state.notifyUser).not.toHaveBeenCalled();
+  });
 });
 
 describe("skipCourierVerificationAction", () => {

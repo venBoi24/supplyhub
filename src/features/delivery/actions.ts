@@ -827,8 +827,7 @@ export async function verifyOtpAndCompleteAction(
   if (!state) return { status: "error", message: message(t, "not_found") };
 
   const assignment = state.assignments[0] ?? null;
-  const sellerMayComplete =
-    state.providerType === "SELLER" && state.vendor.ownerId === actor.id;
+  const sellerMayComplete = state.providerType === "SELLER" && state.vendor.ownerId === actor.id;
   const assignedToActor =
     assignment?.courier?.userId === actor.id || assignment?.company?.userId === actor.id;
   if (!sellerMayComplete && !assignedToActor) {
@@ -1702,11 +1701,13 @@ export async function reviewCourierApplicationAction(
       applicationId: uuid,
       decision: z.enum(["APPROVED", "REJECTED", "RESUBMISSION_REQUIRED", "SUSPENDED"]),
       note: z.string().trim().max(1000).optional(),
+      confirm: z.string().optional(),
     })
     .safeParse({
       applicationId: formData.get("applicationId"),
       decision: formData.get("decision"),
       note: (formData.get("note") as string) || undefined,
+      confirm: (formData.get("confirm") as string) || undefined,
     });
   if (!parsed.success) return { status: "error", message: t("common.errors.invalidInput") };
 
@@ -1715,6 +1716,7 @@ export async function reviewCourierApplicationAction(
     actor.id,
     parsed.data.decision,
     parsed.data.note,
+    { confirmed: parsed.data.confirm === "yes" },
   );
   if (!result.ok) {
     if (result.error === "approval_documents_not_approved" && result.blocking) {
@@ -1738,7 +1740,15 @@ export async function reviewCourierApplicationAction(
   }
 
   revalidateDelivery();
-  return { status: "success", message: t("delivery.messages.applicationReviewed") };
+  const successKey =
+    parsed.data.decision === "APPROVED"
+      ? "delivery.messages.applicationApproved"
+      : parsed.data.decision === "REJECTED"
+        ? "delivery.messages.applicationRejected"
+        : parsed.data.decision === "SUSPENDED"
+          ? "delivery.messages.applicationSuspended"
+          : "delivery.messages.applicationChangesRequested";
+  return { status: "success", message: t(successKey) };
 }
 
 export async function reviewCompanyApplicationAction(
@@ -1889,6 +1899,8 @@ function revalidateDelivery(): void {
   revalidatePath("/courier/company");
   revalidatePath("/courier/company/drivers");
   revalidatePath("/courier/company/vehicles");
-  // Whole segment: the overview, the shipped/review/courier listings and every applicant page.
-  revalidatePath("/admin/delivery", "layout");
+  // Revalidate /admin's own layout so every delivery screen under it (including the dynamic
+  // applicant detail page) refreshes in place without a manual reload.
+  revalidatePath("/admin", "layout");
+  revalidatePath("/admin/delivery/couriers/[courierId]", "page");
 }

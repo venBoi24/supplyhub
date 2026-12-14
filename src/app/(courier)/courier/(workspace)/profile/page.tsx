@@ -1,7 +1,11 @@
 import type { Metadata } from "next";
+import { ArrowLeft } from "lucide-react";
+import Link from "next/link";
 import { Suspense } from "react";
 
 import { ActionForm } from "@/components/delivery/action-form";
+import { CourierPageHeader, CourierPanel } from "@/components/delivery/courier-ui";
+import { Button } from "@/components/ui/button";
 import { Field, Textarea } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -36,15 +40,22 @@ async function ProfileContent() {
   if (!profile) return null;
 
   return (
-    <div className="mx-auto max-w-2xl">
-      <h1 className="font-display text-2xl font-semibold tracking-[-0.03em] sm:text-[1.75rem]">
-        {t("delivery.courier.profileTitle")}
-      </h1>
-      <p className="mt-1 text-xs leading-5 text-muted-foreground sm:text-[0.8125rem]">
-        {t("delivery.courier.profileIntro")}
-      </p>
+    <div className="mx-auto max-w-3xl">
+      <CourierPageHeader
+        eyebrow={t("delivery.courierApp.settings.verificationTitle")}
+        title={t("delivery.courier.profileTitle")}
+        description={t("delivery.courier.profileIntro")}
+        action={
+          <Button asChild variant="ghost" size="sm">
+            <Link href="/courier/settings/account">
+              <ArrowLeft className="size-4" aria-hidden="true" />
+              {t("delivery.courierApp.settings.title")}
+            </Link>
+          </Button>
+        }
+      />
 
-      <div className="mt-5 rounded-xl border border-border bg-surface p-5 sm:p-6">
+      <CourierPanel className="p-5 sm:p-6">
         <ActionForm
           action={updateCourierProfileAction}
           submitLabel={t("delivery.common.save")}
@@ -109,7 +120,7 @@ async function ProfileContent() {
             />
           </Field>
         </ActionForm>
-      </div>
+      </CourierPanel>
     </div>
   );
 }
@@ -118,9 +129,9 @@ async function ProfileSkeleton() {
   const { t } = await getServerI18n();
   return (
     <div role="status" aria-label={t("common.loading")}>
-      <Skeleton className="h-7 w-40" />
-      <Skeleton className="mt-2 h-3.5 w-72 max-w-full" />
-      <Skeleton className="mt-5 h-96 w-full rounded-xl" />
+      <Skeleton className="h-8 w-44" />
+      <Skeleton className="mt-2 h-4 w-72 max-w-full" />
+      <Skeleton className="mt-6 h-96 w-full rounded-2xl" />
       <span className="sr-only">{t("common.loading")}</span>
     </div>
   );

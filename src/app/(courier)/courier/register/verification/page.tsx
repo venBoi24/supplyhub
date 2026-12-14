@@ -6,6 +6,7 @@ import { CourierOnboardingStepper } from "@/components/delivery/courier-onboardi
 import { ActionForm } from "@/components/delivery/action-form";
 import { CourierLicenceDetailsForm } from "@/components/delivery/courier-licence-details-form";
 import { CourierSlotCard } from "@/components/delivery/courier-verification-slot";
+import { CourierPanel } from "@/components/delivery/courier-ui";
 import { CourierStepHead, CourierStepSkeleton } from "@/components/delivery/courier-step-head";
 import { CourierVehicleDetailsForm } from "@/components/delivery/courier-vehicle-details-form";
 import { Button } from "@/components/ui/button";
@@ -127,110 +128,114 @@ async function VerificationContent({
         </Notice>
       ) : null}
 
-      <div className="max-w-3xl space-y-8">
-        <section aria-labelledby="verification-identity">
-          <SectionHeading
-            id="verification-identity"
-            index="1"
-            title={t("delivery.verification.sections.identity")}
-            description={t("delivery.verification.sections.identityHint")}
-          />
-          <div className="grid gap-3 sm:grid-cols-2">
-            {renderSlot("NATIONAL_ID_FRONT")}
-            {renderSlot("NATIONAL_ID_BACK")}
-            {renderSlot("SELFIE")}
-          </div>
-          {!sellerManaged && !frozen && !hasSelfie && !row.verificationSkippedAt ? (
-            <div className="mt-3 rounded-xl border border-border bg-surface p-4">
-              <p className="text-sm font-medium text-foreground">
-                {t("delivery.verification.skipSelfie")}
-              </p>
-              <p className="mt-1 text-xs leading-5 text-muted-foreground">
-                {t("delivery.verification.skipSelfieHint")}
-              </p>
-              <ActionForm
-                action={skipCourierVerificationAction}
-                submitLabel={t("delivery.verification.skipSelfie")}
-                pendingLabel={t("delivery.common.saving")}
-                variant="secondary"
-                className="mt-3"
-              />
+      <div className="max-w-3xl space-y-4">
+        <CourierPanel as="div" className="p-4 sm:p-5">
+          <div>
+            <SectionHeading
+              id="verification-identity"
+              title={t("delivery.verification.sections.identity")}
+              description={t("delivery.verification.sections.identityHint")}
+            />
+            <div className="grid gap-3 sm:grid-cols-2">
+              {renderSlot("NATIONAL_ID_FRONT")}
+              {renderSlot("NATIONAL_ID_BACK")}
+              {renderSlot("SELFIE")}
             </div>
-          ) : null}
-        </section>
+            {!sellerManaged && !frozen && !hasSelfie && !row.verificationSkippedAt ? (
+              <div className="mt-3 rounded-xl border border-border/70 bg-surface-sunken/40 p-4">
+                <p className="text-sm font-medium text-foreground">
+                  {t("delivery.verification.skipSelfie")}
+                </p>
+                <p className="mt-1 text-xs leading-5 text-muted-foreground">
+                  {t("delivery.verification.skipSelfieHint")}
+                </p>
+                <ActionForm
+                  action={skipCourierVerificationAction}
+                  submitLabel={t("delivery.verification.skipSelfie")}
+                  pendingLabel={t("delivery.common.saving")}
+                  variant="secondary"
+                  className="mt-3"
+                />
+              </div>
+            ) : null}
+          </div>
+        </CourierPanel>
 
         {!sellerManaged ? (
           <>
-            <section aria-labelledby="verification-licence">
-              <SectionHeading
-                id="verification-licence"
-                index="2"
-                title={t("delivery.verification.sections.licence")}
-                description={
-                  licenceRequired
-                    ? t("delivery.verification.licenceRequiredHint")
-                    : t("delivery.verification.sections.licenceHint")
-                }
-              />
-              <div className="space-y-3">
-                <div className="rounded-xl border border-border bg-surface p-4">
-                  <CourierLicenceDetailsForm
-                    defaults={{
-                      nationalIdNumber: row.nationalIdNumber ?? "",
-                      drivingLicenceNumber: row.licenceNumber ?? "",
-                      licenceClass: row.licenceClass ?? "",
-                    }}
-                    licenceRequired={licenceRequired}
-                  />
+            <CourierPanel as="div" className="p-4 sm:p-5">
+              <div>
+                <SectionHeading
+                  id="verification-licence"
+                  title={t("delivery.verification.sections.licence")}
+                  description={
+                    licenceRequired
+                      ? t("delivery.verification.licenceRequiredHint")
+                      : t("delivery.verification.sections.licenceHint")
+                  }
+                />
+                <div className="space-y-3">
+                  <div className="rounded-xl border border-border/70 bg-surface-sunken/40 p-4">
+                    <CourierLicenceDetailsForm
+                      defaults={{
+                        nationalIdNumber: row.nationalIdNumber ?? "",
+                        drivingLicenceNumber: row.licenceNumber ?? "",
+                        licenceClass: row.licenceClass ?? "",
+                      }}
+                      licenceRequired={licenceRequired}
+                    />
+                  </div>
+                  {licenceRequired ? renderSlot("DRIVING_LICENCE") : null}
                 </div>
-                {licenceRequired ? renderSlot("DRIVING_LICENCE") : null}
               </div>
-            </section>
+            </CourierPanel>
 
-            <section aria-labelledby="verification-vehicle">
-              <SectionHeading
-                id="verification-vehicle"
-                index="3"
-                title={t("delivery.verification.sections.vehicle")}
-                description={t("delivery.verification.sections.vehicleHint")}
-              />
-              <div className="space-y-3">
-                <div className="rounded-xl border border-border bg-surface p-4">
-                  <CourierVehicleDetailsForm
-                    defaults={{
-                      vehicleType: row.vehicle?.type ?? "",
-                      vehicleMake: row.vehicle?.make ?? "",
-                      vehicleModel: row.vehicle?.model ?? "",
-                      vehiclePlateNumber: row.vehicle?.plateNumber ?? "",
-                      vehicleCountryCode: row.vehicle?.countryCode ?? "TZ",
-                      vehicleCapacityKg: row.vehicle?.capacityKg ?? "",
-                      vehicleOwnerType: row.vehicle?.ownerType ?? "",
-                      vehicleOwnerName: row.vehicle?.ownerName ?? "",
-                    }}
-                  />
-                </div>
-                <div className="grid gap-3 sm:grid-cols-2">
-                  {renderSlot("VEHICLE_PHOTO")}
-                  {renderSlot("VEHICLE_REGISTRATION")}
+            <CourierPanel as="div" className="p-4 sm:p-5">
+              <div>
+                <SectionHeading
+                  id="verification-vehicle"
+                  title={t("delivery.verification.sections.vehicle")}
+                  description={t("delivery.verification.sections.vehicleHint")}
+                />
+                <div className="space-y-3">
+                  <div className="rounded-xl border border-border/70 bg-surface-sunken/40 p-4">
+                    <CourierVehicleDetailsForm
+                      defaults={{
+                        vehicleType: row.vehicle?.type ?? "",
+                        vehicleMake: row.vehicle?.make ?? "",
+                        vehicleModel: row.vehicle?.model ?? "",
+                        vehiclePlateNumber: row.vehicle?.plateNumber ?? "",
+                        vehicleCountryCode: row.vehicle?.countryCode ?? "TZ",
+                        vehicleCapacityKg: row.vehicle?.capacityKg ?? "",
+                        vehicleOwnerType: row.vehicle?.ownerType ?? "",
+                        vehicleOwnerName: row.vehicle?.ownerName ?? "",
+                      }}
+                    />
+                  </div>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    {renderSlot("VEHICLE_PHOTO")}
+                    {renderSlot("VEHICLE_REGISTRATION")}
+                  </div>
                 </div>
               </div>
-            </section>
+            </CourierPanel>
 
             {authorizationRequired ? (
-              <section aria-labelledby="verification-ownership">
-                <SectionHeading
-                  id="verification-ownership"
-                  index="4"
-                  title={t("delivery.verification.sections.ownership")}
-                  description={t("delivery.verification.sections.ownershipHint")}
-                />
-                {renderSlot("VEHICLE_AUTHORIZATION")}
-              </section>
+              <CourierPanel as="div" className="p-4 sm:p-5">
+                <div>
+                  <SectionHeading
+                    id="verification-ownership"
+                    title={t("delivery.verification.sections.ownership")}
+                    description={t("delivery.verification.sections.ownershipHint")}
+                  />
+                  {renderSlot("VEHICLE_AUTHORIZATION")}
+                </div>
+              </CourierPanel>
             ) : null}
           </>
         ) : null}
 
-        <div className="flex flex-wrap items-center gap-x-5 gap-y-3 border-t border-border pt-5">
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-3 border-t border-border/60 pt-5">
           {complete ? (
             <Button asChild size="sm">
               <Link href="/courier/register/service">
@@ -311,27 +316,23 @@ function SlotCard({
 
 function SectionHeading({
   id,
-  index,
   title,
   description,
 }: {
   id: string;
-  index: string;
   title: string;
   description: string;
 }) {
   return (
     <div className="mb-3">
-      <h2 id={id} className="flex items-center gap-2 text-base font-semibold text-foreground">
+      <h2 id={id} className="flex items-center gap-2.5 text-base font-semibold text-foreground">
         <span
           aria-hidden="true"
-          className="grid size-5 place-items-center rounded-full bg-surface-muted text-[0.6875rem] font-semibold text-muted-foreground"
-        >
-          {index}
-        </span>
+          className="h-4 w-1 shrink-0 rounded-full bg-accent"
+        />
         {title}
       </h2>
-      <p className="mt-1 text-xs leading-5 text-muted-foreground">{description}</p>
+      <p className="mt-1 pl-3.5 text-xs leading-5 text-muted-foreground">{description}</p>
     </div>
   );
 }

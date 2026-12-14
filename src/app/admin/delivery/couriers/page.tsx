@@ -5,9 +5,14 @@ import { Suspense } from "react";
 
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
-import { APPLICATION_STATUS_LABEL_KEYS, VEHICLE_TYPE_LABEL_KEYS } from "@/features/delivery/status";
+import {
+  courierApplicationLifecycle,
+  courierLifecycleLabelKey,
+  courierLifecycleTone,
+} from "@/features/delivery/courier-status";
+import { VEHICLE_TYPE_LABEL_KEYS } from "@/features/delivery/status";
 import { requireAdmin } from "@/server/auth/guards";
-import { evaluateCourierApprovalDocuments } from "@/server/delivery/document-policy";
+import { evaluateApprovalForSource } from "@/server/delivery/document-policy";
 import {
   listAdminCourierApplications,
   type AdminCourierApplication,
@@ -137,12 +142,18 @@ function ApplicationRow({
 }) {
   const courier = application.courier;
   const liveVehicle = courier.vehicles[0] ?? null;
-  const readiness = evaluateCourierApprovalDocuments({
+  const lifecycle = courierApplicationLifecycle(courier.status, application.status);
+  const readiness = evaluateApprovalForSource({
+    registrationSource: courier.registrationSource,
     documents: application.documents,
     vehicleType: liveVehicle?.type ?? null,
     ownerType: liveVehicle?.ownerType ?? null,
     selfieSkipped: Boolean(courier.verificationSkippedAt),
   });
+  const reviewOpen =
+    application.status === "PENDING_REVIEW" || application.status === "UNDER_REVIEW";
+  const vehicleReady = courier.registrationSource === "SELLER_MANAGED" || liveVehicle !== null;
+  const readyToApprove = reviewOpen && readiness.ready && vehicleReady;
   const href = `/admin/delivery/couriers/${courier.id}`;
 
   return (
@@ -172,12 +183,16 @@ function ApplicationRow({
           </p>
         </div>
         <div className="flex flex-col items-end gap-1">
-          <Badge tone="neutral">{t(APPLICATION_STATUS_LABEL_KEYS[application.status])}</Badge>
-          <Badge tone={readiness.ready ? "success" : "neutral"}>
-            {readiness.ready
-              ? t("delivery.admin.readyToApprove")
-              : t("delivery.admin.documentsPending")}
+          <Badge tone={courierLifecycleTone(lifecycle)}>
+            {t(courierLifecycleLabelKey(lifecycle, courier.registrationSource))}
           </Badge>
+          {reviewOpen ? (
+            <Badge tone={readyToApprove ? "success" : "neutral"}>
+              {readyToApprove
+                ? t("delivery.admin.readyToApprove")
+                : t("delivery.admin.documentsPending")}
+            </Badge>
+          ) : null}
         </div>
       </div>
 

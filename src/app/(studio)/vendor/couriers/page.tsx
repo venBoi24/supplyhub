@@ -26,7 +26,6 @@ import { requireApprovedVendor } from "@/server/auth/guards";
 import { getServerI18n } from "@/i18n/server";
 import {
   ACCOUNT_STATUS_LABEL_KEYS,
-  APPLICATION_STATUS_LABEL_KEYS,
   ASSIGNMENT_STATUS_LABEL_KEYS,
   AVAILABILITY_LABEL_KEYS,
   DOCUMENT_STATUS_LABEL_KEYS,
@@ -38,6 +37,11 @@ import {
   documentStatusTone,
   linkStatusTone,
 } from "@/features/delivery/status";
+import {
+  courierApplicationLifecycle,
+  courierLifecycleLabelKey,
+  courierLifecycleTone,
+} from "@/features/delivery/courier-status";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getServerI18n();
@@ -151,6 +155,7 @@ async function CouriersContent() {
           <ul className="divide-y divide-border">
             {couriers.map((courier) => {
               const application = courier.applications[0] ?? null;
+              const lifecycle = courierApplicationLifecycle(courier.status, application?.status);
               const documents = application?.documents ?? [];
               const selfie = documents.find((document) => document.type === "SELFIE") ?? null;
               const readiness = evaluateSellerManagedApprovalDocuments({ documents });
@@ -229,8 +234,8 @@ async function CouriersContent() {
                       <span className="text-muted-foreground">
                         {t("delivery.seller.applicationStatusLabel")}
                       </span>
-                      <Badge tone="neutral">
-                        {t(APPLICATION_STATUS_LABEL_KEYS[application.status])}
+                      <Badge tone={courierLifecycleTone(lifecycle)}>
+                        {t(courierLifecycleLabelKey(lifecycle, courier.registrationSource))}
                       </Badge>
                     </div>
                   ) : null}

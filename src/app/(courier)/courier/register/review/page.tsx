@@ -2,19 +2,25 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
 import { CourierOnboardingStepper } from "@/components/delivery/courier-onboarding-stepper";
+import { CourierPanel } from "@/components/delivery/courier-ui";
 import { CourierStepHead, CourierStepSkeleton } from "@/components/delivery/courier-step-head";
 import { CourierReviewStepForm } from "@/components/delivery/courier-review-step-form";
 import {
   COURIER_ONBOARDING_STEPS,
   isCourierStepComplete,
+  requiredDocumentSlotStates,
 } from "@/features/delivery/courier-onboarding";
+import { courierLifecycleLabelKey, courierLifecycleTone } from "@/features/delivery/courier-status";
 import { courierAcceptanceView } from "@/features/legal/acceptance-view";
 import { getServerI18n } from "@/i18n/server";
 import type { Translator } from "@/i18n/dictionary";
 import { requireCourierReviewAccess } from "@/server/auth/guards";
 import {
+  courierRowLifecycle,
   courierStateOf,
   type CourierOnboardingRow,
 } from "@/server/delivery/courier-onboarding-row";
@@ -44,7 +50,7 @@ async function ReviewContent({
 }: {
   searchParams: PageProps<"/courier/register/review">["searchParams"];
 }) {
-  const [{ t }, access, params] = await Promise.all([
+  const [{ t, formatDate }, access, params] = await Promise.all([
     getServerI18n(),
     requireCourierReviewAccess(),
     searchParams,
@@ -52,17 +58,46 @@ async function ReviewContent({
 
   const row = access.row;
   const state = courierStateOf(row);
+  const lifecycle = courierRowLifecycle(row);
   const flag = (key: string) => {
     const raw = params[key];
     return (Array.isArray(raw) ? raw[0] : raw) === "1";
   };
 
   const submitted = row.applicationStatus !== "DRAFT";
+  const returned = lifecycle === "rejected" || lifecycle === "resubmission";
+  const pendingReview = lifecycle === "submitted";
+  const headTitle = returned
+    ? t("delivery.courier.dossier.rejectedHeading")
+    : pendingReview
+      ? t("delivery.courierOnboarding.submittedTitle")
+      : submitted
+        ? t(courierLifecycleLabelKey(lifecycle, row.registrationSource))
+        : t("delivery.courierOnboarding.reviewTitle");
+  const headDescription = returned
+    ? (row.rejectionReason ?? row.reviewNote ?? undefined)
+    : pendingReview
+      ? t("delivery.courierOnboarding.submittedBody")
+      : submitted
+        ? undefined
+        : t("delivery.courierOnboarding.reviewIntro");
   // The final action is only offered once the server agrees every step is finished; the same
   // check runs again inside the submit action, so a crafted post cannot skip a step either.
+  // A refused required capture still occupies its slot, so it keeps the verification step open too.
+  const slots = requiredDocumentSlotStates({
+    documents: Array.isArray(row.documents) ? row.documents : [],
+    vehicleType: row.vehicle?.type ?? null,
+    ownerType: row.vehicle?.ownerType ?? null,
+    registrationSource: row.registrationSource,
+    selfieSkipped: Boolean(row.verificationSkippedAt),
+  });
+  const blockedDocuments = slots.some((slot) => !slot.satisfied);
   const missingStep = submitted
     ? null
-    : (COURIER_ONBOARDING_STEPS.find((step) => !isCourierStepComplete(step.id, state)) ?? null);
+    : (COURIER_ONBOARDING_STEPS.find((step) => !isCourierStepComplete(step.id, state)) ??
+      (blockedDocuments
+        ? (COURIER_ONBOARDING_STEPS.find((step) => step.id === "verification") ?? null)
+        : null));
   // A courier employed by a seller is bound by the seller-managed document and an unattached one by the
   // independent-agent document. Which of the two applies is read from their own profile, never asked of
   // the browser, and the delivery company that may employ them is never accepted on anyone's behalf.
@@ -73,53 +108,45 @@ async function ReviewContent({
       <CourierOnboardingStepper state={state} active="review" />
 
       <CourierStepHead
-        title={
-          submitted
-            ? t("delivery.courierOnboarding.submittedTitle")
-            : t("delivery.courierOnboarding.reviewTitle")
-        }
-        description={
-          submitted
-            ? t("delivery.courierOnboarding.submittedBody")
-            : t("delivery.courierOnboarding.reviewIntro")
-        }
+        title={headTitle}
+        description={headDescription}
         note={submitted ? undefined : t("delivery.courierOnboarding.reviewNote")}
       />
 
-      {flag("submitted") || submitted ? (
-        <Notice tone="success" className="mb-4">
-          {t("delivery.courierOnboarding.submittedBody")}
-        </Notice>
-      ) : flag("saved") ? (
+      {!submitted && flag("saved") ? (
         <Notice tone="success" className="mb-4">
           {t("delivery.courierOnboarding.serviceSaved")}
         </Notice>
       ) : null}
 
       {submitted ? (
-        <div className="max-w-3xl rounded-xl border border-border bg-surface p-5 sm:p-8">
-          <dl className="space-y-3 text-sm">
-            <div>
-              <dt className="text-xs text-muted-foreground">
-                {t("delivery.courier.applicationStatusLabel")}
-              </dt>
-              <dd className="font-medium">
-                {t(`delivery.statuses.application.${row.applicationStatus}`)}
-              </dd>
-            </div>
-          </dl>
+        <CourierPanel className="max-w-3xl p-5 sm:p-8">
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge tone={courierLifecycleTone(lifecycle)}>
+              {t(courierLifecycleLabelKey(lifecycle, row.registrationSource))}
+            </Badge>
+            {row.submittedAt ? (
+              <span className="text-xs text-muted-foreground tabular-nums">
+                {t("delivery.courier.dossier.submittedOnLabel")}: {formatDate(row.submittedAt)}
+              </span>
+            ) : null}
+          </div>
+          <p className="mt-3 max-w-2xl text-sm leading-6 text-muted-foreground">
+            {pendingReview
+              ? t("delivery.courier.dossier.waitingBody")
+              : returned
+                ? t("delivery.courier.dossier.rejectedBody")
+                : null}
+          </p>
 
           <div className="mt-6">
-            <Link
-              href="/courier"
-              className="hover:bg-accent-strong inline-flex rounded-md bg-accent px-4 py-2 text-sm font-medium text-primary-foreground transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-            >
-              {t("delivery.courierOnboarding.goToDashboard")}
-            </Link>
+            <Button asChild>
+              <Link href="/courier">{t("delivery.courierApp.application.statusLink")}</Link>
+            </Button>
           </div>
-        </div>
+        </CourierPanel>
       ) : (
-        <div className="max-w-3xl rounded-xl border border-border bg-surface p-5 sm:p-8">
+        <CourierPanel className="max-w-3xl p-5 sm:p-8">
           <CourierReviewStepForm
             sections={COURIER_ONBOARDING_STEPS.map((step) => ({
               href: step.href,
@@ -133,7 +160,7 @@ async function ReviewContent({
               missingStep ? { href: missingStep.href, label: t(missingStep.labelKey) } : null
             }
           />
-        </div>
+        </CourierPanel>
       )}
     </>
   );

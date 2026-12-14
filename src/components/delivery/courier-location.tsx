@@ -1,13 +1,18 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { LocateFixed } from "lucide-react";
 
+import { decideGpsHealth, type GpsHealthKey } from "@/features/delivery/gps-health";
 import { useT } from "@/i18n/client";
+import { cn } from "@/lib/utils/cn";
 
 interface Fix {
   latitude: number;
   longitude: number;
   accuracyMeters: number | null;
+  /** When this device produced the fix, in epoch milliseconds. */
+  at: number;
 }
 
 type SharingState = "idle" | "locating" | "sharing" | "denied" | "unsupported";
@@ -18,6 +23,7 @@ function toFix(position: GeolocationPosition): Fix {
     latitude: position.coords.latitude,
     longitude: position.coords.longitude,
     accuracyMeters: Number.isFinite(accuracy) ? Math.round(accuracy) : null,
+    at: Date.now(),
   };
 }
 
@@ -59,52 +65,109 @@ function useWatchedFix(enabled: boolean) {
 }
 
 /**
- * Streams the device's own position to the shipment while the parcel is on the road. The
- * browser decides nothing: it reports fixes at most every 20 seconds and the server refuses
- * anything outside the active delivery window. Nothing renders when sharing is off.
+ * The courier's own position, and an honest statement about how far it can be trusted.
+ *
+ * One geolocation watch does both jobs: it reports fixes to the shipment — only while a parcel is in the
+ * courier's hands, and at most every 20 seconds — and it paints the accuracy radius the device reported
+ * beside the position the server already holds. Refused permission, a wide radius and a silent device each
+ * get their own line, because "sharing" is not the same as "usable".
  */
-export function CourierLocationPublisher({
+export function CourierGpsStatus({
   shipmentId,
-  active,
+  publish,
+  observe,
+  storedAt,
 }: {
   shipmentId: string;
-  active: boolean;
+  /** Post fixes to this shipment; the server refuses anything outside its delivery window. */
+  publish: boolean;
+  /** Watch the device at all. A closed job has nothing to watch for. */
+  observe: boolean;
+  storedAt: string | null;
 }) {
   const t = useT();
-  const { fix, state } = useWatchedFix(active);
+  const { fix, state } = useWatchedFix(observe);
   const lastSentAt = useRef(0);
+  const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
-    if (!active || !fix) return;
-    const now = Date.now();
-    if (now - lastSentAt.current < 20_000) return;
-    lastSentAt.current = now;
+    if (!observe) return;
+    const timer = window.setInterval(() => setNow(Date.now()), 5_000);
+    return () => window.clearInterval(timer);
+  }, [observe]);
+
+  useEffect(() => {
+    if (!publish || !fix) return;
+    const stamp = Date.now();
+    if (stamp - lastSentAt.current < 20_000) return;
+    lastSentAt.current = stamp;
     void fetch(`/api/delivery/shipments/${shipmentId}/location`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(fix),
+      body: JSON.stringify({
+        latitude: fix.latitude,
+        longitude: fix.longitude,
+        accuracyMeters: fix.accuracyMeters,
+      }),
       keepalive: true,
     }).catch(() => {
-      // The next fix retries; nothing for the courier to do about a dropped report.
+      // The next fix retries; there is nothing for the courier to do about a dropped report.
     });
-  }, [active, fix, shipmentId]);
+  }, [publish, fix, shipmentId]);
 
-  if (!active) return null;
-
-  const label =
-    state === "sharing"
-      ? t("delivery.live.sharing")
-      : state === "denied"
-        ? t("delivery.live.denied")
-        : state === "unsupported"
-          ? t("delivery.live.unsupported")
-          : t("delivery.live.locating");
+  const stored = storedAt ? Date.parse(storedAt) : null;
+  const seen = Math.max(fix?.at ?? -1, stored ?? -1);
+  const health = decideGpsHealth({
+    state,
+    accuracyMeters: fix?.accuracyMeters ?? null,
+    lastSeenAt: seen < 0 ? null : seen,
+    now,
+  });
 
   return (
-    <p className="text-xs text-muted-foreground" role="status">
-      {label}
-    </p>
+    <div className="space-y-1.5">
+      <p className="flex items-center gap-2 text-xs font-medium" role="status">
+        <span
+          aria-hidden="true"
+          className={cn(
+            "size-2 shrink-0 rounded-full",
+            health.tone === "success"
+              ? "bg-success"
+              : health.tone === "warning"
+                ? "bg-warning"
+                : health.tone === "danger"
+                  ? "bg-danger"
+                  : "bg-muted-foreground/60",
+          )}
+        />
+        {gpsLabel(t, health.key)}
+      </p>
+
+      <p className="flex items-start gap-2 text-xs leading-5 text-muted-foreground">
+        <LocateFixed className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+        <span className="min-w-0">{gpsDetail(t, health.key, fix)}</span>
+      </p>
+
+      {health.key === "stale" || health.key === "weak" ? (
+        <p className="text-xs leading-5 text-warning">{gpsLabel(t, `${health.key}Body`)}</p>
+      ) : null}
+    </div>
   );
+}
+
+function gpsLabel(t: ReturnType<typeof useT>, suffix: string): string {
+  return t(`delivery.courierApp.map.gps.${suffix}`);
+}
+
+function gpsDetail(t: ReturnType<typeof useT>, key: GpsHealthKey, fix: Fix | null): string {
+  if (key === "denied") return gpsLabel(t, "deniedBody");
+  if (key === "unsupported") return gpsLabel(t, "unsupportedBody");
+  if (key === "off") return gpsLabel(t, "offBody");
+  if (!fix) return gpsLabel(t, "waiting");
+  return t("delivery.courierApp.map.gps.accuracy", {
+    meters: fix.accuracyMeters ?? 0,
+    time: new Date(fix.at).toLocaleTimeString(),
+  });
 }
 
 /**

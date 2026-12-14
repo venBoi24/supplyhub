@@ -1,9 +1,16 @@
 import type { Metadata } from "next";
-import { BellRing, Camera, Lock, ShieldCheck } from "lucide-react";
+import { ArrowLeft, BellRing, Camera, Lock, ShieldCheck } from "lucide-react";
+import Link from "next/link";
 import { Suspense } from "react";
 
 import { IdentityCapture } from "@/components/courier/identity-capture";
+import {
+  CourierPageHeader,
+  CourierPanel,
+  CourierPanelHeading,
+} from "@/components/delivery/courier-ui";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   isIdentitySlotType,
@@ -56,127 +63,126 @@ async function IdentityContent() {
   const replacementsExhausted = cycle !== null && cycle.remaining === 0;
 
   return (
-    <div className="grid items-start gap-4 lg:grid-cols-[1.05fr_0.95fr]">
-      <div className="grid gap-4">
-        <header className="rounded-xl border border-border bg-surface p-4 sm:p-5">
-          <div className="flex items-center gap-2">
-            <ShieldCheck className="size-4 text-muted-foreground" aria-hidden="true" />
-            <h1 className="font-display text-xl font-semibold tracking-[-0.03em] sm:text-2xl">
-              {t("delivery.identity.title")}
-            </h1>
-          </div>
-          <p className="mt-1 text-xs leading-5 text-muted-foreground sm:text-[0.8125rem]">
-            {t("delivery.identity.intro")}
-          </p>
-          <div className="mt-3">
+    <>
+      <CourierPageHeader
+        eyebrow={t("delivery.courierApp.settings.verificationTitle")}
+        title={t("delivery.identity.title")}
+        description={t("delivery.identity.intro")}
+        action={
+          <>
             <IdentityStatusBanner state={state} t={t} />
-          </div>
-        </header>
+            <Button asChild variant="ghost" size="sm">
+              <Link href="/courier/settings/verification">
+                <ArrowLeft className="size-4" aria-hidden="true" />
+                {t("delivery.courierApp.settings.title")}
+              </Link>
+            </Button>
+          </>
+        }
+      />
 
-        {awaitingDecision || verified ? (
-          <section className="rounded-xl border border-border bg-surface p-4 sm:p-5">
-            <IdentityConfirmation verified={verified} t={t} />
-            {/* A newer capture always supersedes an approved one, so the courier is
-              never locked out of replacing a document an administrator asked to see again. */}
-            {replacementsExhausted ? (
-              <div className="mt-4">
-                <ReplacementLimitNotice t={t} />
-              </div>
-            ) : (
-              <details className="mt-4 rounded-lg border border-border">
-                <summary className="cursor-pointer px-3 py-2.5 text-[0.8125rem] font-medium">
-                  {t("delivery.identity.replaceHeading")}
-                </summary>
-                <div className="grid gap-3 border-t border-border px-3 py-3">
-                  <IdentityCapture intro={t("delivery.identity.replaceIntro")} />
-                  <ReplacementAllowance cycle={cycle} t={t} />
+      <div className="grid items-start gap-4 lg:grid-cols-[1.05fr_0.95fr]">
+        <div className="grid gap-4">
+          {awaitingDecision || verified ? (
+            <CourierPanel className="p-4 sm:p-5">
+              <IdentityConfirmation verified={verified} t={t} />
+              {/* A newer capture always supersedes an approved one, so the courier is
+                never locked out of replacing a document an administrator asked to see again. */}
+              {replacementsExhausted ? (
+                <div className="mt-4">
+                  <ReplacementLimitNotice t={t} />
                 </div>
-              </details>
-            )}
-          </section>
-        ) : null}
-
-        {captureNeeded ? (
-          <section className="rounded-xl border border-border bg-surface p-4 sm:p-5">
-            <div className="mb-3 flex items-center gap-2">
-              <Camera className="size-4 text-muted-foreground" aria-hidden="true" />
-              <h2 className="text-[0.8125rem] font-semibold">
-                {t("delivery.identity.captureHeading")}
-              </h2>
-            </div>
-            {replacementsExhausted ? (
-              <ReplacementLimitNotice t={t} />
-            ) : (
-              <div className="grid gap-3">
-                <IdentityCapture
-                  intro={
-                    state === "needs_attention"
-                      ? t("delivery.identity.resubmitIntro")
-                      : t("delivery.identity.captureIntro")
-                  }
-                />
-                <ReplacementAllowance cycle={cycle} t={t} />
-              </div>
-            )}
-          </section>
-        ) : null}
-      </div>
-
-      <section className="grid gap-4">
-        <IdentityDecisions userId={actor.id} t={t} formatDate={formatDate} />
-
-        <div className="overflow-hidden rounded-xl border border-border bg-surface">
-          <div className="flex items-center gap-2 border-b border-border px-4 py-3.5">
-            <ShieldCheck className="size-4 text-muted-foreground" aria-hidden="true" />
-            <h2 className="text-[0.8125rem] font-semibold">
-              {t("delivery.identity.historyHeading", { count: captures.length })}
-            </h2>
-          </div>
-          {captures.length === 0 ? (
-            <p className="px-4 py-8 text-center text-xs text-muted-foreground">
-              {t("delivery.identity.noCaptures")}
-            </p>
-          ) : (
-            <ul className="divide-y divide-border">
-              {captures.map((document) => (
-                <li
-                  key={document.id}
-                  className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2 px-4 py-3.5"
-                >
-                  <div className="min-w-0">
-                    <p className="text-xs font-medium">
-                      {t(`delivery.documentTypes.${document.type}`)}
-                    </p>
-                    <p className="mt-0.5 text-[0.6875rem] text-muted-foreground">
-                      {formatDate(document.createdAt)} · {Math.ceil(document.byteSize / 1024)} KB
-                    </p>
-                    {document.reviewNote ? (
-                      <p className="mt-1 text-[0.6875rem] text-muted-foreground">
-                        {document.reviewNote}
-                      </p>
-                    ) : null}
+              ) : (
+                <details className="mt-4 rounded-xl border border-border/70 bg-surface-sunken/35">
+                  <summary className="cursor-pointer px-3 py-2.5 text-[0.8125rem] font-medium">
+                    {t("delivery.identity.replaceHeading")}
+                  </summary>
+                  <div className="grid gap-3 border-t border-border/60 px-3 py-3">
+                    <IdentityCapture intro={t("delivery.identity.replaceIntro")} />
+                    <ReplacementAllowance cycle={cycle} t={t} />
                   </div>
-                  {superseded.has(document.id) ? (
-                    <div className="grid shrink-0 justify-items-end gap-1">
-                      <Badge tone="neutral">{t("delivery.identity.superseded")}</Badge>
-                      <p className="text-[0.6875rem] text-muted-foreground">
-                        {t("delivery.identity.earlierDecision", {
-                          status: t(DOCUMENT_STATUS_LABEL_KEYS[document.status]),
-                        })}
-                      </p>
-                    </div>
-                  ) : (
-                    <Badge tone={documentStatusTone(document.status)}>
-                      {t(DOCUMENT_STATUS_LABEL_KEYS[document.status])}
-                    </Badge>
-                  )}
-                </li>
-              ))}
-            </ul>
-          )}
+                </details>
+              )}
+            </CourierPanel>
+          ) : null}
+
+          {captureNeeded ? (
+            <CourierPanel className="overflow-hidden">
+              <CourierPanelHeading icon={Camera} title={t("delivery.identity.captureHeading")} />
+              <div className="p-4 sm:p-5">
+                {replacementsExhausted ? (
+                  <ReplacementLimitNotice t={t} />
+                ) : (
+                  <div className="grid gap-3">
+                    <IdentityCapture
+                      intro={
+                        state === "needs_attention"
+                          ? t("delivery.identity.resubmitIntro")
+                          : t("delivery.identity.captureIntro")
+                      }
+                    />
+                    <ReplacementAllowance cycle={cycle} t={t} />
+                  </div>
+                )}
+              </div>
+            </CourierPanel>
+          ) : null}
         </div>
-      </section>
-    </div>
+
+        <div className="grid gap-4">
+          <IdentityDecisions userId={actor.id} t={t} formatDate={formatDate} />
+
+          <CourierPanel className="overflow-hidden">
+            <CourierPanelHeading
+              icon={ShieldCheck}
+              title={t("delivery.identity.historyHeading", { count: captures.length })}
+            />
+            {captures.length === 0 ? (
+              <p className="px-4 py-8 text-center text-xs text-muted-foreground">
+                {t("delivery.identity.noCaptures")}
+              </p>
+            ) : (
+              <ul className="divide-y divide-border/60">
+                {captures.map((document) => (
+                  <li
+                    key={document.id}
+                    className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2 px-4 py-3.5 sm:px-5"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-xs font-medium">
+                        {t(`delivery.documentTypes.${document.type}`)}
+                      </p>
+                      <p className="mt-0.5 text-[0.6875rem] text-muted-foreground tabular-nums">
+                        {formatDate(document.createdAt)} · {Math.ceil(document.byteSize / 1024)} KB
+                      </p>
+                      {document.reviewNote ? (
+                        <p className="mt-1 text-[0.6875rem] text-muted-foreground">
+                          {document.reviewNote}
+                        </p>
+                      ) : null}
+                    </div>
+                    {superseded.has(document.id) ? (
+                      <div className="grid shrink-0 justify-items-end gap-1">
+                        <Badge tone="neutral">{t("delivery.identity.superseded")}</Badge>
+                        <p className="text-[0.6875rem] text-muted-foreground">
+                          {t("delivery.identity.earlierDecision", {
+                            status: t(DOCUMENT_STATUS_LABEL_KEYS[document.status]),
+                          })}
+                        </p>
+                      </div>
+                    ) : (
+                      <Badge tone={documentStatusTone(document.status)}>
+                        {t(DOCUMENT_STATUS_LABEL_KEYS[document.status])}
+                      </Badge>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </CourierPanel>
+        </div>
+      </div>
+    </>
   );
 }
 
@@ -199,14 +205,12 @@ async function IdentityDecisions({
   const label = (key: string) => t(key as Parameters<typeof t>[0]);
 
   return (
-    <div className="overflow-hidden rounded-xl border border-border bg-surface">
-      <div className="flex items-center gap-2 border-b border-border px-4 py-3.5">
-        <BellRing className="size-4 text-muted-foreground" aria-hidden="true" />
-        <h2 className="text-[0.8125rem] font-semibold">
-          {label("delivery.notifications.courierNotificationsTitle")}
-        </h2>
-      </div>
-      <p className="px-4 pt-3 text-[0.6875rem] leading-5 text-muted-foreground">
+    <CourierPanel className="overflow-hidden">
+      <CourierPanelHeading
+        icon={BellRing}
+        title={label("delivery.notifications.courierNotificationsTitle")}
+      />
+      <p className="px-4 pt-3 text-[0.6875rem] leading-5 text-muted-foreground sm:px-5">
         {label("delivery.notifications.courierNotificationsAbout")}
       </p>
       {notices.length === 0 ? (
@@ -214,11 +218,11 @@ async function IdentityDecisions({
           {label("delivery.notifications.courierNotificationsEmpty")}
         </p>
       ) : (
-        <ul className="divide-y divide-border">
+        <ul className="divide-y divide-border/60">
           {notices.map((notice) => {
             const data = noticePayload(notice.data);
             return (
-              <li key={notice.id} className="px-4 py-3.5">
+              <li key={notice.id} className="px-4 py-3.5 sm:px-5">
                 <div className="flex items-start justify-between gap-3">
                   <p className="min-w-0 text-xs font-medium">{label(notice.titleKey)}</p>
                   <span className="shrink-0 text-[0.6875rem] text-muted-foreground">
@@ -234,7 +238,7 @@ async function IdentityDecisions({
                   </p>
                 ) : null}
                 {data.note ? (
-                  <p className="mt-1 rounded-lg border border-border bg-surface-muted p-2 text-[0.6875rem] leading-5">
+                  <p className="mt-1 rounded-lg border border-border/70 bg-surface-sunken/40 p-2 text-[0.6875rem] leading-5">
                     {data.note}
                   </p>
                 ) : null}
@@ -243,7 +247,7 @@ async function IdentityDecisions({
           })}
         </ul>
       )}
-    </div>
+    </CourierPanel>
   );
 }
 
@@ -282,7 +286,7 @@ function ReplacementLimitNotice({ t }: { t: ServerI18n["t"] }) {
   return (
     <div
       role="status"
-      className="rounded-lg border border-border bg-surface-muted p-3 text-xs leading-5"
+      className="rounded-xl border border-border/70 bg-surface-sunken/40 p-3 text-xs leading-5"
     >
       <p className="flex items-center gap-2 font-medium">
         <Lock className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
@@ -356,12 +360,14 @@ async function IdentitySkeleton() {
   const { t } = await getServerI18n();
   return (
     <div role="status" aria-label={t("common.loading")}>
-      <div className="grid gap-4 lg:grid-cols-2">
+      <Skeleton className="h-8 w-52" />
+      <Skeleton className="mt-2 h-4 w-72 max-w-full" />
+      <div className="mt-5 grid gap-4 lg:grid-cols-2">
         <div className="grid gap-4">
-          <Skeleton className="h-32 w-full rounded-xl" />
-          <Skeleton className="h-64 w-full rounded-xl" />
+          <Skeleton className="h-32 w-full rounded-2xl" />
+          <Skeleton className="h-64 w-full rounded-2xl" />
         </div>
-        <Skeleton className="h-64 w-full rounded-xl" />
+        <Skeleton className="h-64 w-full rounded-2xl" />
       </div>
     </div>
   );

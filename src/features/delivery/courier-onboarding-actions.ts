@@ -10,6 +10,7 @@ import {
   COURIER_ONBOARDING_STEPS,
   courierOnboardingHref,
   isCourierStepComplete,
+  requiredDocumentSlotStates,
   type CourierOnboardingStep,
 } from "@/features/delivery/courier-onboarding";
 import {
@@ -563,6 +564,31 @@ export async function courierReviewStepAction(
     };
   }
 
+  // A refused required capture still occupies its slot, so step completeness alone would let a
+  // rejected document through. The reviewer could never approve it, so the hand-in is refused here.
+  if (Array.isArray(row.documents)) {
+    const slots = requiredDocumentSlotStates({
+      documents: row.documents,
+      vehicleType: row.vehicle?.type ?? null,
+      ownerType: row.vehicle?.ownerType ?? null,
+      registrationSource: row.registrationSource,
+      selfieSkipped: Boolean(row.verificationSkippedAt),
+    });
+    if (slots.some((slot) => !slot.satisfied)) {
+      const verificationStep = COURIER_ONBOARDING_STEPS.find(
+        (entry) => entry.id === "verification",
+      )!;
+      return {
+        status: "error",
+        message: t("delivery.courierOnboarding.errors.documentsRejected"),
+        fieldErrors: {
+          [verificationStep.href]: t("delivery.courierOnboarding.errors.documentsRejectedShort"),
+        },
+        values: { consent: formValue(formData, "consent") === "true" ? "true" : "" },
+      };
+    }
+  }
+
   if (formValue(formData, "consent") !== "true") {
     return {
       status: "error",
@@ -605,6 +631,10 @@ export async function courierReviewStepAction(
     affirmed,
   });
   if (!submitted.ok) {
+    if (submitted.error === "already_submitted") {
+      // A second tab or an old page: the application is already in, so show the submitted view.
+      redirect("/courier/register/review?submitted=1");
+    }
     logger.warn("courier.onboarding.submit_rejected", { error: submitted.error });
     return {
       status: "error",

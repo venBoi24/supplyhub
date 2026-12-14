@@ -290,7 +290,13 @@ describe("courier application review", () => {
   });
 
   it("lets a different administrator approve the application", async () => {
-    const result = await reviewCourierApplication("application-1", "admin-user-1", "APPROVED");
+    const result = await reviewCourierApplication(
+      "application-1",
+      "admin-user-1",
+      "APPROVED",
+      undefined,
+      { confirmed: true },
+    );
 
     expect(result).toEqual({ ok: true });
     expect(state.db.courierApplication.update).toHaveBeenCalledWith(
@@ -315,7 +321,9 @@ describe("courier application review", () => {
     ["SUSPENDED", "courierApplicationSuspended"],
     ["RESUBMISSION_REQUIRED", "courierApplicationResubmissionRequired"],
   ] as const)("notifies the courier in words when the decision is %s", async (decision, key) => {
-    await reviewCourierApplication("application-1", "admin-user-1", decision, "reviewer words");
+    await reviewCourierApplication("application-1", "admin-user-1", decision, "reviewer words", {
+      confirmed: true,
+    });
 
     expect(state.notifications).toHaveLength(1);
     expect(state.notifications[0]).toMatchObject({
@@ -331,7 +339,9 @@ describe("courier application review", () => {
   });
 
   it("keeps a later decision audible instead of deduping it away", async () => {
-    await reviewCourierApplication("application-1", "admin-user-1", "APPROVED");
+    await reviewCourierApplication("application-1", "admin-user-1", "APPROVED", undefined, {
+      confirmed: true,
+    });
     await reviewCourierApplication("application-1", "admin-user-1", "SUSPENDED", "abuse report");
 
     // A dedupe key scoped only to the application would drop the second alert,
@@ -447,7 +457,13 @@ describe("courier application review", () => {
       (document: any) => document.type !== "SELFIE",
     );
 
-    const result = await reviewCourierApplication("application-1", "admin-user-1", "APPROVED");
+    const result = await reviewCourierApplication(
+      "application-1",
+      "admin-user-1",
+      "APPROVED",
+      undefined,
+      { confirmed: true },
+    );
 
     // The deferral was recorded by the applicant and audited; the slot reports SKIPPED, and the
     // administrator still makes the decision — this is not an automatic approval.
@@ -483,7 +499,13 @@ describe("courier application review", () => {
       { type: "SELFIE", status: "APPROVED" },
     ];
 
-    const result = await reviewCourierApplication("application-1", "admin-user-1", "APPROVED");
+    const result = await reviewCourierApplication(
+      "application-1",
+      "admin-user-1",
+      "APPROVED",
+      undefined,
+      { confirmed: true },
+    );
 
     expect(result).toEqual({ ok: true });
   });
@@ -516,7 +538,13 @@ describe("courier application review", () => {
       { type: "VEHICLE_REGISTRATION", status: "APPROVED" },
     ];
 
-    const result = await reviewCourierApplication("application-1", "admin-user-1", "APPROVED");
+    const result = await reviewCourierApplication(
+      "application-1",
+      "admin-user-1",
+      "APPROVED",
+      undefined,
+      { confirmed: true },
+    );
 
     expect(result).toEqual({ ok: true });
   });
@@ -631,7 +659,7 @@ describe("courier draft submission", () => {
     expect(state.db.$transaction).toHaveBeenCalledTimes(1);
     expect(state.db.courierApplication.update).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { id: "application-9" },
+        where: { id: "application-9", status: "DRAFT" },
         data: expect.objectContaining({ status: "PENDING_REVIEW" }),
       }),
     );
@@ -662,6 +690,174 @@ describe("courier draft submission", () => {
       error: "no_application",
     });
     expect(state.adminNotifications).toEqual([]);
+  });
+
+  it("refuses a second submission instead of overwriting the review state", async () => {
+    state.db.application = {
+      id: "application-9",
+      courierId: "courier-1",
+      status: "PENDING_REVIEW",
+    };
+    state.db.profile = { id: "courier-1", userId: "courier-user-1", vendorId: null };
+
+    const result = await submitCourierApplication("courier-1", submission);
+
+    expect(result).toEqual({ ok: false, error: "already_submitted" });
+    expect(state.db.courierApplication.update).not.toHaveBeenCalled();
+    expect(state.db.user.update).not.toHaveBeenCalled();
+    expect(state.audit).toEqual([]);
+    expect(state.adminNotifications).toEqual([]);
+  });
+
+  it("treats a concurrent submit that lost the race as already submitted", async () => {
+    state.db.application = { id: "application-9", courierId: "courier-1", status: "DRAFT" };
+    state.db.profile = { id: "courier-1", userId: "courier-user-1", vendorId: null };
+    state.db.courierApplication.update.mockRejectedValueOnce(
+      Object.assign(new Error("Record not found"), { code: "P2025" }),
+    );
+
+    await expect(submitCourierApplication("courier-1", submission)).resolves.toEqual({
+      ok: false,
+      error: "already_submitted",
+    });
+    expect(state.adminNotifications).toEqual([]);
+  });
+
+  it("records the submission with the previous status and timestamp in the audit trail", async () => {
+    state.db.application = { id: "application-9", courierId: "courier-1", status: "DRAFT" };
+    state.db.profile = { id: "courier-1", userId: "courier-user-1", vendorId: null };
+
+    await submitCourierApplication("courier-1", submission);
+
+    expect(state.audit).toEqual([
+      expect.objectContaining({
+        actorId: "courier-user-1",
+        action: "COURIER_APPLICATION_SUBMITTED",
+        targetType: "courier",
+        targetId: "courier-1",
+        metadata: expect.objectContaining({
+          applicationId: "application-9",
+          source: "onboarding",
+          previousStatus: "DRAFT",
+          submittedAt: expect.any(String),
+        }),
+      }),
+    ]);
+  });
+});
+
+describe("courier application review guards", () => {
+  const readyApplication = () => ({
+    id: "application-1",
+    courierId: "courier-1",
+    status: "PENDING_REVIEW",
+    courier: { userId: "courier-user-1", vehicles: [{ type: "BICYCLE" }] },
+    documents: [
+      { type: "NATIONAL_ID", status: "APPROVED" },
+      { type: "SELFIE", status: "APPROVED" },
+    ],
+    reviewNote: null,
+    rejectionReason: null,
+  });
+
+  beforeEach(() => {
+    state.db.application = readyApplication();
+    state.db.profile = { id: "courier-1", userId: "courier-user-1", status: "PENDING" };
+  });
+
+  it("refuses any decision on an application the driver never submitted", async () => {
+    state.db.application.status = "DRAFT";
+
+    await expect(
+      reviewCourierApplication("application-1", "admin-user-1", "APPROVED", undefined, {
+        confirmed: true,
+      }),
+    ).resolves.toEqual({ ok: false, error: "application_not_submitted" });
+    await expect(
+      reviewCourierApplication("application-1", "admin-user-1", "REJECTED", "Bad file"),
+    ).resolves.toEqual({ ok: false, error: "application_not_submitted" });
+    await expect(
+      reviewCourierApplication("application-1", "admin-user-1", "RESUBMISSION_REQUIRED", "Fix"),
+    ).resolves.toEqual({ ok: false, error: "application_not_submitted" });
+    expect(state.db.$transaction).not.toHaveBeenCalled();
+    expect(state.notifications).toEqual([]);
+  });
+
+  it("refuses to approve an application that is already approved", async () => {
+    state.db.application.status = "APPROVED";
+
+    await expect(
+      reviewCourierApplication("application-1", "admin-user-1", "APPROVED", undefined, {
+        confirmed: true,
+      }),
+    ).resolves.toEqual({ ok: false, error: "already_approved" });
+    expect(state.db.$transaction).not.toHaveBeenCalled();
+    expect(state.notifications).toEqual([]);
+  });
+
+  it("refuses transitions that do not start from a reviewable state", async () => {
+    state.db.application.status = "APPROVED";
+
+    await expect(
+      reviewCourierApplication("application-1", "admin-user-1", "REJECTED", "Late change"),
+    ).resolves.toEqual({ ok: false, error: "invalid_state" });
+
+    state.db.application.status = "REJECTED";
+    await expect(
+      reviewCourierApplication("application-1", "admin-user-1", "SUSPENDED", "Late"),
+    ).resolves.toEqual({ ok: false, error: "invalid_state" });
+    expect(state.db.$transaction).not.toHaveBeenCalled();
+  });
+
+  it("still suspends an approved courier", async () => {
+    state.db.application.status = "APPROVED";
+
+    await expect(
+      reviewCourierApplication("application-1", "admin-user-1", "SUSPENDED", "Abuse report"),
+    ).resolves.toEqual({ ok: true });
+    expect(state.db.courierApplication.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: "application-1", status: "APPROVED" },
+        data: expect.objectContaining({ status: "SUSPENDED" }),
+      }),
+    );
+  });
+
+  it("requires explicit confirmation before approving", async () => {
+    const result = await reviewCourierApplication("application-1", "admin-user-1", "APPROVED");
+
+    expect(result).toEqual({ ok: false, error: "approval_confirmation_required" });
+    expect(state.db.$transaction).not.toHaveBeenCalled();
+    expect(state.db.courierProfile.update).not.toHaveBeenCalled();
+    expect(state.notifications).toEqual([]);
+  });
+
+  it("refuses to approve an independent courier who has no active vehicle", async () => {
+    state.db.application.courier.vehicles = [];
+
+    const result = await reviewCourierApplication(
+      "application-1",
+      "admin-user-1",
+      "APPROVED",
+      undefined,
+      { confirmed: true },
+    );
+
+    expect(result).toEqual({ ok: false, error: "vehicle_required" });
+    expect(state.db.$transaction).not.toHaveBeenCalled();
+  });
+
+  it("treats a concurrent decision that lost the race as an invalid state", async () => {
+    state.db.courierApplication.update.mockRejectedValueOnce(
+      Object.assign(new Error("Record not found"), { code: "P2025" }),
+    );
+
+    await expect(
+      reviewCourierApplication("application-1", "admin-user-1", "APPROVED", undefined, {
+        confirmed: true,
+      }),
+    ).resolves.toEqual({ ok: false, error: "invalid_state" });
+    expect(state.notifications).toEqual([]);
   });
 });
 

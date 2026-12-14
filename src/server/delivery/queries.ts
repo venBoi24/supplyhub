@@ -1781,6 +1781,8 @@ export async function listAdminCourierApplications(filter: AdminCourierApplicati
           district: true,
           licenceNumber: true,
           licenceClass: true,
+          status: true,
+          registrationSource: true,
           verificationSkippedAt: true,
           vehicles: {
             where: { active: true },
@@ -1885,6 +1887,36 @@ export async function loadAdminCourierApplication(courierId: string) {
 export type AdminCourierApplicant = NonNullable<
   Awaited<ReturnType<typeof loadAdminCourierApplication>>
 >;
+
+/** The audited submit and decision events that make up a courier's review history. */
+export const COURIER_DECISION_ACTIONS = [
+  "COURIER_APPLICATION_SUBMITTED",
+  "COURIER_APPROVED",
+  "COURIER_REJECTED",
+  "COURIER_SUSPENDED",
+  "COURIER_RESUBMISSION_REQUESTED",
+] as const satisfies readonly AuditAction[];
+
+export async function listCourierDecisionHistory(courierId: string) {
+  return getDatabase().auditLog.findMany({
+    where: {
+      targetType: "courier",
+      targetId: courierId,
+      action: { in: [...COURIER_DECISION_ACTIONS] },
+    },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    take: 12,
+    select: {
+      id: true,
+      action: true,
+      metadata: true,
+      createdAt: true,
+      actor: { select: { name: true, email: true } },
+    },
+  });
+}
+
+export type CourierDecisionEntry = Awaited<ReturnType<typeof listCourierDecisionHistory>>[number];
 
 /**
  * Every delivery-domain audit action. Derived from the enum prefixes so a new courier, shipment or

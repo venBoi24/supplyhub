@@ -6,6 +6,7 @@ import {
 import type { IdentityDocumentLike } from "@/features/delivery/identity-rules";
 
 import type {
+  CourierRegistrationSource,
   DeliveryDocumentStatus,
   DeliveryDocumentType,
   VehicleOwnerType,
@@ -236,6 +237,36 @@ function sellerManagedDecidable(outcome: DocumentOutcome): boolean {
  * the decision. The independent route keeps its stricter rule — an administrator approves only
  * against already-approved documents.
  */
+export type ApprovalReadinessForSource = Omit<ApprovalReadiness, "vehicleAuthorization"> & {
+  /** Only demanded on the independent route; null for seller-managed drivers. */
+  vehicleAuthorization: DocumentCheck | null;
+};
+
+/**
+ * The source-aware entry point every screen and the review service call, so an administrator can
+ * never be shown an independent checklist for a seller-managed driver (or vice versa) and the
+ * approval gate in the service stays the same rule the page displays.
+ */
+export function evaluateApprovalForSource(input: {
+  registrationSource: CourierRegistrationSource;
+  documents: readonly IdentityDocumentLike[];
+  vehicleType?: VehicleType | null;
+  ownerType?: VehicleOwnerType | null;
+  selfieSkipped?: boolean;
+}): ApprovalReadinessForSource {
+  if (input.registrationSource === "SELLER_MANAGED") {
+    const readiness = evaluateSellerManagedApprovalDocuments({ documents: input.documents });
+    return { ...readiness, vehicleAuthorization: null };
+  }
+
+  return evaluateCourierApprovalDocuments({
+    documents: input.documents,
+    vehicleType: input.vehicleType,
+    ownerType: input.ownerType,
+    selfieSkipped: input.selfieSkipped,
+  });
+}
+
 export function evaluateSellerManagedApprovalDocuments(input: {
   documents: readonly IdentityDocumentLike[];
 }): SellerManagedReadiness {

@@ -3,6 +3,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  evaluateApprovalForSource,
   evaluateCourierApprovalDocuments,
   evaluateSellerManagedApprovalDocuments,
 } from "@/server/delivery/document-policy";
@@ -527,5 +528,62 @@ describe("evaluateSellerManagedApprovalDocuments", () => {
         check.type,
       );
     }
+  });
+});
+
+describe("evaluateApprovalForSource", () => {
+  it("routes a seller-managed driver to the NIDA-and-selfie rule", () => {
+    const result = evaluateApprovalForSource({
+      registrationSource: "SELLER_MANAGED",
+      documents: documents(["NATIONAL_ID", "PENDING"], ["SELFIE", "PENDING"]),
+      // Vehicle answers must be ignored on this route, not allowed to add demands.
+      vehicleType: "TRUCK",
+      ownerType: "OTHER_COMPANY",
+    });
+
+    expect(result.ready).toBe(true);
+    expect(result.vehicleAuthorization).toBeNull();
+    expect(result.checks.map((check) => check.type)).toEqual(["NATIONAL_ID", "SELFIE"]);
+  });
+
+  it("still demands approved captures on the seller-managed route when one is refused", () => {
+    const result = evaluateApprovalForSource({
+      registrationSource: "SELLER_MANAGED",
+      documents: documents(["NATIONAL_ID", "APPROVED"], ["SELFIE", "REJECTED"]),
+    });
+
+    expect(result.ready).toBe(false);
+    expect(result.blocking).toEqual([
+      expect.objectContaining({ type: "SELFIE", outcome: "REJECTED" }),
+    ]);
+  });
+
+  it("routes an independent applicant to the full vehicle-aware rule", () => {
+    const result = evaluateApprovalForSource({
+      registrationSource: "INDEPENDENT",
+      documents: documents(...VERIFIED_IDENTITY),
+      vehicleType: "MOTORCYCLE",
+    });
+
+    expect(result.ready).toBe(false);
+    expect(result.vehicleAuthorization).toEqual(
+      expect.objectContaining({ type: "VEHICLE_AUTHORIZATION" }),
+    );
+    expect(result.blocking.map((check) => check.type).sort()).toEqual([
+      "DRIVING_LICENCE",
+      "VEHICLE_REGISTRATION",
+    ]);
+  });
+
+  it("accepts an independent bicycle courier with approved identity", () => {
+    const result = evaluateApprovalForSource({
+      registrationSource: "INDEPENDENT",
+      documents: documents(...VERIFIED_IDENTITY),
+      vehicleType: "BICYCLE",
+    });
+
+    expect(result.ready).toBe(true);
+    expect(result.nationalId.outcome).toBe("SATISFIED");
+    expect(result.selfie.outcome).toBe("SATISFIED");
   });
 });
