@@ -5,6 +5,7 @@ import { Suspense } from "react";
 
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
+import { reviewCourierApplicationAction } from "@/features/delivery/actions";
 import {
   courierApplicationLifecycle,
   courierLifecycleLabelKey,
@@ -21,9 +22,10 @@ import {
 import { getServerI18n, type ServerI18n } from "@/i18n/server";
 
 import {
-  BackLink,
+  CourierDecisionControls,
   CourierLicenceLine,
   CourierOwnershipLine,
+  DeliveryNav,
   Empty,
   FilterTabs,
   Section,
@@ -55,6 +57,13 @@ const FILTERS: readonly AdminCourierApplicationFilter[] = [
   "all",
 ];
 
+/**
+ * The unfiltered queue is the page itself: an administrator who arrives here is asking "which
+ * delivery people exist and what can I do about each one", so nobody is hidden behind a filter that
+ * has to be guessed. "Waiting for review" stays the first tab for the daily pass.
+ */
+const DEFAULT_FILTER: AdminCourierApplicationFilter = "all";
+
 const FILTER_LABEL_KEYS: Record<AdminCourierApplicationFilter, string> = {
   waiting: "delivery.admin.filterWaiting",
   draft: "delivery.admin.filterDraft",
@@ -68,6 +77,12 @@ function firstParam(value: string | string[] | undefined): string | undefined {
   return Array.isArray(value) ? value[0] : value;
 }
 
+function filterHref(value: AdminCourierApplicationFilter): string {
+  return value === DEFAULT_FILTER
+    ? "/admin/delivery/couriers"
+    : `/admin/delivery/couriers?status=${value}`;
+}
+
 async function CouriersContent({
   searchParams,
 }: {
@@ -76,14 +91,12 @@ async function CouriersContent({
   const { t, formatDate } = await getServerI18n();
   await requireAdmin();
   const params = await searchParams;
-  const filter = FILTERS.find((value) => value === firstParam(params.status)) ?? "waiting";
+  const filter = FILTERS.find((value) => value === firstParam(params.status)) ?? DEFAULT_FILTER;
   const applications = await listAdminCourierApplications(filter);
 
   return (
     <div className="px-4 py-6 sm:px-6 lg:px-8">
-      <BackLink href="/admin/delivery" label={t("delivery.admin.backToDelivery")} />
-
-      <div className="mt-3 min-w-0">
+      <div className="min-w-0">
         <h1 className="font-display text-2xl font-semibold tracking-[-0.03em] sm:text-[1.75rem]">
           {t("delivery.admin.courierApplicationsTitle")}
         </h1>
@@ -93,13 +106,14 @@ async function CouriersContent({
       </div>
 
       <div className="mt-4">
+        <DeliveryNav active="/admin/delivery/couriers" t={t} />
+      </div>
+
+      <div className="mt-4">
         <FilterTabs
           label={t("delivery.admin.applicationFilter")}
           links={FILTERS.map((value) => ({
-            href:
-              value === "waiting"
-                ? "/admin/delivery/couriers"
-                : `/admin/delivery/couriers?status=${value}`,
+            href: filterHref(value),
             label: t(FILTER_LABEL_KEYS[value]),
             active: value === filter,
           }))}
@@ -195,6 +209,15 @@ function ApplicationRow({
           ) : null}
         </div>
       </div>
+
+      <CourierDecisionControls
+        decisionAction={reviewCourierApplicationAction}
+        applicationId={application.id}
+        applicationStatus={application.status}
+        reviewOpen={reviewOpen}
+        canApprove={readyToApprove}
+        t={t}
+      />
 
       <Link
         href={href}

@@ -10,7 +10,7 @@ import {
 
 import { ActionForm } from "@/components/delivery/action-form";
 import { Badge } from "@/components/ui/badge";
-import { Field } from "@/components/ui/field";
+import { Field, Textarea } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import type { FormState } from "@/features/identity/form-state";
@@ -131,6 +131,7 @@ export function FilterTabs({
 
 const DELIVERY_NAV = [
   { href: "/admin/delivery", labelKey: "delivery.admin.navOverview" },
+  { href: "/admin/delivery/couriers", labelKey: "delivery.admin.navCourierApplications" },
   {
     href: "/admin/delivery/drivers/independent",
     labelKey: "delivery.admin.navIndependentDrivers",
@@ -147,7 +148,7 @@ const DELIVERY_NAV = [
 
 export type DeliveryNavHref = (typeof DELIVERY_NAV)[number]["href"];
 
-/** One pill row across the six delivery screens, so the tree is always one click away. */
+/** One pill row across the delivery screens, so the tree is always one click away. */
 export function DeliveryNav({ active, t }: { active: DeliveryNavHref; t: ServerI18n["t"] }) {
   return (
     <FilterTabs
@@ -364,6 +365,138 @@ export function StatusAction({
     </ActionForm>
   );
 }
+
+/**
+ * The decision an administrator can record, offered on the row where they first meet the
+ * application — not only after they open it. Which decisions exist is the server's call, so the row
+ * asks the same action with the same fields as the review page: approval still needs the
+ * confirmation tick and an approvable document pack, a rejection still needs a reason, and an
+ * application that is not in front of the reviewer says so instead of offering a dead button.
+ */
+export function CourierDecisionControls({
+  decisionAction,
+  applicationId,
+  applicationStatus,
+  reviewOpen,
+  canApprove,
+  t,
+}: {
+  decisionAction: (state: FormState, formData: FormData) => Promise<FormState>;
+  applicationId: string;
+  applicationStatus: string;
+  reviewOpen: boolean;
+  canApprove: boolean;
+  t: ServerI18n["t"];
+}) {
+  if (!reviewOpen) {
+    const noteKey = COURIER_ROW_DECISION_NOTE[applicationStatus];
+    const note = noteKey ? t(noteKey) : null;
+
+    // An approved courier is the one closed file an administrator can reopen, so the row offers
+    // the reversal beside the sentence that explains it — with the same confirmation tick the
+    // review page demands. Every other state is left with the explanation only.
+    if (applicationStatus !== "APPROVED") {
+      return note ? <p className="mt-3 text-xs leading-5 text-muted-foreground">{note}</p> : null;
+    }
+
+    return (
+      <div className="mt-3 space-y-2">
+        {note ? <p className="text-xs leading-5 text-muted-foreground">{note}</p> : null}
+        <ActionForm
+          action={decisionAction}
+          submitLabel={t("delivery.admin.returnSubmit")}
+          pendingLabel={t("delivery.common.saving")}
+          variant="secondary"
+          size="sm"
+        >
+          <input type="hidden" name="applicationId" value={applicationId} />
+          <input type="hidden" name="decision" value="PENDING_REVIEW" />
+          <label className="flex min-h-11 items-start gap-2 text-xs leading-5">
+            <input
+              id={`row-return-confirm-${applicationId}`}
+              name="confirm"
+              type="checkbox"
+              value="yes"
+              required
+              className="mt-0.5 size-4 shrink-0 rounded border-border"
+            />
+            <span>{t("delivery.admin.returnConfirm")}</span>
+          </label>
+        </ActionForm>
+      </div>
+    );
+  }
+
+  return (
+    <div className="mt-3 grid items-start gap-3 md:grid-cols-2">
+      {canApprove ? (
+        <ActionForm
+          action={decisionAction}
+          submitLabel={t("delivery.admin.approveSubmit")}
+          pendingLabel={t("delivery.common.saving")}
+          size="sm"
+        >
+          <input type="hidden" name="applicationId" value={applicationId} />
+          <input type="hidden" name="decision" value="APPROVED" />
+          <label className="flex min-h-11 items-start gap-2 text-xs leading-5">
+            <input
+              id={`row-approve-confirm-${applicationId}`}
+              name="confirm"
+              type="checkbox"
+              value="yes"
+              required
+              className="mt-0.5 size-4 shrink-0 rounded border-border"
+            />
+            <span>{t("delivery.admin.approveConfirm")}</span>
+          </label>
+        </ActionForm>
+      ) : (
+        <p className="rounded-lg border border-border bg-surface-muted/30 px-3 py-2 text-xs leading-5 text-muted-foreground">
+          {t("delivery.documentGate.approvalLocked")}
+        </p>
+      )}
+
+      <ActionForm
+        action={decisionAction}
+        submitLabel={t("delivery.admin.rejectSubmit")}
+        pendingLabel={t("delivery.common.saving")}
+        variant="secondary"
+        size="sm"
+      >
+        <input type="hidden" name="applicationId" value={applicationId} />
+        <input type="hidden" name="decision" value="REJECTED" />
+        <Field
+          label={t("delivery.admin.rejectReasonLabel")}
+          hint={t("delivery.admin.rejectReasonHint")}
+          htmlFor={`row-reject-note-${applicationId}`}
+        >
+          <Textarea
+            id={`row-reject-note-${applicationId}`}
+            name="note"
+            required
+            maxLength={1000}
+            className="min-h-20"
+          />
+        </Field>
+      </ActionForm>
+    </div>
+  );
+}
+
+/**
+ * Applications the reviewer cannot decide from a list row, and the sentence that explains why. A
+ * rejected or returned file waits on the delivery person and a draft was never handed in — the
+ * server refuses a decision on each of them. An approved file is already open, so it is the one
+ * note that also carries an action: the reversal back to the queue.
+ */
+const COURIER_ROW_DECISION_NOTE: Record<string, string> = {
+  DRAFT: "delivery.admin.rowDraft",
+  APPROVED: "delivery.admin.rowApproved",
+  REJECTED: "delivery.admin.rowRejected",
+  RESUBMISSION_REQUIRED: "delivery.admin.rowResubmission",
+  SUSPENDED: "delivery.admin.rowClosed",
+  DEACTIVATED: "delivery.admin.rowClosed",
+};
 
 /**
  * Where the capture physically came from. A missing pair is a pre-provenance row: the badges stay

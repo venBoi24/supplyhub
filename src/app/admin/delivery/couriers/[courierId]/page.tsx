@@ -10,7 +10,11 @@ import { Input } from "@/components/ui/input";
 import { Notice } from "@/components/ui/notice";
 import { Skeleton } from "@/components/ui/skeleton";
 import { reviewCourierApplicationAction } from "@/features/delivery/actions";
-import { AVAILABILITY_LABEL_KEYS, VEHICLE_TYPE_LABEL_KEYS } from "@/features/delivery/status";
+import {
+  APPLICATION_STATUS_LABEL_KEYS,
+  AVAILABILITY_LABEL_KEYS,
+  VEHICLE_TYPE_LABEL_KEYS,
+} from "@/features/delivery/status";
 import {
   courierApplicationLifecycle,
   courierLifecycleLabelKey,
@@ -96,6 +100,9 @@ async function CourierDetailContent({
     application?.status !== "RESUBMISSION_REQUIRED" &&
     courier.status !== "SUSPENDED" &&
     courier.status !== "DEACTIVATED";
+  // The administrative reversal: an approved file can be put back in the queue. Nothing else
+  // can be, because "waiting for review" only means something when no decision stands on it.
+  const canReturnToReview = application?.status === "APPROVED";
   const satisfiedCount = readiness.checks.filter(
     (check) => check.outcome === "SATISFIED" || check.outcome === "SKIPPED",
   ).length;
@@ -486,6 +493,46 @@ async function CourierDetailContent({
               <Notice tone="success">{t("delivery.admin.approvedHint")}</Notice>
             ) : null}
 
+            {canReturnToReview && application ? (
+              <div className="rounded-lg border border-border p-4">
+                <p className="font-display text-sm font-semibold tracking-[-0.01em]">
+                  {t("delivery.admin.returnTitle")}
+                </p>
+                <p className="mt-1 text-xs leading-5 text-muted-foreground">
+                  {t("delivery.admin.returnHint")}
+                </p>
+                <div className="mt-3">
+                  <ActionForm
+                    action={reviewCourierApplicationAction}
+                    submitLabel={t("delivery.admin.returnSubmit")}
+                    pendingLabel={t("delivery.common.saving")}
+                    variant="secondary"
+                    size="md"
+                  >
+                    <input type="hidden" name="applicationId" value={application.id} />
+                    <input type="hidden" name="decision" value="PENDING_REVIEW" />
+                    <label className="flex min-h-11 items-start gap-3 text-xs leading-5">
+                      <input
+                        id={`return-confirm-${application.id}`}
+                        name="confirm"
+                        type="checkbox"
+                        value="yes"
+                        required
+                        className="mt-0.5 size-4 shrink-0 rounded border-border"
+                      />
+                      <span>{t("delivery.admin.returnConfirm")}</span>
+                    </label>
+                    <Field
+                      label={t("delivery.common.note")}
+                      htmlFor={`return-note-${application.id}`}
+                    >
+                      <Input id={`return-note-${application.id}`} name="note" maxLength={1000} />
+                    </Field>
+                  </ActionForm>
+                </div>
+              </div>
+            ) : null}
+
             {!isDraft && (lifecycle === "rejected" || lifecycle === "resubmission") ? (
               <Notice tone="warning">
                 {application?.rejectionReason ??
@@ -714,6 +761,8 @@ function DecisionHistoryRow({
   const actor = entry.actor
     ? entry.actor.name || entry.actor.email
     : t("delivery.admin.historyNoActor");
+  const from = applicationStatusLabel(metadata?.previousStatus, t);
+  const to = applicationStatusLabel(metadata?.newStatus, t);
 
   return (
     <li className="rounded-md border border-border bg-surface px-3 py-2">
@@ -725,12 +774,29 @@ function DecisionHistoryRow({
           {formatDate(entry.createdAt)}
         </span>
       </div>
+      {from && to && from !== to ? (
+        <p className="mt-0.5 text-[0.6875rem] leading-4 text-muted-foreground">
+          {from} → {to}
+        </p>
+      ) : null}
       <p className="mt-0.5 text-[0.6875rem] leading-4 text-muted-foreground">
         {actor}
         {note ? ` · ${note}` : ""}
       </p>
     </li>
   );
+}
+
+/**
+ * A recorded status is only ever as trustworthy as the code that wrote it, and rows written before
+ * a status was labelled have nothing to show. An unknown value returns null instead of a raw enum.
+ */
+function applicationStatusLabel(value: unknown, t: ServerI18n["t"]): string | null {
+  const key =
+    typeof value === "string"
+      ? (APPLICATION_STATUS_LABEL_KEYS as Record<string, string | undefined>)[value]
+      : undefined;
+  return key ? t(key) : null;
 }
 
 async function CourierDetailSkeleton() {

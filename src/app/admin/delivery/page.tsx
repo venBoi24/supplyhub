@@ -142,6 +142,14 @@ async function AdminContent() {
         <Section icon={ShieldCheck} title={t("delivery.admin.verificationApplications")}>
           <ul className="divide-y divide-border">
             <SummaryRow
+              icon={Users}
+              label={t("delivery.admin.navCourierApplications")}
+              hint={t("delivery.admin.courierApplicationsIntro")}
+              value={overview.courierApplications}
+              href="/admin/delivery/couriers"
+              linkLabel={t("delivery.admin.viewAll")}
+            />
+            <SummaryRow
               icon={IdCard}
               label={t("delivery.admin.identityReviews")}
               value={identityReviews.length}
