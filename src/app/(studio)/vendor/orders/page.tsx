@@ -1,19 +1,23 @@
 import type { Metadata } from "next";
-import { PackageCheck } from "lucide-react";
+import { Ban, ClipboardList, LoaderCircle, PackageCheck, ShoppingBag, Truck } from "lucide-react";
 import Link from "next/link";
 import { Suspense } from "react";
 
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
+import { CourierTabStrip } from "@/components/delivery/courier-ui";
 import { OrderStatusForm } from "@/components/vendor/order-status-form";
 import { OrderStatusPill } from "@/components/vendor/order-status-pill";
 import { StudioPageHead } from "@/components/vendor/studio-page-head";
 import { decimalToCents, formatMoney } from "@/features/catalog/money";
+import { ORDER_STATUS_LABEL_KEYS } from "@/features/checkout/status";
 import { listVendorOrders } from "@/features/checkout/vendor-operations";
+import { countVendorOrdersByStatus } from "@/features/vendors/overview-queries";
 import { formatDate } from "@/lib/utils/format-date";
 import { requireVendorStudioRead } from "@/server/auth/guards";
 import { getServerI18n } from "@/i18n/server";
+import type { OrderStatus } from "@/generated/prisma/enums";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getServerI18n();
@@ -24,20 +28,42 @@ export async function generateMetadata(): Promise<Metadata> {
   };
 }
 
-export default function VendorOrdersPage() {
+/** The queue a seller works through, in the order the work arrives. */
+const ORDER_TABS = [
+  { status: "PAID", icon: ShoppingBag },
+  { status: "PROCESSING", icon: LoaderCircle },
+  { status: "SHIPPED", icon: Truck },
+  { status: "DELIVERED", icon: PackageCheck },
+  { status: "CANCELLED", icon: Ban },
+] as const satisfies readonly { status: OrderStatus; icon: typeof Truck }[];
+
+export default function VendorOrdersPage(props: PageProps<"/vendor/orders">) {
   return (
     <Suspense fallback={<OrdersSkeleton />}>
-      <VendorOrdersContent />
+      <VendorOrdersContent searchParams={props.searchParams} />
     </Suspense>
   );
 }
 
-async function VendorOrdersContent() {
-  const [{ t }, { vendorId }] = await Promise.all([
+async function VendorOrdersContent({
+  searchParams,
+}: {
+  searchParams: PageProps<"/vendor/orders">["searchParams"];
+}) {
+  const [{ t }, { vendorId }, params] = await Promise.all([
     getServerI18n(),
     requireVendorStudioRead("/vendor/orders"),
+    searchParams,
   ]);
-  const orders = await listVendorOrders(vendorId);
+
+  // Only the statuses a seller acts on are offered; an unpaid or expired basket is not order work, and a
+  // query string naming anything else simply lands on the unfiltered list.
+  const requested = Array.isArray(params.status) ? params.status[0] : params.status;
+  const active = ORDER_TABS.find((tab) => tab.status === requested);
+  const [orders, counts] = await Promise.all([
+    listVendorOrders(vendorId, active ? { statuses: [active.status] } : {}),
+    countVendorOrdersByStatus(vendorId),
+  ]);
 
   return (
     <>
@@ -51,12 +77,41 @@ async function VendorOrdersContent() {
         }
       />
 
+      <CourierTabStrip
+        label={t("studio.ordersTabsAria")}
+        active={active?.status ?? "all"}
+        tabs={[
+          {
+            key: "all",
+            href: "/vendor/orders",
+            label: t("orders.allOrders"),
+            count: counts.total,
+            icon: ClipboardList,
+          },
+          ...ORDER_TABS.map((tab) => ({
+            key: tab.status,
+            href: `/vendor/orders?status=${tab.status}`,
+            label: t(
+              tab.status === "PAID" ? "studio.desk.newOrders" : ORDER_STATUS_LABEL_KEYS[tab.status],
+            ),
+            count: counts.byStatus[tab.status] ?? 0,
+            icon: tab.icon,
+          })),
+        ]}
+      />
+
       {orders.length === 0 ? (
         <EmptyState
           icon={<PackageCheck className="size-5" aria-hidden="true" />}
-          title={t("studio.noOrdersTitle")}
-          description={t("studio.noOrdersBody")}
-        />
+          title={active ? t("studio.noOrdersFilteredTitle") : t("studio.noOrdersTitle")}
+          description={active ? t("studio.noOrdersFilteredBody") : t("studio.noOrdersBody")}
+        >
+          {active ? (
+            <Button asChild variant="secondary">
+              <Link href="/vendor/orders">{t("studio.receipts.clearFilters")}</Link>
+            </Button>
+          ) : null}
+        </EmptyState>
       ) : (
         <ul className="space-y-3">
           {orders.map((order) => (

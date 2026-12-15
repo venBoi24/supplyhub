@@ -2,10 +2,11 @@ import "server-only";
 
 import { connection } from "next/server";
 
-import type { ProductStatus } from "@/generated/prisma/enums";
+import type { OrderStatus, ProductStatus } from "@/generated/prisma/enums";
 import { getDatabase } from "@/server/db/client";
 import { mediaUrlForKey } from "@/server/storage/keys";
 
+import { LOW_STOCK_THRESHOLD } from "./availability";
 import { decimalToCents } from "./money";
 import type { CatalogImage } from "./types";
 
@@ -22,6 +23,83 @@ export interface StudioProductSummary {
   updatedAt: Date;
   categoryName: string;
   image: CatalogImage | null;
+}
+
+/**
+ * The shelves a seller sorts their own catalogue into. Each one is only a `where` clause on the same rows,
+ * so a tab badge and the list beneath it come from one rule: a shelf can never promise objects it does not
+ * show. `low` and `out` ignore listing status on purpose — stock that cannot sell is a problem whether or
+ * not the object is live on the storefront.
+ */
+export const STUDIO_PRODUCT_SHELVES = [
+  "all",
+  "published",
+  "review",
+  "draft",
+  "low",
+  "out",
+] as const;
+
+export type StudioProductShelf = (typeof STUDIO_PRODUCT_SHELVES)[number];
+
+function productShelfWhere(shelf: StudioProductShelf) {
+  switch (shelf) {
+    case "published":
+      return { status: "PUBLISHED" as ProductStatus };
+    case "review":
+      return { status: "PENDING_REVIEW" as ProductStatus };
+    case "draft":
+      return { status: "DRAFT" as ProductStatus };
+    case "low":
+      return { stock: { gt: 0, lte: LOW_STOCK_THRESHOLD } };
+    case "out":
+      return { stock: { lte: 0 } };
+    default:
+      return {};
+  }
+}
+
+/** The `in` list has to be mutable for Prisma, so it cannot be inline in an `as const` query. */
+const SALE_STATUSES: OrderStatus[] = ["PAID", "PROCESSING", "SHIPPED", "DELIVERED"];
+
+export interface StudioProductSales {
+  units: number;
+  cents: number;
+  currency: string;
+}
+
+/**
+ * What each object has actually sold, counted from the `order_items` snapshots of the shop's own sold
+ * orders — the same states the receipts ledger issues in. Because it reads the snapshot rather than the
+ * product, a figure keeps saying what the object sold at the time, and rows whose product has since been
+ * deleted are left out: there is no listing left to report a figure against.
+ */
+export async function getVendorProductSales(
+  vendorId: string,
+): Promise<Map<string, StudioProductSales>> {
+  await connection();
+
+  const grouped = await getDatabase().orderItem.groupBy({
+    by: ["productId", "currency"],
+    where: {
+      productId: { not: null },
+      vendorOrder: { vendorId, status: { in: SALE_STATUSES } },
+    },
+    _sum: { quantity: true, lineTotal: true },
+  });
+
+  const sales = new Map<string, StudioProductSales>();
+  for (const row of grouped) {
+    if (!row.productId) continue;
+    const previous = sales.get(row.productId);
+    sales.set(row.productId, {
+      units: (previous?.units ?? 0) + (row._sum.quantity ?? 0),
+      cents: (previous?.cents ?? 0) + decimalToCents(row._sum.lineTotal ?? 0),
+      currency: previous?.currency ?? row.currency,
+    });
+  }
+
+  return sales;
 }
 
 export interface StudioProductDetail extends StudioProductSummary {
@@ -55,11 +133,14 @@ function toImage(image: { id: string; storageKey: string; alt: string; sortOrder
   };
 }
 
-export async function listVendorProducts(vendorId: string): Promise<StudioProductSummary[]> {
+export async function listVendorProducts(
+  vendorId: string,
+  shelf: StudioProductShelf = "all",
+): Promise<StudioProductSummary[]> {
   await connection();
 
   const products = await getDatabase().product.findMany({
-    where: { vendorId },
+    where: { vendorId, ...productShelfWhere(shelf) },
     select: {
       id: true,
       name: true,
@@ -169,24 +250,29 @@ export async function listStudioCategoryOptions(): Promise<Array<{ id: string; n
   });
 }
 
-export async function getStudioProductStats(vendorId: string): Promise<{
+export interface StudioProductStats {
   total: number;
   published: number;
   pendingReview: number;
   drafts: number;
   lowStock: number;
-}> {
+  outOfStock: number;
+}
+
+/** Both stock figures count the whole shop, because unsellable stock matters before a buyer sees it. */
+export async function getStudioProductStats(vendorId: string): Promise<StudioProductStats> {
   await connection();
 
-  const [grouped, lowStock] = await Promise.all([
+  const [grouped, lowStock, outOfStock] = await Promise.all([
     getDatabase().product.groupBy({
       by: ["status"],
       where: { vendorId },
       _count: { _all: true },
     }),
     getDatabase().product.count({
-      where: { vendorId, status: "PUBLISHED", stock: { lte: 4 } },
+      where: { vendorId, stock: { gt: 0, lte: LOW_STOCK_THRESHOLD } },
     }),
+    getDatabase().product.count({ where: { vendorId, stock: { lte: 0 } } }),
   ]);
 
   const counts = new Map(grouped.map((entry) => [entry.status, entry._count._all]));
@@ -197,5 +283,6 @@ export async function getStudioProductStats(vendorId: string): Promise<{
     pendingReview: counts.get("PENDING_REVIEW") ?? 0,
     drafts: counts.get("DRAFT") ?? 0,
     lowStock,
+    outOfStock,
   };
 }

@@ -50,6 +50,16 @@ vi.mock("@/components/delivery/courier-workspace-header", () => ({
 vi.mock("@/components/delivery/courier-sidebar-status", () => ({
   CourierSidebarStatus: () => null,
 }));
+// Both are async Server Components that read the session and the inbox; the chrome suite only needs to
+// know the bell sits in the header slot.
+vi.mock("@/components/vendor/studio-notifications", () => ({
+  StudioNotificationsMenu: () => <span data-studio-bell={true} />,
+  StudioNotificationsMenuSkeleton: () => null,
+}));
+vi.mock("@/components/vendor/studio-workspace-header", () => ({
+  StudioWorkspaceHeader: () => null,
+  StudioWorkspaceHeaderSkeleton: () => null,
+}));
 vi.mock("@/components/storefront/notifications-bell", () => ({ NotificationsBell: () => null }));
 vi.mock("@/components/storefront/account-menu", () => ({ AccountMenu: () => null }));
 vi.mock("@/components/storefront/cart-link", () => ({ CartLink: () => null }));
@@ -351,51 +361,74 @@ describe("the buyer's bars", () => {
 });
 
 describe("the seller's bars", () => {
+  const shop = { name: "Kiln & Co", slug: "kiln", monogram: "K", email: "kiln@example.test" };
+  const openShop = {
+    state: "open",
+    labelKey: "studio.shopState.open",
+    bodyKey: "studio.shopStateBody.open",
+    href: null,
+    tone: "success",
+  } as const;
+
   async function studioShell(path: string) {
     route.path = path;
     await renderServer(
       Promise.resolve(
         StudioShell({
-          studio: { name: "Kiln & Co", slug: "kiln", monogram: "K", status: "APPROVED" },
+          shop,
+          shopStatus: openShop,
+          canTrade: true,
           children: <div />,
         }),
       ),
     );
   }
 
-  it("floats the studio row in the flow with every control it had", async () => {
+  it("gives the phone a header and a dock, and keeps the rail off them", async () => {
     await studioShell("/vendor");
 
-    const header = document.querySelector("header")?.className ?? "";
-    expect(header).not.toMatch(/(^|\s)(sticky|fixed)(\s|$)/);
-    expect(header).toContain("lg:sticky");
-    expect(header).toContain("lg:bg-surface");
+    const header = document.querySelector('[data-studio-chrome="mobile-header"]');
+    expect(header, "the seller's phone header").not.toBeNull();
+    expect(header?.getAttribute("class")).toContain("lg:hidden");
+    expect(header?.textContent).toContain("Kiln & Co");
+    // The bell is a header control on every width, never a card in the dashboard body.
+    expect(header?.querySelector("[data-studio-bell]")).not.toBeNull();
 
-    const panel = document.querySelector(".mobile-chrome-panel");
-    expect(panel).not.toBeNull();
-    expect(panel?.className).toContain("bg-primary/80");
-    expect(panel?.className).toContain("lg:bg-transparent");
+    const dock = findDock("studio");
+    expect(dock.getAttribute("class")).toContain("lg:hidden");
+    // A bar that only exists to be tapped has no business being printed on a seller's receipt.
+    expect(dock.getAttribute("data-print-hide")).toBe("true");
 
-    expect(screen.getByRole("link", { name: "Studio home" })).not.toBeNull();
-    expect(screen.getByRole("button", { name: "Account menu" })).not.toBeNull();
-    expect(screen.getByText("Kiln & Co")).not.toBeNull();
-    expect(screen.getByRole("link", { name: "Add object" })).not.toBeNull();
+    // The rail is in the document at every width and switches itself on at `lg`, so nothing about the
+    // dock depends on a second copy of the navigation.
+    const rail = document.querySelector('[data-studio-chrome="rail"]');
+    expect(rail?.getAttribute("class")).toContain("lg:block");
+    expect(rail?.getAttribute("class")).toContain("lg:sticky");
   });
 
-  it("keeps the desktop ink and inverts only what would vanish on navy", async () => {
+  it("offers the desktop rail every destination and every exit", async () => {
     await studioShell("/vendor");
 
-    const monogram = screen.getByText("K");
-    expect(monogram.className).toContain("bg-surface");
-    expect(monogram.className).toContain("lg:bg-primary");
-    expect(monogram.className).toContain("lg:text-primary-foreground");
-
-    const add = screen.getByRole("link", { name: "Add object" });
-    expect(add.className).toContain("bg-surface");
-    expect(add.className).toContain("lg:bg-primary");
+    const hrefs = dockHrefs(document.querySelector('[data-studio-chrome="rail"]'));
+    for (const href of [
+      "/vendor",
+      "/vendor/products",
+      "/vendor/orders",
+      "/vendor/deliveries",
+      "/vendor/couriers",
+      "/vendor/earnings",
+      "/vendor/receipts",
+      "/vendor/settings",
+      "/vendor/shop",
+      "/vendors/kiln",
+    ]) {
+      expect(hrefs, `the rail reaches ${href}`).toContain(href);
+    }
+    expect(hrefs.filter((href) => href.startsWith("/admin"))).toEqual([]);
+    expect(hrefs.filter((href) => href.startsWith("/courier"))).toEqual([]);
   });
 
-  it("pins the seller dock to seller routes only", () => {
+  it("pins the seller dock to the four working destinations plus More", () => {
     route.path = "/vendor/products";
     renderClient(<StudioBottomNav />);
 
@@ -408,7 +441,7 @@ describe("the seller's bars", () => {
       "/vendor",
       "/vendor/products",
       "/vendor/orders",
-      "/vendor/settings",
+      "/vendor/deliveries",
       "/vendor/more",
     ]);
     expect(hrefs.filter((href) => href.startsWith("/admin"))).toEqual([]);

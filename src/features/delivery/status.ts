@@ -172,3 +172,65 @@ export const TERMINAL_SHIPMENT_STATUSES: readonly ShipmentStatus[] = [
   "RETURNED",
   "CANCELLED",
 ];
+
+/**
+ * The seller's delivery desk, as six shelves rather than thirteen statuses.
+ *
+ * A seller does not think in `ARRIVED_AT_PICKUP`; they think in "who has not come yet" and "what is on
+ * the road". Each shelf is a set of real statuses, so a tab and the count on the dashboard tile are the
+ * same query — a tile can never promise a list the tab does not show. Every shipment is in exactly one
+ * shelf, which is what lets the counts add up to the shop's total.
+ */
+export const VENDOR_DELIVERY_SHELVES = [
+  "awaiting_assignment",
+  "awaiting_pickup",
+  "in_transit",
+  "delivered",
+  "issues",
+] as const;
+
+export type VendorDeliveryShelf = (typeof VENDOR_DELIVERY_SHELVES)[number];
+
+export const VENDOR_DELIVERY_SHELF_STATUSES: Record<
+  VendorDeliveryShelf,
+  readonly ShipmentStatus[]
+> = {
+  awaiting_assignment: ["PENDING"],
+  awaiting_pickup: ["READY_FOR_PICKUP", "ASSIGNED", "ACCEPTED", "ARRIVED_AT_PICKUP"],
+  in_transit: ["PICKED_UP", "IN_TRANSIT", "OUT_FOR_DELIVERY", "ARRIVED_AT_DESTINATION"],
+  delivered: ["DELIVERED"],
+  issues: ["FAILED", "RETURNED", "CANCELLED"],
+};
+
+export const VENDOR_DELIVERY_SHELF_LABEL_KEYS: Record<VendorDeliveryShelf, string> = {
+  awaiting_assignment: "delivery.seller.shelves.awaiting_assignment",
+  awaiting_pickup: "delivery.seller.shelves.awaiting_pickup",
+  in_transit: "delivery.seller.shelves.in_transit",
+  delivered: "delivery.seller.shelves.delivered",
+  issues: "delivery.seller.shelves.issues",
+};
+
+/**
+ * A shelf's tone. `issues` is only alarming when there is something in it; an empty shelf stays quiet so
+ * the strip does not shout red at a shop with nothing wrong.
+ */
+export function vendorDeliveryShelfTone(shelf: VendorDeliveryShelf, count: number): BadgeTone {
+  if (shelf === "delivered") return count > 0 ? "success" : "neutral";
+  if (shelf === "issues") return count > 0 ? "danger" : "neutral";
+  if (shelf === "awaiting_assignment") return count > 0 ? "clay" : "neutral";
+  return count > 0 ? "accent" : "neutral";
+}
+
+/** Shelf → how many of the shop's shipments are on it, from the raw per-status counts. */
+export function vendorDeliveryShelfCounts(
+  byStatus: Partial<Record<ShipmentStatus, number>>,
+): Record<VendorDeliveryShelf, number> {
+  const counts = {} as Record<VendorDeliveryShelf, number>;
+  for (const shelf of VENDOR_DELIVERY_SHELVES) {
+    counts[shelf] = VENDOR_DELIVERY_SHELF_STATUSES[shelf].reduce(
+      (total, status) => total + (byStatus[status] ?? 0),
+      0,
+    );
+  }
+  return counts;
+}

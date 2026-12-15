@@ -63,6 +63,7 @@ export function MobileDock({
   style,
   dockName,
   tucked,
+  hideWhenPrinting,
 }: {
   label: string;
   children: ReactNode;
@@ -73,10 +74,17 @@ export function MobileDock({
   dockName?: string;
   /** Slide the bar away below the viewport. Only a dock that answers this question animates. */
   tucked?: boolean;
+  /**
+   * Withdraw the bar from a printed page. A `fixed` element is painted onto the first sheet by some
+   * browsers, which would put a navy dock across a seller's printed receipt; a dock that only ever
+   * exists to be tapped has no business being on paper.
+   */
+  hideWhenPrinting?: boolean;
 }) {
   return (
     <nav
       data-mobile-dock={dockName}
+      data-print-hide={hideWhenPrinting ? "true" : undefined}
       aria-label={label}
       inert={tucked ? true : undefined}
       className={cn(

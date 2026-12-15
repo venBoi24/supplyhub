@@ -40,7 +40,7 @@ async function AddDriverContent() {
         className="mb-4 inline-flex items-center gap-1.5 rounded-sm text-xs text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-surface focus-visible:outline-none"
       >
         <ArrowLeft className="size-3.5" aria-hidden="true" />
-        {t("delivery.seller.couriersTitle")}
+        {t("studio.nav.drivers")}
       </Link>
 
       <StudioPageHead

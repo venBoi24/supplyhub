@@ -21,7 +21,7 @@ it has to prove before it is committed.
 | ------------- | ------------------------------------------------ | ------------------------------------------------- |
 | `storefront`  | `src/components/storefront/bottom-nav-view.tsx`  | Home, studios, cart, account, plus the More sheet |
 | `account`     | `src/components/account/account-nav.tsx`         | `bottomBar` entries in its own tab table          |
-| `studio`      | `src/components/vendor/studio-bottom-nav.tsx`    | `studioMobileTabs` in `studio-tabs.ts`            |
+| `studio`      | `src/components/vendor/studio-bottom-nav.tsx`    | `studioDockTabs` in `studio-tabs.ts`              |
 | `courier`     | `src/components/delivery/courier-bottom-nav.tsx` | `courier-tabs.ts`, selected by the signed-in role |
 | `admin`       | `src/components/admin/admin-bottom-nav.tsx`      | `/admin`, vendors, users, orders                  |
 

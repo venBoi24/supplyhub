@@ -3,11 +3,20 @@ import "server-only";
 import { connection } from "next/server";
 
 import { getDatabase } from "@/server/db/client";
+import type { OrderStatus } from "@/generated/prisma/enums";
 
-export async function listVendorOrders(vendorId: string) {
+export async function listVendorOrders(
+  vendorId: string,
+  filters: { statuses?: readonly OrderStatus[] } = {},
+) {
   await connection();
   return getDatabase().vendorOrder.findMany({
-    where: { vendorId },
+    where: {
+      vendorId,
+      ...(filters.statuses && filters.statuses.length > 0
+        ? { status: { in: [...filters.statuses] } }
+        : {}),
+    },
     orderBy: { createdAt: "desc" },
     take: 100,
     select: {

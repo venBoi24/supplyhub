@@ -55,7 +55,7 @@ async function ActivationContent({
         />
         <Notice tone="danger">{t("delivery.activate.invalidNotice")}</Notice>
         <Button asChild className="mt-6 w-full">
-          <Link href="/sign-in">{t("auth.signIn")}</Link>
+          <Link href="/sign-in">{t("auth.signInTitle")}</Link>
         </Button>
       </>
     );
@@ -70,7 +70,7 @@ async function ActivationContent({
           description={t("delivery.activate.usedBody")}
         />
         <Button asChild className="mt-6 w-full">
-          <Link href="/sign-in">{t("auth.signIn")}</Link>
+          <Link href="/sign-in">{t("auth.signInTitle")}</Link>
         </Button>
       </>
     );

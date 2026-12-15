@@ -10,7 +10,8 @@ import { StudioActionQueue } from "@/components/vendor/studio-action-queue";
 import { StudioKpiTile, type StudioKpiDelta } from "@/components/vendor/studio-kpi-tile";
 import { StudioPageHead } from "@/components/vendor/studio-page-head";
 import { StudioPanel } from "@/components/vendor/studio-panel";
-import { StudioQuickLinks } from "@/components/vendor/studio-quick-links";
+import { StudioDeliveryActivity } from "@/components/vendor/studio-delivery-activity";
+import { StudioDeskStrip, type StudioDeskCell } from "@/components/vendor/studio-desk-strip";
 import { StudioRecentListings } from "@/components/vendor/studio-recent-listings";
 import { StudioSetupPanel } from "@/components/vendor/studio-setup-panel";
 import { StudioShopCard } from "@/components/vendor/studio-shop-card";
@@ -19,6 +20,9 @@ import { VendorAppealForm } from "@/components/vendors/vendor-appeal-form";
 import { VendorStatusBadge } from "@/components/vendors/vendor-status-badge";
 import { decimalToCents } from "@/features/catalog/money";
 import { getStudioProductStats, listVendorProducts } from "@/features/catalog/vendor-queries";
+import { vendorDeliveryShelfCounts } from "@/features/delivery/status";
+import { getVendorDeliveryStats, listVendorRecentActivity } from "@/server/delivery/queries";
+import { CircleAlert, Inbox, PackageCheck, ShoppingBag, Truck } from "lucide-react";
 import { listVendorOrders } from "@/features/checkout/vendor-operations";
 import {
   axisLabelIndexes,
@@ -32,7 +36,10 @@ import {
   trendBuckets,
   TREND_WINDOWS,
 } from "@/features/vendors/overview";
-import { getVendorOverviewSeries } from "@/features/vendors/overview-queries";
+import {
+  countVendorOrdersByStatus,
+  getVendorOverviewSeries,
+} from "@/features/vendors/overview-queries";
 import { getVendorForOwner } from "@/features/vendors/queries";
 import { needsResubmission } from "@/features/vendors/verification";
 import { getServerI18n } from "@/i18n/server";
@@ -325,14 +332,61 @@ async function VendorDashboard({
   formatNumber: Awaited<ReturnType<typeof getServerI18n>>["formatNumber"];
   formatCurrency: Awaited<ReturnType<typeof getServerI18n>>["formatCurrency"];
 }) {
-  const [products, stats, orders, series] = await Promise.all([
+  const [products, stats, orders, series, orderCounts, delivery, activity] = await Promise.all([
     listVendorProducts(vendor.id),
     getStudioProductStats(vendor.id),
     listVendorOrders(vendor.id),
     // One read covers both windows: the query starts where the comparison period starts, and the
     // rows are split by date afterwards.
     getVendorOverviewSeries(vendor.id, previousWindowRange(trendWindow).from),
+    countVendorOrdersByStatus(vendor.id),
+    getVendorDeliveryStats(vendor.id),
+    listVendorRecentActivity(vendor.id, 6),
   ]);
+
+  const shelves = vendorDeliveryShelfCounts(delivery.byStatus);
+  const deskCells: StudioDeskCell[] = [
+    {
+      key: "newOrders",
+      labelKey: "studio.desk.newOrders",
+      count: orderCounts.newOrders,
+      href: "/vendor/orders?status=PAID",
+      icon: ShoppingBag,
+      tone: "attention",
+    },
+    {
+      key: "awaitingPickup",
+      labelKey: "studio.desk.awaitingPickup",
+      count: shelves.awaiting_pickup,
+      href: "/vendor/deliveries?shelf=awaiting_pickup",
+      icon: Inbox,
+      tone: "attention",
+    },
+    {
+      key: "inTransit",
+      labelKey: "studio.desk.inTransit",
+      count: shelves.in_transit,
+      href: "/vendor/deliveries?shelf=in_transit",
+      icon: Truck,
+      tone: "counted",
+    },
+    {
+      key: "delivered",
+      labelKey: "studio.desk.delivered",
+      count: shelves.delivered,
+      href: "/vendor/deliveries?shelf=delivered",
+      icon: PackageCheck,
+      tone: "good",
+    },
+    {
+      key: "issues",
+      labelKey: "studio.desk.issues",
+      count: shelves.issues,
+      href: "/vendor/deliveries?shelf=issues",
+      icon: CircleAlert,
+      tone: "problem",
+    },
+  ];
 
   const now = new Date();
   const buckets = trendBuckets(trendWindow, now);
@@ -404,20 +458,13 @@ async function VendorDashboard({
           title={t("studio.overview")}
           description={t("studio.overviewDescription")}
           action={
-            <>
-              <Link
-                href="/vendor/settings"
-                className="inline-flex h-10 items-center gap-1.5 rounded-md border border-border bg-surface px-3.5 text-sm font-medium transition-colors hover:border-border-strong hover:bg-surface-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none"
-              >
-                {t("studio.overviewShopLink")}
-              </Link>
-              <Link
-                href="/vendor/products/new"
-                className="inline-flex h-10 items-center gap-1.5 rounded-md bg-accent px-4 text-sm font-medium transition-colors hover:bg-accent/90 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none"
-              >
-                {t("studio.addObject")}
-              </Link>
-            </>
+            /* The header carries "Add object" at every page already, so the overview does not repeat it. */
+            <Link
+              href="/vendor/settings"
+              className="inline-flex h-10 items-center gap-1.5 rounded-md border border-border bg-surface px-3.5 text-sm font-medium transition-colors hover:border-border-strong hover:bg-surface-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none"
+            >
+              {t("studio.overviewShopLink")}
+            </Link>
           }
         />
       ) : null}
@@ -435,7 +482,7 @@ async function VendorDashboard({
         hasProducts={stats.total > 0}
       />
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         <StudioKpiTile
           label={t("studio.kpi.sales")}
           value={money(current.salesCents)}
@@ -483,22 +530,16 @@ async function VendorDashboard({
               ? [
                   { label: t("studio.kpi.metaLive"), value: formatNumber(stats.published) },
                   { label: t("studio.kpi.metaDrafts"), value: formatNumber(stats.drafts) },
+                  { label: t("studio.kpi.metaLowStock"), value: formatNumber(stats.lowStock) },
                 ]
               : undefined
           }
           href="/vendor/products"
         />
-        <StudioKpiTile
-          label={t("studio.kpi.awaitingReview")}
-          value={formatNumber(stats.pendingReview)}
-          note={
-            stats.pendingReview > 0
-              ? t("studio.kpi.awaitingReviewNote")
-              : t("studio.kpi.awaitingReviewClear")
-          }
-          meta={[{ label: t("studio.kpi.metaLowStock"), value: formatNumber(stats.lowStock) }]}
-          href="/vendor/products"
-        />
+      </div>
+
+      <div className="mt-3">
+        <StudioDeskStrip cells={deskCells} />
       </div>
 
       <div className="mt-3 grid items-start gap-3 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
@@ -664,6 +705,8 @@ async function VendorDashboard({
             )}
           </StudioPanel>
 
+          <StudioDeliveryActivity events={activity} />
+
           <StudioRecentListings products={products} />
         </div>
 
@@ -686,8 +729,6 @@ async function VendorDashboard({
             discipline={vendor.discipline?.trim() || null}
             publishedListings={stats.published}
           />
-
-          <StudioQuickLinks />
         </div>
       </div>
 

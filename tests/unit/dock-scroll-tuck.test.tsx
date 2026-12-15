@@ -292,7 +292,13 @@ describe("every role's dock answers the same way", () => {
       name: "studio",
       path: "/vendor/orders",
       view: <StudioBottomNav />,
-      hrefs: ["/vendor", "/vendor/products", "/vendor/orders", "/vendor/settings", "/vendor/more"],
+      hrefs: [
+        "/vendor",
+        "/vendor/products",
+        "/vendor/orders",
+        "/vendor/deliveries",
+        "/vendor/more",
+      ],
     },
   ];
 
@@ -433,7 +439,7 @@ describe("the animation and the page around it", () => {
       "/vendor",
       "/vendor/products",
       "/vendor/orders",
-      "/vendor/settings",
+      "/vendor/deliveries",
       "/vendor/more",
     ]);
     expect(

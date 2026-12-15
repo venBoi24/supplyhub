@@ -2,9 +2,12 @@ import type { Metadata } from "next";
 import {
   ArrowRight,
   CalendarClock,
+  CircleAlert,
   ClipboardList,
   Clock3,
   FlaskConical,
+  Inbox,
+  PackageCheck,
   PackageSearch,
   Truck,
   Users,
@@ -13,6 +16,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 
 import { ShipmentStatusBadge } from "@/components/delivery/shipment-status-badge";
+import { CourierTabStrip } from "@/components/delivery/courier-ui";
 import { StudioPageHead } from "@/components/vendor/studio-page-head";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -31,7 +35,12 @@ import {
 import {
   ASSIGNMENT_STATUS_LABEL_KEYS,
   PROVIDER_TYPE_LABEL_KEYS,
+  VENDOR_DELIVERY_SHELF_LABEL_KEYS,
+  VENDOR_DELIVERY_SHELF_STATUSES,
+  VENDOR_DELIVERY_SHELVES,
   assignmentStatusTone,
+  vendorDeliveryShelfCounts,
+  type VendorDeliveryShelf,
 } from "@/features/delivery/status";
 import {
   countVendorShipments,
@@ -73,6 +82,15 @@ const SHIPMENT_STATUSES = [
 
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
+/** The icon each shelf answers with, kept next to the shelf list it is rendered from. */
+const SHELF_ICONS: Record<VendorDeliveryShelf, typeof Truck> = {
+  awaiting_assignment: PackageSearch,
+  awaiting_pickup: Inbox,
+  in_transit: Truck,
+  delivered: PackageCheck,
+  issues: CircleAlert,
+};
+
 function parseDateBound(value: string | undefined, edge: "start" | "end"): Date | undefined {
   if (!value || !DATE_PATTERN.test(value)) return undefined;
   const time = edge === "start" ? "T00:00:00.000Z" : "T23:59:59.999Z";
@@ -101,6 +119,9 @@ async function DeliveriesContent({
 
   const search = parseSearchTerm(params.q);
   const status = parseEnumParam(params.status, SHIPMENT_STATUSES);
+  // The shelf is the seller's question ("what is on the road?"); the status select is the precise answer.
+  // When both are present the select wins, because it is the narrower of the two.
+  const shelf = parseEnumParam(params.shelf, VENDOR_DELIVERY_SHELVES);
   const fromParam = searchParamValue(params.from);
   const toParam = searchParamValue(params.to);
   const from = parseDateBound(fromParam, "start");
@@ -109,7 +130,7 @@ async function DeliveriesContent({
 
   const filters = {
     search,
-    statuses: status ? [status] : undefined,
+    statuses: status ? [status] : shelf ? [...VENDOR_DELIVERY_SHELF_STATUSES[shelf]] : undefined,
     from,
     to,
   };
@@ -133,8 +154,11 @@ async function DeliveriesContent({
           pageSize: VENDOR_SHIPMENT_PAGE_SIZE,
         });
 
-  const hasFilters = Boolean(search || status || fromParam || toParam);
-  const filterParams = { q: search, status, from: fromParam, to: toParam };
+  const hasFilters = Boolean(search || status || shelf || fromParam || toParam);
+  const filterParams = { q: search, status, shelf, from: fromParam, to: toParam };
+  const shelfCounts = vendorDeliveryShelfCounts(stats.byStatus);
+  const shelfHref = (value?: VendorDeliveryShelf) =>
+    paginationHref("/vendor/deliveries", { ...filterParams, status: undefined, shelf: value }, 1);
 
   return (
     <>
@@ -159,6 +183,29 @@ async function DeliveriesContent({
             </Button>
           </>
         }
+      />
+
+      {/* Same strip the courier workspace uses, so a seller and a driver read one kind of control. The
+          counts are the shelf query itself, which is what the dashboard tiles link to. */}
+      <CourierTabStrip
+        label={t("delivery.seller.shelvesAria")}
+        active={shelf ?? "all"}
+        tabs={[
+          {
+            key: "all",
+            href: shelfHref(),
+            label: t("delivery.seller.filterAllStatuses"),
+            count: stats.total,
+            icon: ClipboardList,
+          },
+          ...VENDOR_DELIVERY_SHELVES.map((value) => ({
+            key: value,
+            href: shelfHref(value),
+            label: t(VENDOR_DELIVERY_SHELF_LABEL_KEYS[value]),
+            count: shelfCounts[value],
+            icon: SHELF_ICONS[value],
+          })),
+        ]}
       />
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">

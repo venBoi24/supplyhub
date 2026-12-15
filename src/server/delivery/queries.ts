@@ -467,6 +467,10 @@ export async function getVendorDeliveryStats(vendorId: string) {
 
   const assigned =
     (counts.ASSIGNED ?? 0) + (counts.ACCEPTED ?? 0) + (counts.ARRIVED_AT_PICKUP ?? 0);
+  // A parcel whose courier is named but has not collected it is what a seller calls "awaiting
+  // pickup": ready on the shelf, promised to someone, still in the shop. `READY_FOR_PICKUP` is the
+  // state matching creates an offer from, so it belongs to the same shelf.
+  const awaitingPickup = (counts.READY_FOR_PICKUP ?? 0) + assigned;
   const inTransit =
     (counts.PICKED_UP ?? 0) +
     (counts.IN_TRANSIT ?? 0) +
@@ -476,9 +480,11 @@ export async function getVendorDeliveryStats(vendorId: string) {
 
   return {
     total: groups.reduce((acc, g) => acc + g._count._all, 0),
+    byStatus: counts,
     pendingFulfillment: counts.PENDING ?? 0,
     awaitingAssignment,
     assigned,
+    awaitingPickup,
     inTransit,
     delivered: counts.DELIVERED ?? 0,
     failed,

@@ -4,29 +4,36 @@ import { usePathname } from "next/navigation";
 
 import { MobileDock, MobileDockTab } from "@/components/mobile/mobile-chrome";
 import { useScrollTuck } from "@/components/mobile/use-scroll-tuck";
-import { studioMobileTabs } from "@/components/vendor/studio-tabs";
+import { isStudioTabActive, studioDockTabs } from "@/components/vendor/studio-tabs";
 import { useI18n } from "@/i18n/client";
 
-// Seller-only mobile bottom bar. Four destinations a seller actually uses plus a More cell,
-// painted with the shared dock so it is the same floating panel the buyer, courier and admin
-// bars are, and staying `lg:hidden` so it appears at the widths a phone preview actually renders at.
-// Below `lg` it answers to the scroll, on the same rule every other dock in the app follows: it is back
-// while the seller works down the list, out of the way when they scroll up to look for something, and
-// always there at the top of the page.
+/**
+ * The seller dock: Home, Products, Orders, Deliveries, and a More cell that carries the rest.
+ *
+ * Deliveries earns a cell because a seller's day is paced by pickups — what is waiting, who is coming, what
+ * went wrong — while Earnings, My Drivers, Sales Receipts and Settings are read less often and reach the
+ * seller from the More page. Both bars read one table, so a destination cannot appear in one and be missing
+ * from the other.
+ *
+ * Painted with the shared dock, so it is the same floating panel the buyer, courier and admin bars are, and
+ * it stays `lg:hidden` so it appears at the widths a phone preview actually renders at. Below `lg` it answers
+ * to the scroll on the rule every dock follows: back while the seller works down a list, away when they turn
+ * around to look for something, always there at the top of a page.
+ */
 export function StudioBottomNav() {
   const pathname = usePathname();
   const { t } = useI18n();
   const tucked = useScrollTuck();
 
   return (
-    <MobileDock dockName="studio" label={t("studio.nav")} tucked={tucked}>
-      {studioMobileTabs.map((tab) => (
+    <MobileDock dockName="studio" label={t("studio.nav.aria")} tucked={tucked} hideWhenPrinting>
+      {studioDockTabs.map((tab) => (
         <MobileDockTab
           key={tab.href}
           href={tab.href}
           label={t(tab.labelKey)}
           icon={tab.icon}
-          active={tab.active(pathname)}
+          active={isStudioTabActive(pathname, tab)}
         />
       ))}
     </MobileDock>

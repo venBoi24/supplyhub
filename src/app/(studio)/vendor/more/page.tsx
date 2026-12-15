@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ChevronRight, ExternalLink, LogOut, Store } from "lucide-react";
+import { ChevronRight, ExternalLink, LogOut, Store, type LucideIcon } from "lucide-react";
 import { Suspense } from "react";
 
 import { StudioPageHead } from "@/components/vendor/studio-page-head";
-import { studioOverflowTabs } from "@/components/vendor/studio-tabs";
+import { studioMoreNavTabs, studioShopProfileTab } from "@/components/vendor/studio-tabs";
 import { SignOutButton } from "@/components/auth/sign-out-button";
 import { getVendorForOwner } from "@/features/vendors/queries";
 import { requireVendorStudioRead } from "@/server/auth/guards";
@@ -29,9 +29,10 @@ export default function StudioMorePage() {
 }
 
 /**
- * The overflow cell of the seller bottom bar. Anything that is not Home, Products, Orders or
- * Settings lives here, so the bar stays readable at 320px instead of shrinking eight labels
- * until they overlap.
+ * The overflow cell of the seller bottom bar. The four rail destinations a thumb could not reach on the
+ * dock live here, followed by the three exits the desktop rail keeps in its footer: Shop Profile, View
+ * Storefront, Sign Out. A phone therefore offers exactly the same set of ways out as a desktop, and the
+ * bar stays readable at 320px instead of shrinking eight labels until they overlap.
  */
 async function MoreContent() {
   const [{ t }, { actor }] = await Promise.all([
@@ -49,28 +50,15 @@ async function MoreContent() {
 
       <section className="max-w-2xl overflow-hidden rounded-xl border border-border bg-surface">
         <ul>
-          {studioOverflowTabs.map((tab) => (
-            <li key={tab.href} className="border-b border-border last:border-b-0">
-              <Link
-                href={tab.href}
-                className="flex items-center gap-3 px-5 py-4 transition-colors hover:bg-surface-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset"
-              >
-                <span
-                  aria-hidden="true"
-                  className="grid size-9 shrink-0 place-items-center rounded-md bg-surface-muted text-muted-foreground"
-                >
-                  <tab.icon className="size-4" />
-                </span>
-                <span className="min-w-0 flex-1 truncate text-sm font-medium">
-                  {t(tab.labelKey)}
-                </span>
-                <ChevronRight
-                  className="size-4 shrink-0 text-muted-foreground"
-                  aria-hidden="true"
-                />
-              </Link>
-            </li>
+          {studioMoreNavTabs.map((tab) => (
+            <MoreRow key={tab.href} href={tab.href} label={t(tab.labelKey)} icon={tab.icon} />
           ))}
+
+          <MoreRow
+            href={studioShopProfileTab.href}
+            label={t(studioShopProfileTab.labelKey)}
+            icon={studioShopProfileTab.icon}
+          />
 
           {vendor?.slug ? (
             <li className="border-b border-border">
@@ -116,9 +104,29 @@ async function MoreContent() {
   );
 }
 
+/** One destination of the More list, in the same row language as the notification inbox. */
+function MoreRow({ href, label, icon: Icon }: { href: string; label: string; icon: LucideIcon }) {
+  return (
+    <li className="border-b border-border last:border-b-0">
+      <Link
+        href={href}
+        className="flex items-center gap-3 px-5 py-4 transition-colors hover:bg-surface-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset"
+      >
+        <span
+          aria-hidden="true"
+          className="grid size-9 shrink-0 place-items-center rounded-md bg-surface-muted text-muted-foreground"
+        >
+          <Icon className="size-4" />
+        </span>
+        <span className="min-w-0 flex-1 truncate text-sm font-medium">{label}</span>
+        <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+      </Link>
+    </li>
+  );
+}
+
 async function MoreSkeleton() {
   const { t } = await getServerI18n();
-
   return (
     <div role="status" aria-label={t("common.loading")}>
       <Skeleton className="h-7 w-32" />

@@ -46,7 +46,7 @@ import {
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getServerI18n();
   return {
-    title: t("delivery.seller.couriersTitle"),
+    title: t("studio.nav.drivers"),
     description: t("delivery.seller.couriersIntro"),
     robots: { index: false, follow: false },
   };
@@ -109,7 +109,7 @@ async function CouriersContent() {
       </Link>
 
       <StudioPageHead
-        title={t("delivery.seller.couriersTitle")}
+        title={t("studio.nav.drivers")}
         description={t("delivery.seller.couriersIntro")}
         action={
           <Button asChild size="sm">

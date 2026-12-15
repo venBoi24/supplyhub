@@ -16,7 +16,7 @@ import { I18nProvider } from "@/i18n/client";
 
 // The bar asks the display whether motion is reduced and whether the viewport is still a phone before it
 // moves; `tests/setup.ts` answers both for jsdom, at the width this file never changes. Nothing here tests
-// the tuck — that is `dock-scroll-tuck.test.tsx` — and on a page that never scrolls the bar sits at the top.
+// the tuck — that is `dock-scroll-tuck.test.tsx` — on a page that never scrolls the bar sits at the top.
 
 function renderNav(ui: ReactElement) {
   return render(<I18nProvider>{ui}</I18nProvider>);
@@ -26,26 +26,26 @@ describe("StudioBottomNav", () => {
   it("renders the seller navigation landmark", () => {
     renderNav(<StudioBottomNav />);
 
-    expect(screen.getByRole("navigation", { name: "Studio navigation" })).toBeInTheDocument();
+    expect(screen.getByRole("navigation", { name: "Studio sections" })).toBeInTheDocument();
   });
 
-  it("makes Overview a clickable link to the workspace and marks it current", () => {
+  it("makes Home a clickable link to the workspace and marks it current", () => {
     renderNav(<StudioBottomNav />);
 
-    const overview = screen.getByRole("link", { name: "Overview" });
-    expect(overview).toHaveAttribute("href", "/vendor");
-    expect(overview).toHaveAttribute("aria-current", "page");
+    const home = screen.getByRole("link", { name: "Home" });
+    expect(home).toHaveAttribute("href", "/vendor");
+    expect(home).toHaveAttribute("aria-current", "page");
   });
 
   it("shows the four thumb destinations plus More", () => {
     renderNav(<StudioBottomNav />);
 
-    const nav = screen.getByRole("navigation", { name: "Studio navigation" });
+    const nav = screen.getByRole("navigation", { name: "Studio sections" });
     for (const [name, href] of [
-      ["Overview", "/vendor"],
+      ["Home", "/vendor"],
       ["Products", "/vendor/products"],
       ["Orders", "/vendor/orders"],
-      ["Settings", "/vendor/settings"],
+      ["Deliveries", "/vendor/deliveries"],
       ["More", "/vendor/more"],
     ] as const) {
       expect(within(nav).getByRole("link", { name })).toHaveAttribute("href", href);
@@ -53,16 +53,17 @@ describe("StudioBottomNav", () => {
     expect(within(nav).getAllByRole("link")).toHaveLength(5);
   });
 
-  it("keeps secondary and onboarding-only destinations out of the bar", () => {
+  it("keeps the destinations that live in the More sheet out of the bar", () => {
     renderNav(<StudioBottomNav />);
 
-    const nav = screen.getByRole("navigation", { name: "Studio navigation" });
-    // Company and shop details are onboarding steps reached from Settings, not nav entries.
+    const nav = screen.getByRole("navigation", { name: "Studio sections" });
     for (const name of [
+      "My drivers",
       "Earnings",
-      "Deliveries",
+      "Sales receipts",
+      "Settings",
+      "Shop profile",
       "Company details",
-      "Shop details",
       "Verification",
     ]) {
       expect(within(nav).queryByRole("link", { name })).not.toBeInTheDocument();
@@ -72,8 +73,8 @@ describe("StudioBottomNav", () => {
   it("does not surface buyer shopping tabs", () => {
     renderNav(<StudioBottomNav />);
 
-    expect(screen.queryByRole("link", { name: "Cart" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "Shop" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "Home" })).not.toBeInTheDocument();
+    for (const name of ["Cart", "Wishlist", "Shop", "Account", "Search"]) {
+      expect(screen.queryByRole("link", { name })).not.toBeInTheDocument();
+    }
   });
 });

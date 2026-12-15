@@ -1,7 +1,15 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ChevronRight, ShieldCheck, Store, UserRound } from "lucide-react";
+import {
+  Bell,
+  ChevronRight,
+  FileText,
+  PackageX,
+  ShieldCheck,
+  Store,
+  UserRound,
+} from "lucide-react";
 import { Suspense } from "react";
 
 import { Notice } from "@/components/ui/notice";
@@ -59,31 +67,66 @@ async function SettingsContent({
 
   const saved = searchParamValue(query.saved) === "1";
 
+  /* Every row is a page that already exists; a setting the platform has no screen for is not listed. */
   const sections = [
     {
-      href: "/vendor/onboarding/company",
-      label: t("studio.companyDetails"),
-      description: t("studio.settingsCompanyBody"),
-      icon: UserRound,
+      heading: t("studio.settingsRows.groupShop"),
+      entries: [
+        {
+          href: "/vendor/onboarding/company",
+          label: t("studio.companyDetails"),
+          description: t("studio.settingsCompanyBody"),
+          icon: UserRound,
+        },
+        {
+          href: "/vendor/onboarding/shop",
+          label: t("studio.shopDetails"),
+          description: t("studio.settingsShopBody", { slug: vendor.slug }),
+          icon: Store,
+        },
+        {
+          href: "/vendor/onboarding/verification",
+          label: t("studio.verification"),
+          description:
+            vendor.verificationStatus === "APPROVED"
+              ? t("studio.settingsVerificationVerified")
+              : needsResubmission(vendor)
+                ? t("studio.onboarding.resubmissionRequired")
+                : vendor.verificationStatus === "REJECTED"
+                  ? t("studio.settingsVerificationRejected")
+                  : t("studio.settingsVerificationPending"),
+          icon: ShieldCheck,
+        },
+        {
+          href: "/vendor/deliveries?shelf=issues",
+          label: t("studio.settingsRows.issuesLabel"),
+          description: t("studio.settingsRows.issuesBody"),
+          icon: PackageX,
+        },
+      ],
     },
     {
-      href: "/vendor/onboarding/shop",
-      label: t("studio.shopDetails"),
-      description: t("studio.settingsShopBody", { slug: vendor.slug }),
-      icon: Store,
-    },
-    {
-      href: "/vendor/onboarding/verification",
-      label: t("studio.verification"),
-      description:
-        vendor.verificationStatus === "APPROVED"
-          ? t("studio.settingsVerificationVerified")
-          : needsResubmission(vendor)
-            ? t("studio.onboarding.resubmissionRequired")
-            : vendor.verificationStatus === "REJECTED"
-              ? t("studio.settingsVerificationRejected")
-              : t("studio.settingsVerificationPending"),
-      icon: ShieldCheck,
+      heading: t("studio.settingsRows.groupAccount"),
+      entries: [
+        {
+          href: "/account/settings",
+          label: t("account.settings.title"),
+          description: t("account.settings.intro"),
+          icon: ShieldCheck,
+        },
+        {
+          href: "/vendor/notifications",
+          label: t("studio.nav.notifications"),
+          description: t("studio.settingsRows.notificationsBody"),
+          icon: Bell,
+        },
+        {
+          href: "/legal",
+          label: t("studio.settingsRows.legalLabel"),
+          description: t("studio.settingsRows.legalBody"),
+          icon: FileText,
+        },
+      ],
     },
   ];
 
@@ -100,38 +143,45 @@ async function SettingsContent({
         </Notice>
       ) : null}
 
-      <section className="rounded-xl border border-border bg-surface">
-        <h2 className="border-b border-border px-5 py-4 font-display text-base font-medium tracking-[-0.01em] sm:px-7">
-          {t("studio.settingsSectionsHeading")}
-        </h2>
-        <ul>
-          {sections.map((section) => (
-            <li key={section.href} className="border-b border-border last:border-b-0">
-              <Link
-                href={section.href}
-                className="flex items-center gap-3 px-5 py-4 transition-colors hover:bg-surface-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset sm:px-7"
-              >
-                <span
-                  aria-hidden="true"
-                  className="grid size-9 shrink-0 place-items-center rounded-md bg-surface-muted text-muted-foreground"
-                >
-                  <section.icon className="size-4" />
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-medium">{section.label}</span>
-                  <span className="mt-0.5 block truncate text-xs text-muted-foreground">
-                    {section.description}
-                  </span>
-                </span>
-                <ChevronRight
-                  className="size-4 shrink-0 text-muted-foreground"
-                  aria-hidden="true"
-                />
-              </Link>
-            </li>
-          ))}
-        </ul>
-      </section>
+      <div className="grid gap-5 lg:grid-cols-2">
+        {sections.map((group) => (
+          <section
+            key={group.heading}
+            className="overflow-hidden rounded-xl border border-border bg-surface"
+          >
+            <h2 className="border-b border-border px-5 py-4 font-display text-base font-medium tracking-[-0.01em] sm:px-7">
+              {group.heading}
+            </h2>
+            <ul>
+              {group.entries.map((section) => (
+                <li key={section.href} className="border-b border-border last:border-b-0">
+                  <Link
+                    href={section.href}
+                    className="flex items-center gap-3 px-5 py-4 transition-colors hover:bg-surface-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset sm:px-7"
+                  >
+                    <span
+                      aria-hidden="true"
+                      className="grid size-9 shrink-0 place-items-center rounded-md bg-surface-muted text-muted-foreground"
+                    >
+                      <section.icon className="size-4" />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm font-medium">{section.label}</span>
+                      <span className="mt-0.5 block text-xs leading-5 text-muted-foreground">
+                        {section.description}
+                      </span>
+                    </span>
+                    <ChevronRight
+                      className="size-4 shrink-0 text-muted-foreground"
+                      aria-hidden="true"
+                    />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))}
+      </div>
 
       <div className="mt-5 max-w-3xl rounded-xl border border-border bg-surface p-5 sm:p-8">
         <h2 className="font-display text-lg font-medium tracking-[-0.01em]">

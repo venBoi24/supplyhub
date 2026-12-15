@@ -3,6 +3,16 @@ import "server-only";
 import { ORDER_NUMBER_PATTERN } from "@/features/checkout/order-number";
 import { getDatabase } from "@/server/db/client";
 
+const notificationSelect = {
+  id: true,
+  type: true,
+  titleKey: true,
+  bodyKey: true,
+  data: true,
+  readAt: true,
+  createdAt: true,
+} as const;
+
 /**
  * Buyer-facing notification reads. The rows already exist for every role — couriers get
  * decision alerts, studios and buyers get shipment updates — and `userId` is the only
@@ -14,16 +24,48 @@ export async function listAccountNotifications(userId: string, take = 50) {
     where: { userId },
     orderBy: { createdAt: "desc" },
     take,
-    select: {
-      id: true,
-      type: true,
-      titleKey: true,
-      bodyKey: true,
-      data: true,
-      readAt: true,
-      createdAt: true,
-    },
+    select: notificationSelect,
   });
+}
+
+export type AccountNotificationRow = Awaited<ReturnType<typeof listAccountNotifications>>[number];
+
+/**
+ * One row, addressed by the pair that authorises it. A notification belongs to exactly one account, so
+ * `userId` travels in the `where` rather than being checked afterwards: an id from another person's
+ * inbox reads as missing instead of opening.
+ */
+export async function getAccountNotification(
+  userId: string,
+  id: string,
+): Promise<AccountNotificationRow | null> {
+  return getDatabase().notification.findFirst({
+    where: { id, userId },
+    select: notificationSelect,
+  });
+}
+
+/**
+ * Settles the single row the account just opened. `readAt: null` keeps it idempotent, so a reload of an
+ * already-read notification writes nothing.
+ */
+export async function markAccountNotificationRead(userId: string, id: string): Promise<number> {
+  const result = await getDatabase().notification.updateMany({
+    where: { id, userId, readAt: null },
+    data: { readAt: new Date() },
+  });
+
+  return result.count;
+}
+
+/** Settles every unread row in the account's own inbox. Returns how many actually changed. */
+export async function markAllAccountNotificationsRead(userId: string): Promise<number> {
+  const result = await getDatabase().notification.updateMany({
+    where: { userId, readAt: null },
+    data: { readAt: new Date() },
+  });
+
+  return result.count;
 }
 
 export async function countUnreadAccountNotifications(userId: string): Promise<number> {

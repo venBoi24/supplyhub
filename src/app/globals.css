@@ -190,6 +190,50 @@
   line-height: 1;
 }
 
+/* The seller rail and the desktop header wear the courier workspace's dark navy glass, so the studio's whole
+   chrome reads as one console. The scope is those two elements and nothing else: the mobile header and dock,
+   the pages, the storefront and the admin keep the site's adaptive tokens, and the seller keeps every
+   destination and control they already had.
+   `--surface` is opaque rather than translucent because, unlike the courier app, these panels sit on a light
+   page — navy at courier's 0.74 alpha washes to grey over #f4f6f9. */
+[data-studio-chrome="rail"],
+[data-studio-chrome="header"] {
+  color-scheme: dark;
+  --background: #070b1a;
+  --foreground: #eef2ff;
+  --surface: #0e1730;
+  --surface-muted: rgb(148 163 255 / 0.11);
+  --surface-sunken: #050816;
+  --border: rgb(129 140 248 / 0.26);
+  --border-strong: rgb(165 180 252 / 0.38);
+  --muted-foreground: #95a3c4;
+  --primary: #0d1533;
+  --primary-foreground: #f6f8ff;
+  --accent: #8b5cf6;
+  --accent-foreground: #ffffff;
+  --accent-soft: rgb(139 92 246 / 0.2);
+  --success: #34d399;
+  --warning: #fbbf24;
+  --danger: #fb7185;
+  --info: #60a5fa;
+  --ring: #a78bfa;
+  /* Not redundant: a scoped `--foreground` only changes what `text-foreground` resolves to, so any element in
+     this chrome without a colour utility of its own would keep the dark `color` inherited from `body`. */
+  color: var(--foreground);
+}
+
+/* The phone's seller header and dock take the violet the rail wears above `lg`, so the active cell is one
+   decision at every width. The shared dock already paints that state from `--accent` and `--accent-soft`, so
+   scoping those tokens recolours the studio bar without touching the component, its tests, or the storefront,
+   account, courier and admin docks. The navy surface itself comes from `.mobile-chrome-panel` and is left
+   alone. */
+[data-studio-chrome="mobile-header"],
+[data-mobile-dock="studio"] {
+  --accent: #8b5cf6;
+  --accent-soft: rgb(139 92 246 / 0.2);
+  --ring: #a78bfa;
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .courier-rise {
     animation: courier-rise 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
@@ -634,6 +678,121 @@ html[data-account-view="1"] [data-notifications-bell] {
   .admin-dock-indicator,
   .admin-dock-label {
     transition: none;
+  }
+}
+
+/*
+ * The seller workspace.
+ *
+ * The frame itself is composed of the same glass arithmetic the courier rail and the admin console
+ * already share — a 24px inset panel, a light edge, one long soft shadow — so nothing about the surfaces
+ * is declared here. What the studio adds is one entrance for the content column, on the same curve the
+ * courier app uses, and the compacting rules the floating rail needs at short desktop viewports.
+ */
+@media (prefers-reduced-motion: no-preference) {
+  .studio-rise {
+    animation: studio-rise 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+}
+
+@keyframes studio-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/*
+ * The sales receipt.
+ *
+ * This is the one page in the workspace that is not an interface panel: it stands for a paper document a
+ * seller hands over or files, so it is drawn as one. Bricolage is dropped for the headings, numerics are
+ * monospaced and tabular so the money column rules itself, and the tear edge is the page's own background
+ * biting semicircles into the paper — the same trick at both ends, flipped, so the sheet reads as torn from
+ * a roll rather than as a card with a decorative border.
+ */
+.receipt-sheet {
+  font-variant-numeric: tabular-nums;
+}
+
+.receipt-perf {
+  height: 0.5rem;
+  background-image: radial-gradient(
+    circle at 0.5rem 0.5rem,
+    var(--background) 0.5rem,
+    transparent 0.5625rem
+  );
+  background-size: 1rem 1rem;
+  background-repeat: repeat-x;
+}
+
+.receipt-perf--top {
+  transform: rotate(180deg);
+}
+
+.receipt-rule {
+  border-top: 1px dashed var(--border-strong);
+}
+
+.receipt-stamp {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+/*
+ * Printing a receipt.
+ *
+ * "Download as PDF" in this app is the browser's own print-to-file, so the print rendering is the PDF
+ * rendering and it is styled here rather than by a generator and a dependency. Everything that is workspace
+ * chrome — the rail, the header, the dock, the other panels of the page — is withdrawn, the sheet is given
+ * the whole page, and the palette collapses to ink on paper so a seller's copy does not print a navy block.
+ */
+@media print {
+  @page {
+    margin: 14mm;
+  }
+
+  html,
+  body {
+    background: #fff !important;
+    color: #000 !important;
+  }
+
+  [data-studio-chrome],
+  [data-print-hide] {
+    display: none !important;
+  }
+
+  .receipt-print-area {
+    position: static !important;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  .receipt-sheet {
+    border: 0 !important;
+    box-shadow: none !important;
+    background: #fff !important;
+    color: #000 !important;
+  }
+
+  .receipt-perf,
+  .receipt-print-hide {
+    display: none !important;
+  }
+
+  .receipt-rule {
+    border-top-color: #999 !important;
+  }
+
+  .receipt-sheet :is(h1, h2, h3, p, span, dt, dd, li, th, td, strong) {
+    color: #000 !important;
   }
 }
 

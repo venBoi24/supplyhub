@@ -2,117 +2,182 @@ import {
   LayoutDashboard,
   MoreHorizontal,
   Package,
-  ReceiptText,
+  Receipt,
   Settings,
+  ShoppingBag,
   Truck,
+  UserRound,
   Users,
   Wallet,
+  type LucideIcon,
 } from "lucide-react";
-import type { LucideIcon } from "lucide-react";
 
 /**
- * The seller navigation map, as plain data in a module with no `"use client"`.
+ * The seller workspace navigation map as plain data in a module with no `"use client"`.
  *
- * This list is read at runtime by `StudioNav` and `StudioBottomNav` (client) and by the More page
- * (a Server Component that iterates it). Values imported out of a `"use client"` module are
- * replaced by client references, so a Server Component that calls `.map()` on one gets
- * "studioOverflowTabs.map is not a function" during its render — the page streams a 200 and the
- * user lands on the app error boundary. Keeping the data here, with the components importing it,
- * is what makes one list safe for both sides.
+ * The floating rail (client) and the "More" page (a Server Component that iterates the same list) both
+ * read this table. Values imported out of a `"use client"` module are replaced by client references, so a
+ * Server Component that calls `.map()` on one gets a function-not-a-function error during its render and
+ * the user lands on the app error boundary — which is why the data lives here rather than in a component.
  *
- * One list drives the desktop tab bar, the mobile bottom bar and the mobile "More" page, so a
- * destination can never appear in one and be missing from another. `inBottomNav` marks the four
- * destinations a seller reaches with a thumb; everything else waits behind More.
- *
- * Company and shop details are not navigation entries: they are onboarding steps, and the only way
- * to edit them is the setup panel on the studio home page.
+ * One list, three views of it. The rail shows every destination because a desktop has the height for it;
+ * the dock shows the five a thumb reaches, and `studioMoreTabs` shows what the dock could not carry. A
+ * destination declared once can therefore never be missing from one of the two.
  */
 export interface StudioTab {
   href: string;
   labelKey: string;
   icon: LucideIcon;
-  active: (pathname: string) => boolean;
-  inBottomNav: boolean;
+  /** "/vendor" is a prefix of every studio route, so the dashboard has to match exactly. */
+  exact?: boolean;
+  /** Extra owned routes that keep a destination highlighted while the seller is inside them. */
+  matches?: readonly string[];
+  /** This destination is one of the five cells of the phone dock. */
+  inDock?: boolean;
 }
 
-export const studioTabs = [
-  {
+/** The eight operational destinations, in the order the floating rail lists them. */
+const destinations = {
+  dashboard: {
     href: "/vendor",
-    labelKey: "studio.overview",
+    labelKey: "studio.nav.dashboard",
     icon: LayoutDashboard,
-    active: (pathname: string) => pathname === "/vendor",
-    inBottomNav: true,
+    exact: true,
+    matches: ["/vendor/notifications"],
+    inDock: true,
   },
-  {
+  products: {
     href: "/vendor/products",
-    labelKey: "studio.products",
+    labelKey: "studio.nav.products",
     icon: Package,
-    active: (pathname: string) => pathname.startsWith("/vendor/products"),
-    inBottomNav: true,
+    matches: ["/vendor/products"],
+    inDock: true,
   },
-  {
+  orders: {
     href: "/vendor/orders",
-    labelKey: "studio.orders",
-    icon: ReceiptText,
-    active: (pathname: string) => pathname.startsWith("/vendor/orders"),
-    inBottomNav: true,
+    labelKey: "studio.nav.orders",
+    icon: ShoppingBag,
+    matches: ["/vendor/orders"],
+    inDock: true,
   },
-  {
-    href: "/vendor/settings",
-    labelKey: "studio.settings",
-    icon: Settings,
-    active: (pathname: string) =>
-      pathname.startsWith("/vendor/settings") || pathname.startsWith("/vendor/onboarding"),
-    inBottomNav: true,
-  },
-  {
+  deliveries: {
     href: "/vendor/deliveries",
-    labelKey: "studio.deliveries",
+    labelKey: "studio.nav.deliveries",
     icon: Truck,
-    active: (pathname: string) => pathname.startsWith("/vendor/deliveries"),
-    inBottomNav: false,
+    matches: ["/vendor/deliveries"],
+    inDock: true,
   },
-  {
+  drivers: {
     href: "/vendor/couriers",
-    labelKey: "studio.couriers",
+    labelKey: "studio.nav.drivers",
     icon: Users,
-    active: (pathname: string) => pathname.startsWith("/vendor/couriers"),
-    inBottomNav: false,
   },
-  {
+  earnings: {
     href: "/vendor/earnings",
-    labelKey: "studio.earnings",
+    labelKey: "studio.nav.earnings",
     icon: Wallet,
-    active: (pathname: string) => pathname.startsWith("/vendor/earnings"),
-    inBottomNav: false,
+    matches: ["/vendor/payouts"],
   },
-  {
-    href: "/vendor/more",
-    labelKey: "studio.more",
-    icon: MoreHorizontal,
-    active: (pathname: string) => pathname.startsWith("/vendor/more"),
-    inBottomNav: false,
+  receipts: {
+    href: "/vendor/receipts",
+    labelKey: "studio.nav.receipts",
+    icon: Receipt,
   },
-] as const satisfies readonly StudioTab[];
+  settings: {
+    href: "/vendor/settings",
+    labelKey: "studio.nav.settings",
+    icon: Settings,
+    matches: ["/vendor/onboarding"],
+  },
+} satisfies Record<string, StudioTab>;
 
-/**
- * The mobile overflow cell, declared on its own so the bottom bar can append it without reaching
- * back into the array by index, which TypeScript would type as "maybe missing".
- */
-const moreTab: StudioTab = {
-  href: "/vendor/more",
-  labelKey: "studio.more",
-  icon: MoreHorizontal,
-  active: (pathname: string) => pathname.startsWith("/vendor/more"),
-  inBottomNav: false,
-};
+/** The rail, top to bottom. */
+export const studioSidebarTabs: readonly StudioTab[] = [
+  destinations.dashboard,
+  destinations.products,
+  destinations.orders,
+  destinations.deliveries,
+  destinations.drivers,
+  destinations.earnings,
+  destinations.receipts,
+  destinations.settings,
+];
 
-export const studioBottomTabs: readonly StudioTab[] = studioTabs.filter((tab) => tab.inBottomNav);
-
-/** Overflow destinations listed on the "More" page, in display order. */
-export const studioOverflowTabs: readonly StudioTab[] = studioTabs.filter(
-  (tab) => !tab.inBottomNav && tab.href !== moreTab.href,
+/** The dock's first four cells; "More" is appended by `studioDockTabs` rather than being one of them. */
+export const studioDockDestinations: readonly StudioTab[] = studioSidebarTabs.filter(
+  (tab) => tab.inDock,
 );
 
-/** The five cells the mobile bar shows: four destinations plus More, left to right. */
-export const studioMobileTabs: readonly StudioTab[] = [...studioBottomTabs, moreTab];
+/** The overflow cell, declared on its own so the dock can append it without reaching back by index. */
+export const studioMoreTab: StudioTab = {
+  href: "/vendor/more",
+  labelKey: "studio.nav.more",
+  icon: MoreHorizontal,
+};
+
+/** The five cells the phone bar shows, left to right. */
+export const studioDockTabs: readonly StudioTab[] = [
+  { ...destinations.dashboard, labelKey: "studio.nav.home" },
+  ...studioDockDestinations.filter((tab) => tab.href !== destinations.dashboard.href),
+  studioMoreTab,
+];
+
+/**
+ * What the "More" page carries: the four rail destinations the dock could not, then the three account
+ * controls that live in the rail's footer on a desktop. `shopProfile`, `storefront` and `signOut` are
+ * described here so the phone and the desktop offer the same exits.
+ */
+export const studioMoreNavTabs: readonly StudioTab[] = [
+  destinations.drivers,
+  destinations.earnings,
+  destinations.receipts,
+  destinations.settings,
+];
+
+export const studioShopProfileTab: StudioTab = {
+  href: "/vendor/shop",
+  labelKey: "studio.nav.shopProfile",
+  icon: UserRound,
+};
+
+/** Longest prefix of `pathname` this tab owns, or -1 when it owns none. */
+function ownedPrefixLength(pathname: string, tab: StudioTab): number {
+  if (tab.exact) return pathname === tab.href ? tab.href.length : -1;
+  let best = pathname.startsWith(tab.href) ? tab.href.length : -1;
+  for (const prefix of tab.matches ?? []) {
+    if (pathname === prefix || pathname.startsWith(`${prefix}/`)) {
+      best = Math.max(best, prefix.length);
+    }
+  }
+  return best;
+}
+
+/**
+ * Whether a destination is the one the seller is standing in. `/vendor` alone is never a match for a
+ * sub-page beyond those the dashboard owns, so Products keeps the highlight inside `/vendor/products/new`
+ * without stealing it back on the way through.
+ */
+export function isStudioTabActive(pathname: string, tab: StudioTab): boolean {
+  return ownedPrefixLength(pathname, tab) >= 0;
+}
+
+/**
+ * The destination owning the longest prefix of the current path, for the header breadcrumb. The most
+ * specific owner wins, so `/vendor/settings/security` reads as Settings rather than any broader match.
+ */
+export function activeStudioTab(pathname: string): StudioTab | null {
+  let best: StudioTab | null = null;
+  let bestLength = -1;
+  for (const tab of studioSidebarTabs) {
+    const length = ownedPrefixLength(pathname, tab);
+    if (length > bestLength) {
+      best = tab;
+      bestLength = length;
+    }
+  }
+  if (best && bestLength >= 0) return best;
+  for (const tab of [studioShopProfileTab, studioMoreTab]) {
+    if (pathname === tab.href || pathname.startsWith(`${tab.href}/`)) return tab;
+  }
+  return null;
+}

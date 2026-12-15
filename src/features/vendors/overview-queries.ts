@@ -86,3 +86,33 @@ export async function getVendorOverviewSeries(
 
   return { currency, rows, otherCurrencyLines, openOrders };
 }
+
+/**
+ * How many of the shop's orders sit in each state, for the dashboard's delivery-and-orders strip.
+ *
+ * `PAID` is what a seller reads as "new": the money is confirmed and nobody has touched the parcel
+ * yet. `AWAITING_PAYMENT` is deliberately not counted as new work — an unpaid order is the buyer's
+ * task, not the shop's, and putting it in the same tile would send a seller chasing an order that may
+ * never happen.
+ */
+export async function countVendorOrdersByStatus(vendorId: string) {
+  await connection();
+  const groups = await getDatabase().vendorOrder.groupBy({
+    by: ["status"],
+    where: { vendorId },
+    _count: { _all: true },
+  });
+
+  const counts = Object.fromEntries(
+    groups.map((group) => [group.status, group._count._all]),
+  ) as Partial<Record<OrderStatus, number>>;
+
+  return {
+    byStatus: counts,
+    total: groups.reduce((sum, group) => sum + group._count._all, 0),
+    newOrders: counts.PAID ?? 0,
+    processing: counts.PROCESSING ?? 0,
+    shipped: counts.SHIPPED ?? 0,
+    delivered: counts.DELIVERED ?? 0,
+  };
+}

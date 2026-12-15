@@ -107,9 +107,12 @@ phase requirements live in `docs/`. Read `docs/07-development-phases.md` and
   courier from the buyer, `orders.total` is the product money charged through LynxPay and
   `orders.shippingTotal` is the expected fee recorded for the shipment; commission and seller
   settlement are computed from vendor subtotals, so no fee reaches them.
-- The studio mobile bar is Overview / Products / Orders / Settings plus a More sheet
-  (`src/components/vendor/studio-nav.tsx`); `studioBottomTabs` and `studioMobileTabs` are the
-  approved split. It renders below `lg`, not `md`.
+- The studio navigation is one table in `src/components/vendor/studio-tabs.ts`, read by all three views of
+  it: `studioSidebarTabs` is the desktop floating rail (Dashboard, Products, Orders, Deliveries, My Drivers,
+  Earnings, Sales Receipts, Settings), `studioDockTabs` is the phone bar — Home / Products / Orders /
+  Deliveries / More — and `studioMoreNavTabs` plus `studioShopProfileTab` are what the More sheet carries.
+  A destination added to the table appears in the rail, and in the More sheet unless it is marked
+  `inDock`. It renders below `lg`, not `md`.
 - Sign-out is `POST /api/auth/sign-out` — a route handler, not a server action. Controls post a real
   `<form method="post">` there (so an un-hydrated device still works); `useSignOut` posts it with `fetch`
   and `redirect: "manual"` and then moves the client router, because a server action that redirects
