@@ -1100,6 +1100,7 @@ export async function getDeliveryOverview() {
   const [
     shipments,
     pendingCouriers,
+    courierApplications,
     pendingCompanies,
     pendingDocuments,
     driverGroups,
@@ -1109,6 +1110,9 @@ export async function getDeliveryOverview() {
     db.courierApplication.count({
       where: { status: { in: ["PENDING_REVIEW", "UNDER_REVIEW"] } },
     }),
+    // Every application, decided or not: the queue behind the door holds all of them, so the
+    // figure on the door has to be the same population.
+    db.courierApplication.count(),
     db.deliveryCompany.count({ where: { status: "PENDING" } }),
     db.courierDocument.count({ where: { status: "PENDING" } }),
     db.courierProfile.groupBy({ by: ["registrationSource"], _count: { _all: true } }),
@@ -1141,6 +1145,7 @@ export async function getDeliveryOverview() {
     independentDrivers: driverCounts.INDEPENDENT ?? 0,
     sellerManagedDrivers: driverCounts.SELLER_MANAGED ?? 0,
     pendingCouriers,
+    courierApplications,
     pendingCompanies,
     pendingDocuments,
   };
@@ -1895,6 +1900,7 @@ export const COURIER_DECISION_ACTIONS = [
   "COURIER_REJECTED",
   "COURIER_SUSPENDED",
   "COURIER_RESUBMISSION_REQUESTED",
+  "COURIER_APPLICATION_REVIEW_STARTED",
 ] as const satisfies readonly AuditAction[];
 
 export async function listCourierDecisionHistory(courierId: string) {

@@ -2810,6 +2810,7 @@
       "createdOn": "أُنشئت {date}",
       "navLabel": "أقسام التوصيل",
       "navOverview": "نظرة عامة",
+      "navCourierApplications": "طلبات المناديب",
       "navIndependentDrivers": "السائقون المستقلون",
       "navSellerManagedDrivers": "سائقو البائعين",
       "navShipments": "الشحنات",
@@ -2966,10 +2967,19 @@
       "suspendTitle": "إيقاف الحساب",
       "suspendReasonLabel": "سبب الإيقاف",
       "suspendSubmit": "إيقاف الحساب",
+      "returnTitle": "إعادة الطلب إلى المراجعة",
+      "returnHint": "اسحب الاعتماد وأعد هذا الطلب إلى قائمة المراجعة. لن يستقبل مندوب التوصيل عروض التوصيل حتى يُسجَّل قرار جديد. تبقى المستندات وعمليات التحقق من الهوية محفوظة.",
+      "returnConfirm": "أفهم أن هذا يلغي الاعتماد ويوقف حساب مندوب التوصيل.",
+      "returnSubmit": "إعادة إلى المراجعة",
       "blockedTitle": "الاعتماد محظور",
       "blockedBody": "هذه المتطلبات الإلزامية غير مستوفاة بعد:",
-      "approvedHint": "هذا الطلب معتمد. لإيقاف مندوب التوصيل مؤقتًا، أوقف الحساب أدناه.",
+      "approvedHint": "هذا الطلب معتمد. استخدم عناصر التحكم أدناه لإيقاف الحساب أو إعادة الطلب إلى المراجعة.",
       "returnedHint": "بانتظار قيام مندوب التوصيل بالتصحيح وإعادة الإرسال.",
+      "rowDraft": "لم يُرسَل بعد — لا يمكن تسجيل أي قرار.",
+      "rowApproved": "معتمد بالفعل. يمكن لمندوب التوصيل هذا استقبال عروض التوصيل.",
+      "rowRejected": "مرفوض. يمكن لمندوب التوصيل إرسال طلب جديد.",
+      "rowResubmission": "طُلبت تعديلات. بانتظار إعادة إرسال مندوب التوصيل.",
+      "rowClosed": "مغلق. لا يمكن تسجيل قرار آخر.",
       "previousDecisionsTitle": "القرارات السابقة",
       "noPreviousDecisions": "لم تُسجّل أي إرسالات أو قرارات بعد.",
       "historyAction": {
@@ -2977,6 +2987,7 @@
         "COURIER_APPROVED": "تم اعتماد الطلب",
         "COURIER_REJECTED": "تم رفض الطلب",
         "COURIER_SUSPENDED": "تم إيقاف الحساب",
+        "COURIER_APPLICATION_REVIEW_STARTED": "أُعيد إلى المراجعة",
         "COURIER_RESUBMISSION_REQUESTED": "طُلبت تعديلات"
       },
       "historyNoActor": "تلقائي"
@@ -3187,6 +3198,7 @@
       "application_not_submitted": "لم يتم إرسال هذا الطلب بعد. لا يمكن تسجيل قرار حتى يرسله مندوب التوصيل.",
       "already_approved": "هذا الطلب معتمد بالفعل.",
       "approval_confirmation_required": "أكّد أنك راجعت الطلب قبل اعتماده.",
+      "reversal_confirmation_required": "أكّد أنه ينبغي إلغاء هذا الاعتماد قبل إعادة الطلب إلى المراجعة.",
       "vehicle_required": "يجب تسجيل مركبة قبل اعتماد مندوب توصيل مستقل.",
       "already_submitted": "تم إرسال هذا الطلب بالفعل وهو بانتظار المراجعة."
     },
@@ -3233,7 +3245,8 @@
       "applicationApproved": "تم اعتماد الطلب. يمكن لمندوب التوصيل الآن تسجيل الدخول والاتصال.",
       "applicationRejected": "تم رفض الطلب. تم إخطار مندوب التوصيل.",
       "applicationChangesRequested": "طُلبت تعديلات. تم إخطار مندوب التوصيل.",
-      "applicationSuspended": "تم إيقاف الحساب."
+      "applicationSuspended": "تم إيقاف الحساب.",
+      "applicationReturnedToReview": "أُعيد الطلب إلى المراجعة. تم إيقاف مندوب التوصيل وإشعاره."
     },
     "notifications": {
       "offer": {
@@ -3295,6 +3308,10 @@
       "courierApplicationApproved": {
         "title": "تمت الموافقة على طلب مندوب التوصيل",
         "body": "تمت الموافقة على طلبك. يمكنك الآن تفعيل حالتك والرد على عروض التوصيل."
+      },
+      "courierApplicationReturnedToReview": {
+        "title": "طلب مندوب التوصيل عاد إلى المراجعة",
+        "body": "أعاد أحد المشرفين طلبك إلى قائمة المراجعة، لذا تم إيقاف حسابك. مستنداتك محفوظة وسيتم إشعارك عند تسجيل قرار جديد."
       },
       "courierApplicationRejected": {
         "title": "تم رفض طلب مندوب التوصيل",

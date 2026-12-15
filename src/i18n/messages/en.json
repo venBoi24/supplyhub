@@ -2810,6 +2810,7 @@
       "createdOn": "Created {date}",
       "navLabel": "Delivery sections",
       "navOverview": "Overview",
+      "navCourierApplications": "Courier applications",
       "navIndependentDrivers": "Independent drivers",
       "navSellerManagedDrivers": "Seller-managed drivers",
       "navShipments": "Shipments",
@@ -2966,10 +2967,19 @@
       "suspendTitle": "Suspend account",
       "suspendReasonLabel": "Reason for suspension",
       "suspendSubmit": "Suspend account",
+      "returnTitle": "Return to review",
+      "returnHint": "Withdraw the approval and put this application back in the review queue. The delivery person stops receiving delivery offers until a new decision is recorded. Documents and identity checks stay on file.",
+      "returnConfirm": "I understand this cancels the approval and pauses this delivery person's account.",
+      "returnSubmit": "Return to review",
       "blockedTitle": "Approval blocked",
       "blockedBody": "These mandatory requirements are not met yet:",
-      "approvedHint": "This application is approved. To pause this delivery person, suspend the account below.",
+      "approvedHint": "This application is approved. Use the controls below to suspend the account or return the application to review.",
       "returnedHint": "Waiting for the delivery person to correct and resubmit the application.",
+      "rowDraft": "Not submitted yet — no decision can be recorded.",
+      "rowApproved": "Already approved. This delivery person can receive delivery offers.",
+      "rowRejected": "Rejected. The delivery person can submit a new application.",
+      "rowResubmission": "Changes requested. Waiting for the delivery person to resubmit.",
+      "rowClosed": "Closed. No further decision can be recorded.",
       "previousDecisionsTitle": "Previous decisions",
       "noPreviousDecisions": "No submissions or decisions recorded yet.",
       "historyAction": {
@@ -2977,6 +2987,7 @@
         "COURIER_APPROVED": "Application approved",
         "COURIER_REJECTED": "Application rejected",
         "COURIER_SUSPENDED": "Account suspended",
+        "COURIER_APPLICATION_REVIEW_STARTED": "Returned to review",
         "COURIER_RESUBMISSION_REQUESTED": "Changes requested"
       },
       "historyNoActor": "Automatic"
@@ -3187,6 +3198,7 @@
       "application_not_submitted": "This application has not been submitted yet. No decision can be recorded until the delivery person hands it in.",
       "already_approved": "This application is already approved.",
       "approval_confirmation_required": "Confirm that you have reviewed the application before approving it.",
+      "reversal_confirmation_required": "Confirm that this approval should be cancelled before returning the application to review.",
       "vehicle_required": "A vehicle must be on file before an independent delivery person can be approved.",
       "already_submitted": "This application has already been submitted and is waiting for review."
     },
@@ -3233,7 +3245,8 @@
       "applicationApproved": "Application approved. The delivery person can now sign in and go online.",
       "applicationRejected": "Application rejected. The delivery person has been notified.",
       "applicationChangesRequested": "Changes requested. The delivery person has been notified.",
-      "applicationSuspended": "Account suspended."
+      "applicationSuspended": "Account suspended.",
+      "applicationReturnedToReview": "Application returned to review. The delivery person is paused and has been notified."
     },
     "notifications": {
       "offer": {
@@ -3247,6 +3260,10 @@
       "courierApplicationApproved": {
         "title": "Courier application approved",
         "body": "Your courier application is approved. You can now go online and respond to delivery offers."
+      },
+      "courierApplicationReturnedToReview": {
+        "title": "Courier application back in review",
+        "body": "An administrator returned your courier application to the review queue, so your account is paused. Your documents stay on file and you will be notified when a new decision is recorded."
       },
       "courierApplicationRejected": {
         "title": "Courier application rejected",

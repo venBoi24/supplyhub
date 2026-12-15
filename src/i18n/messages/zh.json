@@ -2810,6 +2810,7 @@
       "createdOn": "创建于 {date}",
       "navLabel": "配送分区",
       "navOverview": "概览",
+      "navCourierApplications": "配送员申请",
       "navIndependentDrivers": "独立司机",
       "navSellerManagedDrivers": "卖家管理司机",
       "navShipments": "运单",
@@ -2966,10 +2967,19 @@
       "suspendTitle": "暂停账户",
       "suspendReasonLabel": "暂停原因",
       "suspendSubmit": "暂停账户",
+      "returnTitle": "退回审核",
+      "returnHint": "撤销批准并将该申请放回审核队列。在记录新的决定之前，该配送员不再收到配送邀请。已上传的文件与身份核验记录都会保留。",
+      "returnConfirm": "我了解这将取消批准并暂停该配送员的账户。",
+      "returnSubmit": "退回审核",
       "blockedTitle": "批准受阻",
       "blockedBody": "以下必填要求尚未满足：",
-      "approvedHint": "该申请已批准。如需暂停该配送员，请在下方暂停账户。",
+      "approvedHint": "该申请已批准。可使用下方的控制项暂停账户，或将申请退回审核。",
       "returnedHint": "等待配送员修正并重新提交申请。",
+      "rowDraft": "尚未提交，无法记录决定。",
+      "rowApproved": "已批准。该配送员可以接收配送邀请。",
+      "rowRejected": "已拒绝。配送员可以重新提交申请。",
+      "rowResubmission": "已要求修改，等待配送员重新提交。",
+      "rowClosed": "已关闭，无法记录其他决定。",
       "previousDecisionsTitle": "历史决定",
       "noPreviousDecisions": "尚无提交或决定记录。",
       "historyAction": {
@@ -2977,6 +2987,7 @@
         "COURIER_APPROVED": "已批准申请",
         "COURIER_REJECTED": "已拒绝申请",
         "COURIER_SUSPENDED": "已暂停账户",
+        "COURIER_APPLICATION_REVIEW_STARTED": "已退回审核",
         "COURIER_RESUBMISSION_REQUESTED": "已要求修改"
       },
       "historyNoActor": "系统"
@@ -3187,6 +3198,7 @@
       "application_not_submitted": "该申请尚未提交。配送员提交前无法记录决定。",
       "already_approved": "该申请已获批准。",
       "approval_confirmation_required": "批准前请先确认已审核该申请。",
+      "reversal_confirmation_required": "请先确认应撤销此批准，再将申请退回审核。",
       "vehicle_required": "独立配送员必须登记车辆后才能获批。",
       "already_submitted": "该申请已提交，正在等待审核。"
     },
@@ -3233,7 +3245,8 @@
       "applicationApproved": "申请已批准。配送员现在可以登录并上线。",
       "applicationRejected": "申请已被拒绝。已通知配送员。",
       "applicationChangesRequested": "已要求修改。已通知配送员。",
-      "applicationSuspended": "账户已暂停。"
+      "applicationSuspended": "账户已暂停。",
+      "applicationReturnedToReview": "申请已退回审核。该配送员已暂停并已收到通知。"
     },
     "notifications": {
       "offer": {
@@ -3295,6 +3308,10 @@
       "courierApplicationApproved": {
         "title": "配送员申请已批准",
         "body": "您的配送员申请已获批准。您现在可以上线并响应配送邀请。"
+      },
+      "courierApplicationReturnedToReview": {
+        "title": "配送员申请已退回审核",
+        "body": "管理员已将您的配送员申请退回审核队列，因此您的账户已暂停。您的文件仍然保留，记录新的决定时我们会通知您。"
       },
       "courierApplicationRejected": {
         "title": "配送员申请被拒绝",

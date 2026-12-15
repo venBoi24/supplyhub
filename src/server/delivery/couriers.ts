@@ -500,20 +500,25 @@ const REVIEW_NOTIFICATION = {
   REJECTED: "courierApplicationRejected",
   SUSPENDED: "courierApplicationSuspended",
   RESUBMISSION_REQUIRED: "courierApplicationResubmissionRequired",
+  PENDING_REVIEW: "courierApplicationReturnedToReview",
 } as const;
 
-type ReviewDecision = "APPROVED" | "REJECTED" | "RESUBMISSION_REQUIRED" | "SUSPENDED";
+type ReviewDecision =
+  "APPROVED" | "REJECTED" | "RESUBMISSION_REQUIRED" | "SUSPENDED" | "PENDING_REVIEW";
 
 /**
  * Which application states each decision may act on. A draft has not been handed in, so it is
  * never reviewable; a decision already made cannot be replayed. Approval is final until a
  * suspension, and rejection/resubmission wait for the courier to hand the file back in.
+ * `PENDING_REVIEW` is the administrative reversal: it acts only on an approved file, because
+ * putting a live courier back in the queue is the one decision that undoes an earlier approval.
  */
 const REVIEWABLE_STATUSES: Record<ReviewDecision, readonly string[]> = {
   APPROVED: ["PENDING_REVIEW", "UNDER_REVIEW"],
   REJECTED: ["PENDING_REVIEW", "UNDER_REVIEW"],
   RESUBMISSION_REQUIRED: ["PENDING_REVIEW", "UNDER_REVIEW"],
   SUSPENDED: ["PENDING_REVIEW", "UNDER_REVIEW", "APPROVED"],
+  PENDING_REVIEW: ["APPROVED"],
 };
 
 export async function reviewCourierApplication(
@@ -567,6 +572,11 @@ export async function reviewCourierApplication(
   if (!REVIEWABLE_STATUSES[decision].includes(app.status)) {
     return { ok: false, error: "invalid_state" };
   }
+  // A reversal is never implicit. Sending a working courier back to the queue undoes an
+  // earlier approval, so it demands the same explicit confirmation tick that approval does.
+  if (decision === "PENDING_REVIEW" && options.confirmed !== true) {
+    return { ok: false, error: "reversal_confirmation_required" };
+  }
 
   // Mandatory documents gate approval only. Rejection, suspension and a request
   // for changes stay available precisely so a reviewer can act on a bad file.
@@ -616,10 +626,16 @@ export async function reviewCourierApplication(
         where: { id: applicationId, status: app.status },
         data: {
           status: decision,
-          reviewedAt,
-          reviewedById: reviewerId,
-          reviewNote: note ?? null,
-          ...(decision === "REJECTED" ? { rejectionReason: note ?? null } : {}),
+          ...(decision === "PENDING_REVIEW"
+            ? // No decision stands on a file back in the queue; the audit entry below keeps the
+              // one being withdrawn, including who made it and when.
+              { reviewedAt: null, reviewedById: null, reviewNote: null, rejectionReason: null }
+            : {
+                reviewedAt,
+                reviewedById: reviewerId,
+                reviewNote: note ?? null,
+                ...(decision === "REJECTED" ? { rejectionReason: note ?? null } : {}),
+              }),
         },
       });
 
@@ -641,6 +657,15 @@ export async function reviewCourierApplication(
           where: { id: app.courierId },
           data: { status: "SUSPENDED", suspendedAt: reviewedAt, suspensionReason: note ?? null },
         });
+      } else if (decision === "PENDING_REVIEW") {
+        // The account stops trading while it waits for a fresh decision. Documents, the
+        // identity record and the earlier approval date stay untouched: the reversal is about
+        // the decision, not about the evidence. Shipments and earnings are deliberately left
+        // alone — cancelling live work is its own decision, made elsewhere.
+        await tx.courierProfile.update({
+          where: { id: app.courierId },
+          data: { status: "PENDING" },
+        });
       }
 
       await auditDelivery(tx, {
@@ -652,7 +677,9 @@ export async function reviewCourierApplication(
               ? "COURIER_REJECTED"
               : decision === "SUSPENDED"
                 ? "COURIER_SUSPENDED"
-                : "COURIER_RESUBMISSION_REQUESTED",
+                : decision === "PENDING_REVIEW"
+                  ? "COURIER_APPLICATION_REVIEW_STARTED"
+                  : "COURIER_RESUBMISSION_REQUESTED",
         targetType: "courier",
         targetId: app.courierId,
         metadata: {
@@ -661,6 +688,14 @@ export async function reviewCourierApplication(
           note: note ?? null,
           registrationSource: app.courier.registrationSource,
           previousStatus: app.status,
+          newStatus: decision,
+          ...(decision === "PENDING_REVIEW"
+            ? {
+                previouslyReviewedAt: app.reviewedAt ? app.reviewedAt.toISOString() : null,
+                previouslyReviewedById: app.reviewedById ?? null,
+                previousNote: app.reviewNote ?? null,
+              }
+            : {}),
           submittedAt: app.submittedAt ? app.submittedAt.toISOString() : null,
           decidedAt: reviewedAt.toISOString(),
         },

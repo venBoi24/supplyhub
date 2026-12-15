@@ -2810,6 +2810,7 @@
       "createdOn": "Iliundwa {date}",
       "navLabel": "Sehemu za usafirishaji",
       "navOverview": "Muhtasari",
+      "navCourierApplications": "Maombi ya wasafirishaji",
       "navIndependentDrivers": "Madereva huru",
       "navSellerManagedDrivers": "Madereva wa wauzaji",
       "navShipments": "Usafirishaji",
@@ -2966,10 +2967,19 @@
       "suspendTitle": "Simamisha akaunti",
       "suspendReasonLabel": "Sababu ya kusimamisha",
       "suspendSubmit": "Simamisha akaunti",
+      "returnTitle": "Rudisha kwenye ukaguzi",
+      "returnHint": "Ghairi idhinisha na urudishe ombi hili kwenye foleni ya ukaguzi. Msafirishaji hapoki tena ofa za uwasilishaji hadi uamuzi mpya unapowekwa. Nyaraka na uthibitisho wa utu hubaki kwenye kumbukumbu.",
+      "returnConfirm": "Naelewa hili litaghairi idhinisha na kusimamisha akaunti ya msafirishaji huyu.",
+      "returnSubmit": "Rudisha kwenye ukaguzi",
       "blockedTitle": "Uidhinishaji umezuiliwa",
       "blockedBody": "Mahitaji haya ya lazima hayajatimizwa bado:",
-      "approvedHint": "Ombi hili limeidhinishwa. Kusitisha msafirishaji huyu, simamisha akaunti hapa chini.",
+      "approvedHint": "Ombi hili limeidhinishwa. Tumia vidhibiti vya hapa chini kusimamisha akaunti au kurudisha ombi kwenye ukaguzi.",
       "returnedHint": "Inasubiri msafirishaji kurekebisha na kuwasilisha tena ombi.",
+      "rowDraft": "Ombi halijawasilishwa bado — hakuna uamuzi unaoweza kurekodiwa.",
+      "rowApproved": "Tayari limeidhinishwa. Msafirishaji huyu anaweza kupokea ofa za uwasilishaji.",
+      "rowRejected": "Limekataliwa. Msafirishaji anaweza kuwasilisha ombi jipya.",
+      "rowResubmission": "Marekebisho yameombwa. Inasubiri msafirishaji akuwasilishe tena.",
+      "rowClosed": "Limefungwa. Hakuna uamuzi mwingine unaoweza kurekodiwa.",
       "previousDecisionsTitle": "Maamuzi ya awali",
       "noPreviousDecisions": "Hakuna mawasilisho au maamuzi yaliyorekodiwa bado.",
       "historyAction": {
@@ -2977,6 +2987,7 @@
         "COURIER_APPROVED": "Ombi limeidhinishwa",
         "COURIER_REJECTED": "Ombi limekataliwa",
         "COURIER_SUSPENDED": "Akaunti imesimamishwa",
+        "COURIER_APPLICATION_REVIEW_STARTED": "Limerudishwa kwenye ukaguzi",
         "COURIER_RESUBMISSION_REQUESTED": "Mabadiliko yameombwa"
       },
       "historyNoActor": "Moja kwa moja"
@@ -3187,6 +3198,7 @@
       "application_not_submitted": "Ombi hili halijawasilishwa bado. Hakuna uamuzi unaweza kurekodiwa hadi msafirishaji aliwasilishe.",
       "already_approved": "Ombi hili tayari limeidhinishwa.",
       "approval_confirmation_required": "Thibitisha kuwa umekagua ombi kabla ya kuliidhinisha.",
+      "reversal_confirmation_required": "Thibitisha kuwa idhinisha hili litaghairi kabla ya kurudisha ombi kwenye ukaguzi.",
       "vehicle_required": "Lazima kuwe na gari lililorekodiwa kabla msafirishaji huru kuweza kuidhinishwa.",
       "already_submitted": "Ombi hili tayari limewasilishwa na linasubiri ukaguzi."
     },
@@ -3233,7 +3245,8 @@
       "applicationApproved": "Ombi limeidhinishwa. Msafirishaji sasa anaweza kuingia na kuwa mtandaoni.",
       "applicationRejected": "Ombi limekataliwa. Msafirishaji amearifiwa.",
       "applicationChangesRequested": "Mabadiliko yameombwa. Msafirishaji amearifiwa.",
-      "applicationSuspended": "Akaunti imesimamishwa."
+      "applicationSuspended": "Akaunti imesimamishwa.",
+      "applicationReturnedToReview": "Ombi limerudishwa kwenye ukaguzi. Msafirishaji amesimamishwa na amejulishwa."
     },
     "notifications": {
       "offer": {
@@ -3295,6 +3308,10 @@
       "courierApplicationApproved": {
         "title": "Ombi la msafirishaji lidhinishwa",
         "body": "Ombi lako la usafirishaji lidhinishwa. Unaweza kuonekana mtandaoni na kukubali ofa za uwasilishaji."
+      },
+      "courierApplicationReturnedToReview": {
+        "title": "Ombi la msafirishaji limerudi ukaguzini",
+        "body": "Msimamizi alirudisha ombi lako la usafirishaji kwenye foleni ya ukaguzi, kwa hivyo akaunti yako imesimamishwa. Nyaraka zako hubaki na utajulishwa uamuzi mpya utakapowekwa."
       },
       "courierApplicationRejected": {
         "title": "Ombi la msafirishaji likataliwa",

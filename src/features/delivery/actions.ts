@@ -1699,7 +1699,13 @@ export async function reviewCourierApplicationAction(
   const parsed = z
     .object({
       applicationId: uuid,
-      decision: z.enum(["APPROVED", "REJECTED", "RESUBMISSION_REQUIRED", "SUSPENDED"]),
+      decision: z.enum([
+        "APPROVED",
+        "REJECTED",
+        "RESUBMISSION_REQUIRED",
+        "SUSPENDED",
+        "PENDING_REVIEW",
+      ]),
       note: z.string().trim().max(1000).optional(),
       confirm: z.string().optional(),
     })
@@ -1747,7 +1753,9 @@ export async function reviewCourierApplicationAction(
         ? "delivery.messages.applicationRejected"
         : parsed.data.decision === "SUSPENDED"
           ? "delivery.messages.applicationSuspended"
-          : "delivery.messages.applicationChangesRequested";
+          : parsed.data.decision === "PENDING_REVIEW"
+            ? "delivery.messages.applicationReturnedToReview"
+            : "delivery.messages.applicationChangesRequested";
   return { status: "success", message: t(successKey) };
 }
 

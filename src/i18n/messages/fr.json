@@ -2810,6 +2810,7 @@
       "createdOn": "Créé le {date}",
       "navLabel": "Sections livraison",
       "navOverview": "Vue d'ensemble",
+      "navCourierApplications": "Candidatures de livreurs",
       "navIndependentDrivers": "Livreurs indépendants",
       "navSellerManagedDrivers": "Livreurs gérés par le vendeur",
       "navShipments": "Expéditions",
@@ -2966,10 +2967,19 @@
       "suspendTitle": "Suspendre le compte",
       "suspendReasonLabel": "Motif de la suspension",
       "suspendSubmit": "Suspendre le compte",
+      "returnTitle": "Renvoyer à la revue",
+      "returnHint": "Retirez l'approbation et remettez cette candidature dans la file de revue. Le livreur ne reçoit plus d'offres de livraison jusqu'à ce qu'une nouvelle décision soit enregistrée. Les documents et vérifications d'identité restent au dossier.",
+      "returnConfirm": "Je comprends que cela annule l'approbation et met en pause le compte de ce livreur.",
+      "returnSubmit": "Renvoyer à la revue",
       "blockedTitle": "Approbation bloquée",
       "blockedBody": "Ces exigences obligatoires ne sont pas encore satisfaites :",
-      "approvedHint": "Cette candidature est approuvée. Pour mettre ce livreur en pause, suspendez le compte ci-dessous.",
+      "approvedHint": "Cette candidature est approuvée. Utilisez les contrôles ci-dessous pour suspendre le compte ou renvoyer la candidature à la revue.",
       "returnedHint": "En attente que le livreur corrige et soumette à nouveau sa candidature.",
+      "rowDraft": "Pas encore soumise — aucune décision ne peut être enregistrée.",
+      "rowApproved": "Déjà approuvée. Ce livreur peut recevoir des offres de livraison.",
+      "rowRejected": "Rejetée. Le livreur peut soumettre une nouvelle candidature.",
+      "rowResubmission": "Modifications demandées. En attente d'une nouvelle soumission du livreur.",
+      "rowClosed": "Clôturée. Aucune autre décision ne peut être enregistrée.",
       "previousDecisionsTitle": "Décisions précédentes",
       "noPreviousDecisions": "Aucune soumission ni décision enregistrée pour l'instant.",
       "historyAction": {
@@ -2977,6 +2987,7 @@
         "COURIER_APPROVED": "Candidature approuvée",
         "COURIER_REJECTED": "Candidature rejetée",
         "COURIER_SUSPENDED": "Compte suspendu",
+        "COURIER_APPLICATION_REVIEW_STARTED": "Renvoyée à la revue",
         "COURIER_RESUBMISSION_REQUESTED": "Modifications demandées"
       },
       "historyNoActor": "Automatique"
@@ -3187,6 +3198,7 @@
       "application_not_submitted": "Cette candidature n'a pas encore été soumise. Aucune décision ne peut être enregistrée avant sa soumission.",
       "already_approved": "Cette candidature est déjà approuvée.",
       "approval_confirmation_required": "Confirmez avoir examiné la candidature avant de l'approuver.",
+      "reversal_confirmation_required": "Confirmez que cette approbation doit être annulée avant de renvoyer la candidature à la revue.",
       "vehicle_required": "Un véhicule doit être enregistré avant d'approuver un livreur indépendant.",
       "already_submitted": "Cette candidature a déjà été soumise et attend son examen."
     },
@@ -3233,7 +3245,8 @@
       "applicationApproved": "Candidature approuvée. Le livreur peut maintenant se connecter et passer en ligne.",
       "applicationRejected": "Candidature rejetée. Le livreur a été notifié.",
       "applicationChangesRequested": "Modifications demandées. Le livreur a été notifié.",
-      "applicationSuspended": "Compte suspendu."
+      "applicationSuspended": "Compte suspendu.",
+      "applicationReturnedToReview": "Candidature renvoyée à la revue. Le livreur est mis en pause et a été notifié."
     },
     "notifications": {
       "offer": {
@@ -3295,6 +3308,10 @@
       "courierApplicationApproved": {
         "title": "Candidature livreur approuvée",
         "body": "Votre candidature livreur est approuvée. Vous pouvez maintenant vous rendre disponible et répondre aux offres de livraison."
+      },
+      "courierApplicationReturnedToReview": {
+        "title": "Candidature livreur renvoyée en revue",
+        "body": "Un administrateur a renvoyé votre candidature livreur dans la file de revue ; votre compte est donc en pause. Vos documents restent au dossier et vous serez notifié dès qu'une nouvelle décision sera enregistrée."
       },
       "courierApplicationRejected": {
         "title": "Candidature livreur rejetée",
