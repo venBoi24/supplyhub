@@ -3299,6 +3299,8 @@
       "approval_documents_not_ready": "Nyenzo ya NIDA na picha ya dereva lazima zimewekwa kabla ya kuidhinisha.",
       "not_managed": "Huyu si dereva anayesimamiwa na muuzaji.",
       "active_assignments": "Dereva huyu bado ana utoaji unaendelea. Maliza au kugawa upya kabla ya kuondoa uhusiano.",
+      "activationEmailFailed": "Akaunti ya dereva imeundwa, lakini barua pepe ya kuanzisha haikuweza kutumwa. Mwaliko umehifadhiwa — tumia Kutuma tena kuanzisha katika Madereva Wangu kujaribu tena.",
+      "activationEmailResendFailed": "Barua pepe ya kuanzisha haikuweza kutumwa. Mwaliko na kiungo cha kuanzisha bado vimehifadhiwa — jaribu kutuma tena baada ya muda mfupi.",
       "activation_invalid": "Kiungo hiki cha kuanzisha si halali tena. Mwambie muuzaji wako atume kipya.",
       "cannot_claim_user": "Akaunti hiyo tayari inamilikiwa na muuzaji mwingine na haiwezi kudaiwa.",
       "not_activated": "Msafirishaji bado hajaanzisha akaunti yake.",
@@ -3435,6 +3437,14 @@
       "courierApplicationSuspended": {
         "title": "Akaunti ya msafirishaji imesimamishwa",
         "body": "Akaunti yako ya usafirishaji imesimamishwa. Huwezi kukubali ofa za uwasilishaji hadi irudishwe."
+      },
+      "courierApplicationDeactivated": {
+        "title": "Akaunti ya msafirishaji imezimwa",
+        "body": "Muuzaji wako amezima akaunti yako ya usafirishaji. Huwezi kukubali ofa za uwasilishaji wala kupokea kazi mpya hadi iwashwe tena."
+      },
+      "courierApplicationPending": {
+        "title": "Akaunti ya dereva imerudishwa ukaguzini",
+        "body": "Muuzaji wako amerudisha akaunti yako ya dereva kwenye ukaguzi. Huwezi kupokea kazi mpya za uwasilishaji hadi iidhinishwe tena."
       },
       "courierApplicationResubmissionRequired": {
         "title": "Marekebisho yanahitajika kwenye ombi lako",

@@ -3299,6 +3299,8 @@
       "approval_documents_not_ready": "The driver's NIDA document and selfie must be on file before approval.",
       "not_managed": "This courier is not a seller-managed driver.",
       "active_assignments": "This driver still has deliveries in progress. Finish or reassign them before removing the association.",
+      "activationEmailFailed": "The driver account was created, but the activation email could not be sent. The invitation is saved — use Resend activation in My Drivers to try again.",
+      "activationEmailResendFailed": "The activation email could not be sent. The invitation and activation link are still saved — try resending in a moment.",
       "activation_invalid": "This activation link is no longer valid. Ask your seller to send a new one.",
       "cannot_claim_user": "That account already belongs to another seller and cannot be claimed.",
       "not_activated": "The driver has not activated their account yet.",
@@ -3387,6 +3389,14 @@
       "courierApplicationSuspended": {
         "title": "Courier account suspended",
         "body": "Your courier account is suspended. You cannot accept delivery offers until it is reinstated."
+      },
+      "courierApplicationDeactivated": {
+        "title": "Courier account deactivated",
+        "body": "Your courier account was deactivated by your seller. You cannot accept delivery offers or receive new assignments until it is reactivated."
+      },
+      "courierApplicationPending": {
+        "title": "Driver account returned to review",
+        "body": "Your seller returned your driver account to review. You cannot receive new delivery assignments until it is approved again."
       },
       "courierApplicationResubmissionRequired": {
         "title": "Changes requested on your application",

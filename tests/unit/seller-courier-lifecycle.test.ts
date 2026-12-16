@@ -55,7 +55,10 @@ let fake: {
   createdDocuments: any[];
   application: any;
   documents: any[];
-  openShipments: number;
+  shipments: Array<{
+    status: string;
+    assignments: Array<{ courierId: string; isActive: boolean }>;
+  }>;
   claimCount: number;
   failUserCreate: boolean;
   tokens: any[];
@@ -234,7 +237,27 @@ function makeDb() {
       },
     },
     shipment: {
-      count: async () => fake.openShipments,
+      count: async (args: any) => {
+        const where = args?.where;
+        const matchesClause = (shipment: (typeof fake.shipments)[number], clause: any) => {
+          if (clause?.status?.in && !clause.status.in.includes(shipment.status)) return false;
+          if (clause?.assignments?.some) {
+            const wanted = clause.assignments.some;
+            return shipment.assignments.some(
+              (assignment) =>
+                (!wanted.courierId || assignment.courierId === wanted.courierId) &&
+                (wanted.isActive === undefined || assignment.isActive === wanted.isActive),
+            );
+          }
+          return true;
+        };
+        if (Array.isArray(where?.OR)) {
+          return fake.shipments.filter((shipment) =>
+            where.OR.some((clause: any) => matchesClause(shipment, clause)),
+          ).length;
+        }
+        return fake.shipments.filter((shipment) => matchesClause(shipment, where ?? {})).length;
+      },
     },
     auditLog: {
       create: async (args: any) => fake.audits.push(args.data),
@@ -282,7 +305,7 @@ beforeEach(() => {
     createdDocuments: [],
     application: null,
     documents: [],
-    openShipments: 0,
+    shipments: [],
     claimCount: 1,
     failUserCreate: false,
     tokens: [],
@@ -766,6 +789,20 @@ describe("activation resend", () => {
     });
   });
 
+  it("a retry after failed mail delivery still leaves exactly one active token", async () => {
+    fake.profile = managedProfile({ vendorId: null, legalName: "Synthetic Test Courier" });
+    fake.link = pendingLink();
+
+    const first = await resendDriverActivation("vendor-1", "user-seller", "courier-1");
+    const second = await resendDriverActivation("vendor-1", "user-seller", "courier-1");
+    expect(first.ok && second.ok).toBe(true);
+    if (!first.ok || !second.ok) return;
+    expect(second.token).not.toBe(first.token);
+    expect(fake.tokens).toHaveLength(1);
+    expect(fake.tokens[0].usedAt).toBeNull();
+    expect(fake.audits.filter((row) => row.action === "COURIER_ACTIVATION_RESENT")).toHaveLength(2);
+  });
+
   it("resends only a pending activation this seller owns", async () => {
     expect(await resendDriverActivation("vendor-1", "user-seller", "courier-1")).toEqual({
       ok: false,
@@ -951,7 +988,10 @@ describe("association removal", () => {
 
   it("refuses while a delivery is still in flight and touches nothing", async () => {
     fake.profile = managedProfile();
-    fake.openShipments = 2;
+    fake.shipments = [
+      { status: "IN_TRANSIT", assignments: [{ courierId: "courier-1", isActive: true }] },
+      { status: "ACCEPTED", assignments: [{ courierId: "courier-1", isActive: true }] },
+    ];
     const result = await removeManagedCourierAssociation(
       "vendor-1",
       "user-seller",
@@ -961,6 +1001,52 @@ describe("association removal", () => {
     expect(result).toEqual({ ok: false, error: "active_assignments", openShipments: 2 });
     expect(fake.profileUpdates).toHaveLength(0);
     expect(fake.linkUpdateMany).toHaveLength(0);
+  });
+
+  it.each([
+    "PENDING",
+    "READY_FOR_PICKUP",
+    "ASSIGNED",
+    "ACCEPTED",
+    "ARRIVED_AT_PICKUP",
+    "PICKED_UP",
+    "IN_TRANSIT",
+    "OUT_FOR_DELIVERY",
+    "ARRIVED_AT_DESTINATION",
+  ])("refuses detach while a shipment is %s", async (status) => {
+    fake.profile = managedProfile();
+    fake.shipments = [{ status, assignments: [{ courierId: "courier-1", isActive: true }] }];
+    const result = await removeManagedCourierAssociation(
+      "vendor-1",
+      "user-seller",
+      "courier-1",
+      "Moving out of town",
+    );
+    expect(result).toEqual({ ok: false, error: "active_assignments", openShipments: 1 });
+    expect(fake.profileUpdates).toHaveLength(0);
+    expect(fake.linkUpdateMany).toHaveLength(0);
+    expect(fake.notifications).toHaveLength(0);
+  });
+
+  it("refuses detach whenever any active assignment exists, regardless of shipment status", async () => {
+    fake.profile = managedProfile();
+    fake.shipments = [
+      { status: "DELIVERED", assignments: [{ courierId: "courier-1", isActive: true }] },
+    ];
+    expect(
+      await removeManagedCourierAssociation("vendor-1", "user-seller", "courier-1", "r"),
+    ).toEqual({ ok: false, error: "active_assignments", openShipments: 1 });
+    expect(fake.profileUpdates).toHaveLength(0);
+  });
+
+  it("allows detach once the driver's assignment is no longer active", async () => {
+    fake.profile = managedProfile();
+    fake.shipments = [
+      { status: "DELIVERED", assignments: [{ courierId: "courier-1", isActive: false }] },
+    ];
+    expect(
+      await removeManagedCourierAssociation("vendor-1", "user-seller", "courier-1", "r"),
+    ).toEqual({ ok: true });
   });
 
   it("cannot detach an independent courier or another seller's driver", async () => {
@@ -1156,9 +1242,61 @@ describe("the owning seller's decision", () => {
       userId: "user-driver",
       titleKey: "delivery.notifications.courierApplicationRejected.title",
     });
+    expect(fake.notifications).toHaveLength(1);
     expect(fake.audits[0]).toMatchObject({
       action: "COURIER_REJECTED",
       metadata: { registrationSource: "SELLER_MANAGED" },
     });
+  });
+
+  it("deactivation notifies the driver once with the account decision", async () => {
+    fake.profile = managedProfile();
+    fake.link = pendingLink({ status: "ACTIVE" });
+    fake.application = { id: "application-1", documents: [] };
+
+    expect(
+      await setManagedCourierStatus("vendor-1", "user-seller", "courier-1", "DEACTIVATED"),
+    ).toEqual({ ok: true });
+    expect(fake.profileUpdates[0]).toMatchObject({
+      data: { status: "DEACTIVATED", deactivatedAt: expect.any(Date) },
+    });
+    expect(fake.notifications).toHaveLength(1);
+    expect(fake.notifications[0]).toMatchObject({
+      userId: "user-driver",
+      type: "courier_application_deactivated",
+      titleKey: "delivery.notifications.courierApplicationDeactivated.title",
+      bodyKey: "delivery.notifications.courierApplicationDeactivated.body",
+      dedupeKey: expect.stringMatching(/^courier-application:application-1:DEACTIVATED:\d+$/),
+      data: { applicationId: "application-1" },
+    });
+    expect(fake.audits[0]).toMatchObject({ action: "COURIER_DEACTIVATED" });
+  });
+
+  it("returning a driver to review notifies them once with the seller's note", async () => {
+    fake.profile = managedProfile();
+    fake.application = { id: "application-1", documents: [] };
+
+    expect(
+      await setManagedCourierStatus(
+        "vendor-1",
+        "user-seller",
+        "courier-1",
+        "PENDING",
+        "Please send a clearer NIDA photo",
+      ),
+    ).toEqual({ ok: true });
+    expect(fake.applicationUpdates[0]).toMatchObject({
+      data: { status: "PENDING_REVIEW", reviewNote: "Please send a clearer NIDA photo" },
+    });
+    expect(fake.notifications).toHaveLength(1);
+    expect(fake.notifications[0]).toMatchObject({
+      userId: "user-driver",
+      type: "courier_application_pending",
+      titleKey: "delivery.notifications.courierApplicationPending.title",
+      bodyKey: "delivery.notifications.courierApplicationPending.body",
+      dedupeKey: expect.stringMatching(/^courier-application:application-1:PENDING:\d+$/),
+      data: { applicationId: "application-1", note: "Please send a clearer NIDA photo" },
+    });
+    expect(fake.audits[0]).toMatchObject({ action: "COURIER_RESUBMISSION_REQUESTED" });
   });
 });

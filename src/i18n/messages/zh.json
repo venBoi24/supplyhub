@@ -3299,6 +3299,8 @@
       "approval_documents_not_ready": "批准前必须已提交司机的 NIDA 证件和自拍照。",
       "not_managed": "该配送员不是卖家管理的司机。",
       "active_assignments": "该司机仍有进行中的配送。请先完成或重新分配后再解除关联。",
+      "activationEmailFailed": "司机账户已创建，但激活邮件无法发送。邀请已保存——请在“我的司机”中使用“重发激活”重试。",
+      "activationEmailResendFailed": "激活邮件无法发送。邀请和激活链接仍已保存——请稍后重试发送。",
       "activation_invalid": "此激活链接已失效。请让你的卖家重新发送。",
       "cannot_claim_user": "该账户已属于其他卖家，无法被认领。",
       "not_activated": "司机尚未激活其账户。",
@@ -3435,6 +3437,14 @@
       "courierApplicationSuspended": {
         "title": "配送员账户已暂停",
         "body": "您的配送员账户已被暂停。账户恢复前不能接受配送邀请。"
+      },
+      "courierApplicationDeactivated": {
+        "title": "配送员账户已停用",
+        "body": "您的卖家已停用您的配送员账户。账户重新启用前，您不能接受配送邀请或接收新任务。"
+      },
+      "courierApplicationPending": {
+        "title": "司机账户已退回审核",
+        "body": "您的卖家已将您的司机账户退回审核。账户再次获批前，您不能接收新的配送任务。"
       },
       "courierApplicationResubmissionRequired": {
         "title": "您的申请需要修改",

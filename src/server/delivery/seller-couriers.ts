@@ -700,6 +700,7 @@ const OPEN_SHIPMENT_STATUSES = [
   "PICKED_UP",
   "IN_TRANSIT",
   "OUT_FOR_DELIVERY",
+  "ARRIVED_AT_DESTINATION",
 ] as const;
 
 /**
@@ -731,10 +732,17 @@ export async function removeManagedCourierAssociation(
     return { ok: false, error: "not_managed" };
   }
 
+  // Any live assignment blocks detachment, and so does an unfinished shipment the courier is
+  // still attached to — an arrival at the destination is part of the active delivery, not the end of it.
   const openShipments = await db.shipment.count({
     where: {
-      status: { in: [...OPEN_SHIPMENT_STATUSES] },
-      assignments: { some: { courierId, isActive: true } },
+      OR: [
+        {
+          status: { in: [...OPEN_SHIPMENT_STATUSES] },
+          assignments: { some: { courierId, isActive: true } },
+        },
+        { assignments: { some: { courierId, isActive: true } } },
+      ],
     },
   });
   if (openShipments > 0) return { ok: false, error: "active_assignments", openShipments };
@@ -944,13 +952,23 @@ export async function setManagedCourierStatus(
     });
   });
 
-  if (status === "APPROVED" || status === "REJECTED" || status === "SUSPENDED") {
+  if (
+    status === "APPROVED" ||
+    status === "REJECTED" ||
+    status === "SUSPENDED" ||
+    status === "DEACTIVATED" ||
+    status === "PENDING"
+  ) {
     const messageKey =
       status === "APPROVED"
         ? "courierApplicationApproved"
         : status === "REJECTED"
           ? "courierApplicationRejected"
-          : "courierApplicationSuspended";
+          : status === "SUSPENDED"
+            ? "courierApplicationSuspended"
+            : status === "DEACTIVATED"
+              ? "courierApplicationDeactivated"
+              : "courierApplicationPending";
     await notifyUser({
       userId: courier.userId,
       type: `courier_application_${status.toLowerCase()}`,

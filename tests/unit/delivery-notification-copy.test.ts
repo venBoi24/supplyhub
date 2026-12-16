@@ -21,6 +21,10 @@ const NEW_KEYS = [
   "delivery.notifications.preparationRequired.body",
   "delivery.notifications.assignmentWithdrawn.title",
   "delivery.notifications.assignmentWithdrawn.body",
+  "delivery.notifications.courierApplicationDeactivated.title",
+  "delivery.notifications.courierApplicationDeactivated.body",
+  "delivery.notifications.courierApplicationPending.title",
+  "delivery.notifications.courierApplicationPending.body",
 ];
 
 /**

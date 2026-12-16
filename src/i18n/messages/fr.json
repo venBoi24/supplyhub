@@ -3299,6 +3299,8 @@
       "approval_documents_not_ready": "Le document NIDA et le selfie du chauffeur doivent être déposés avant l'approbation.",
       "not_managed": "Ce livreur n'est pas un chauffeur géré par le vendeur.",
       "active_assignments": "Ce chauffeur a encore des livraisons en cours. Terminez-les ou réattribuez-les avant de retirer l'association.",
+      "activationEmailFailed": "Le compte chauffeur a été créé, mais l'e-mail d'activation n'a pas pu être envoyé. L'invitation est enregistrée — utilisez Renvoyer l'activation dans Mes chauffeurs pour réessayer.",
+      "activationEmailResendFailed": "L'e-mail d'activation n'a pas pu être envoyé. L'invitation et le lien d'activation sont toujours enregistrés — réessayez d'envoyer dans un instant.",
       "activation_invalid": "Ce lien d'activation n'est plus valide. Demandez à votre vendeur d'en envoyer un nouveau.",
       "cannot_claim_user": "Ce compte appartient déjà à un autre vendeur et ne peut pas être repris.",
       "not_activated": "Le chauffeur n'a pas encore activé son compte.",
@@ -3435,6 +3437,14 @@
       "courierApplicationSuspended": {
         "title": "Compte livreur suspendu",
         "body": "Votre compte livreur est suspendu. Vous ne pouvez pas accepter d’offres de livraison avant sa réactivation."
+      },
+      "courierApplicationDeactivated": {
+        "title": "Compte livreur désactivé",
+        "body": "Votre compte livreur a été désactivé par votre vendeur. Vous ne pouvez pas accepter d'offres de livraison ni recevoir de nouvelles missions avant sa réactivation."
+      },
+      "courierApplicationPending": {
+        "title": "Compte chauffeur renvoyé en revue",
+        "body": "Votre vendeur a renvoyé votre compte chauffeur en revue. Vous ne pouvez pas recevoir de nouvelles missions de livraison avant sa nouvelle approbation."
       },
       "courierApplicationResubmissionRequired": {
         "title": "Des modifications sont demandées sur votre candidature",

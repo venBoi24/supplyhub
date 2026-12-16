@@ -117,6 +117,44 @@ describe("account email delivery", () => {
     }
   });
 
+  it("sends a driver activation link with the seller and expiry copy", async () => {
+    useEnv();
+
+    const delivered = await deliverAccountEmail({
+      purpose: "driver-activation",
+      to: "driver@example.com",
+      token: "activation-token",
+      sellerName: "Synthetic Shop",
+      driverName: "Synthetic Driver",
+    });
+
+    expect(delivered).toBe(true);
+    expect(mocks.sendMail).toHaveBeenCalledWith(
+      expect.objectContaining({
+        to: "driver@example.com",
+        subject: "Synthetic Shop created your SupplyHub delivery account",
+        text: expect.stringContaining(
+          "https://supplyhub.example/courier/activate/activation-token",
+        ),
+      }),
+    );
+  });
+
+  it("returns false when the mail provider rejects the message", async () => {
+    useEnv();
+    mocks.sendMail.mockRejectedValue(new Error("SMTP down"));
+
+    const delivered = await deliverAccountEmail({
+      purpose: "driver-activation",
+      to: "driver@example.com",
+      token: "activation-token",
+      sellerName: "Synthetic Shop",
+      driverName: "Synthetic Driver",
+    });
+
+    expect(delivered).toBe(false);
+  });
+
   it("returns false without sending when production SMTP is unconfigured", async () => {
     useEnv({ SMTP_HOST: undefined, SMTP_USER: undefined, SMTP_PASSWORD: undefined });
 

@@ -1074,13 +1074,27 @@ export async function createManagedDriverAction(
     select: { name: true, companyName: true },
   });
 
-  await deliverAccountEmail({
-    purpose: "driver-activation",
-    to: result.email,
-    token: result.token,
-    sellerName: vendor?.companyName || vendor?.name || "",
-    driverName: parsed.data.legalName,
-  });
+  let delivered = false;
+  try {
+    delivered = await deliverAccountEmail({
+      purpose: "driver-activation",
+      to: result.email,
+      token: result.token,
+      sellerName: vendor?.companyName || vendor?.name || "",
+      driverName: parsed.data.legalName,
+    });
+  } catch {
+    delivered = false;
+  }
+  if (!delivered) {
+    logger.warn("seller.courier.activation_email_failed", {
+      vendorId,
+      courierId: result.courierId,
+      stage: "create",
+    });
+    revalidateDelivery();
+    return { status: "error", message: t("delivery.errors.activationEmailFailed") };
+  }
 
   revalidateDelivery();
   redirect("/vendor/couriers");
@@ -1108,13 +1122,27 @@ export async function resendDriverActivationAction(
     select: { name: true, companyName: true },
   });
 
-  await deliverAccountEmail({
-    purpose: "driver-activation",
-    to: result.email,
-    token: result.token,
-    sellerName: vendor?.companyName || vendor?.name || "",
-    driverName: result.driverName,
-  });
+  let delivered = false;
+  try {
+    delivered = await deliverAccountEmail({
+      purpose: "driver-activation",
+      to: result.email,
+      token: result.token,
+      sellerName: vendor?.companyName || vendor?.name || "",
+      driverName: result.driverName,
+    });
+  } catch {
+    delivered = false;
+  }
+  if (!delivered) {
+    logger.warn("seller.courier.activation_email_failed", {
+      vendorId,
+      courierId: parsed.data.courierId,
+      stage: "resend",
+    });
+    revalidateDelivery();
+    return { status: "error", message: t("delivery.errors.activationEmailResendFailed") };
+  }
 
   revalidateDelivery();
   return { status: "success", message: t("delivery.messages.activationResent") };
