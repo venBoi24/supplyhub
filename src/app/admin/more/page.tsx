@@ -5,6 +5,7 @@ import { PageShell } from "@/components/storefront/page-shell";
 import { Button } from "@/components/ui/button";
 import {
   Banknote,
+  Bell,
   ClipboardList,
   CreditCard,
   FolderTree,
@@ -28,6 +29,7 @@ export default async function AdminMorePage() {
   await requireAdmin();
 
   const items = [
+    { href: "/admin/notifications", labelKey: "admin.notifications.nav", icon: Bell },
     { href: "/admin/posts", labelKey: "admin.posts", icon: Package },
     { href: "/admin/categories", labelKey: "admin.departments", icon: FolderTree },
     { href: "/admin/delivery", labelKey: "admin.delivery", icon: Truck },

@@ -73,7 +73,7 @@ beforeEach(() => {
       shipmentNumber: "SHP-0001",
       order: { customerId: "user-buyer", orderNumber: "ORD-0001" },
       vendor: { ownerId: "user-seller" },
-      assignments: [{ courier: { userId: "user-courier" }, company: null }],
+      assignments: [{ courier: { userId: "user-courier" } }],
       deliveryFeeRecord: null,
     },
     confirmationCount: 0,

@@ -174,7 +174,10 @@
       "genericBody": "افتح طلباتك أو عمليات التوصيل لعرض أحدث حالة.",
       "unreadBadge": "جديد",
       "viewOrder": "عرض الطلب",
-      "viewDelivery": "تتبّع {number}"
+      "viewDelivery": "تتبّع {number}",
+      "detailTitle": "Notification",
+      "back": "Back to notifications",
+      "receivedAt": "Received {date} at {time}"
     },
     "signedIn": "تم تسجيل الدخول",
     "studioWorkspace": "مساحة عمل الاستوديو",
@@ -243,8 +246,7 @@
       "customer": "العميل",
       "vendor": "البائع",
       "admin": "المسؤول",
-      "courier": "مندوب التوصيل",
-      "deliveryCompany": "شركة التوصيل"
+      "courier": "مندوب التوصيل"
     },
     "nav": {
       "overview": "نظرة عامة",
@@ -694,6 +696,7 @@
     "errors": {
       "cartEmpty": "Cart Empty",
       "customerOnly": "Customer Only",
+      "failed": "We could not place your order. Please try again.",
       "orderGone": "Order Gone",
       "orderTransition": "Order Transition",
       "orderUpdateFailed": "Order Update Failed",
@@ -1959,6 +1962,43 @@
   },
   "admin": {
     "nav": "الإدارة",
+    "notifications": {
+      "allRead": "All read",
+      "back": "Back to notifications",
+      "bell": "Notifications",
+      "bellUnread": "Notifications, {count} unread",
+      "detailTitle": "Notification",
+      "emptyBody": "Nothing needs a decision right now.",
+      "emptyTitle": "Nothing has arrived yet",
+      "filterAll": "Everything",
+      "filterEmptyBody": "Choose Everything to see the rest of the inbox.",
+      "filterEmptyTitle": "No notifications in this filter",
+      "filtersAria": "Filter notifications",
+      "groupUnread": "{count} unread",
+      "groups": {
+        "catalog": "Catalog",
+        "deliveries": "Deliveries",
+        "drivers": "Drivers",
+        "other": "Other",
+        "sellers": "Sellers"
+      },
+      "heading": "Recent",
+      "intro": "Seller applications, courier decisions, delivery problems and catalog reviews, newest first.",
+      "markAll": "Mark all as read",
+      "nav": "Notifications",
+      "newBadge": "New",
+      "noJump": "This notice has no admin page of its own. Open the vendor, delivery or catalog queue instead.",
+      "openAria": "Open notification",
+      "openCourier": "Open the driver application",
+      "openProduct": "Open the catalog review queue",
+      "openShipment": "Open the delivery",
+      "openVendor": "Open the seller",
+      "receivedAt": "Received {date} at {time}",
+      "title": "Notifications",
+      "unreadCount": "{count} unread",
+      "viewAll": "Open inbox",
+      "whereToGo": "Where to go"
+    },
     "navDescription": "أقسام مسؤول SupplyHub.",
     "vendors": "البائعون",
     "more": "المزيد",
@@ -2293,8 +2333,7 @@
       "customer": "العميل",
       "vendor": "البائع",
       "admin": "المسؤول",
-      "courier": "مندوب التوصيل",
-      "deliveryCompany": "شركة التوصيل"
+      "courier": "مندوب التوصيل"
     },
     "delivery": "التوصيل",
     "openApplication": "فتح الطلب",
@@ -2587,9 +2626,6 @@
       "dashboard": "لوحة التحكم",
       "documents": "المستندات",
       "profile": "الملف الشخصي",
-      "company": "الشركة",
-      "drivers": "السائقون",
-      "vehicles": "المركبات",
       "courier": "مندوب التوصيل",
       "delivery": "التوصيل",
       "signIn": "تسجيل الدخول",
@@ -2621,7 +2657,6 @@
       "cancel": "إلغاء الشحنة",
       "city": "المدينة",
       "code": "رمز التوصيل",
-      "companyName": "اسم الشركة",
       "confirmDelivery": "تأكيد التوصيل",
       "countryCode": "رمز الدولة",
       "countryCodeHint": "رمز ISO من حرفين",
@@ -2815,9 +2850,6 @@
       "failureAttempts": "{count} محاولات فاشلة",
       "failedRetryNote": "تتطلب الشحنات الفاشلة إعادة إسناد من المسؤول قبل المحاولة مجددًا.",
       "noEligibleCouriers": "لا يوجد مندوب متاح لمنطقة التسليم هذه.",
-      "chooseCompany": "شركة التوصيل",
-      "chooseCompanyPlaceholder": "اختر شركة",
-      "assignCompany": "إسناد إلى شركة",
       "assignmentHistoryTitle": "سجل الإسناد",
       "assignmentHistoryEmpty": "لا توجد محاولات إسناد مندوب بعد.",
       "assignmentActive": "نشط",
@@ -2900,54 +2932,15 @@
       },
       "shelvesAria": "أرفف التوصيل"
     },
-    "company": {
-      "title": "شركة التوصيل",
-      "intro": "أدر سائقيك ومركباتك والشحنات المرسلة إلى شركتك.",
-      "pendingBody": "طلب شركتك بانتظار مراجعة المسؤول.",
-      "notApprovedBody": "لم تتم الموافقة على طلب شركتك. راجع الملاحظة أدناه وأعد الإرسال عند الجاهزية.",
-      "resubmit": "إرسال للمراجعة",
-      "registerTitle": "تسجيل شركة توصيل",
-      "registerIntro": "تُعتمد الشركات من قبل المسؤول ويمكنها خدمة عدة بائعين.",
-      "registerSubmit": "إرسال التسجيل",
-      "statsDrivers": "السائقون النشطون",
-      "statsVehicles": "المركبات النشطة",
-      "statsOffers": "العروض المفتوحة",
-      "statsActive": "التوصيلات النشطة",
-      "offersHeading": "العروض ({count})",
-      "noOffers": "لا توجد عروض بانتظار.",
-      "assignDriver": "تعيين سائق",
-      "chooseDriver": "السائق",
-      "chooseDriverPlaceholder": "اختر سائقًا",
-      "noActiveDrivers": "فعّل سائقًا قبل تعيين الشحنات.",
-      "shipmentsHeading": "الشحنات ({count})",
-      "noShipments": "لا توجد شحنات بعد.",
-      "driversTitle": "سائقو الشركة",
-      "driversIntro": "ادعُ مناديب مستقلين معتمدين وتحكم في من يمكنه التوصيل لشركتك.",
-      "inviteDriver": "دعوة سائق",
-      "inviteHint": "يمكن دعوة المناديب المستقلين المعتمدين فقط.",
-      "inviteSubmit": "إرسال الدعوة",
-      "noAvailableDrivers": "لا يوجد مناديب مستقلون متاحون للدعوة.",
-      "driverCount": "السائقون ({count})",
-      "noDrivers": "لا يوجد سائقون بعد.",
-      "vehiclesTitle": "مركبات الشركة",
-      "vehiclesIntro": "سجّل المركبات وعيّنها للسائقين النشطين.",
-      "addVehicle": "إضافة مركبة",
-      "addVehicleSubmit": "إضافة مركبة",
-      "vehicleCount": "المركبات ({count})",
-      "noVehicles": "لا توجد مركبات مسجلة.",
-      "noVehicleDriver": "لا يوجد سائق معيّن",
-      "unassignedDriver": "غير معيّن"
-    },
     "admin": {
       "title": "عمليات التوصيل",
-      "intro": "راجع طلبات المناديب والشركات، وتحقق من المستندات، وراقب كل شحنة.",
+      "intro": "راجع طلبات المناديب، وتحقق من المستندات، وراقب كل شحنة.",
       "expireOffers": "إنهاء العروض المتأخرة",
       "kpiActive": "الشحنات النشطة",
       "kpiDelivered": "تم التوصيل",
       "kpiFailed": "فشل أو أُعيد",
       "kpiPending": "مراجعات بانتظار",
       "courierQueue": "طلبات المناديب ({count})",
-      "companyQueue": "طلبات الشركات ({count})",
       "documentQueue": "مراجعة المستندات ({count})",
       "failedShipments": "الشحنات الفاشلة ({count})",
       "monitor": "مراقبة الشحنات ({count})",
@@ -3054,7 +3047,6 @@
       "driversCount": "{count} سائق",
       "verificationApplications": "التحقق والطلبات",
       "identityReviews": "مراجعات الهوية",
-      "companyApplications": "طلبات الشركات",
       "documentReviews": "مراجعات المستندات",
       "shipmentMonitoring": "مراقبة الشحنات",
       "inTransitActive": "في الطريق أو نشطة",
@@ -3297,12 +3289,6 @@
         "EXPIRED": "منتهي",
         "SKIPPED": "تم التخطي"
       },
-      "driver": {
-        "INVITED": "مدعو",
-        "ACTIVE": "نشط",
-        "SUSPENDED": "موقوف",
-        "REMOVED": "مُزال"
-      },
       "availability": {
         "OFFLINE": "غير متصل",
         "ONLINE": "متصل",
@@ -3318,8 +3304,7 @@
       },
       "provider": {
         "SUPPLYHUB_COURIER": "مندوب SupplyHub",
-        "SELLER": "توصيل البائع",
-        "EXTERNAL_COMPANY": "شركة توصيل"
+        "SELLER": "توصيل البائع"
       },
       "method": {
         "PICKUP": "الاستلام",
@@ -3348,7 +3333,6 @@
         "BUYER": "المشتري",
         "SELLER": "البائع",
         "COURIER": "المندوب",
-        "DELIVERY_COMPANY": "شركة التوصيل",
         "PLATFORM": "SupplyHub"
       }
     },
@@ -3363,8 +3347,6 @@
       "already_verified": "تم استخدام هذا الرمز بالفعل.",
       "approval_documents_not_approved": "الموافقة محظورة: {details}.",
       "assign_failed": "تعذر حفظ التعيين.",
-      "company_not_approved": "شركة التوصيل غير معتمدة.",
-      "company_not_found": "لم يتم العثور على شركة التوصيل.",
       "courier_is_independent": "هذا المندوب مستقل ولا يمكن للبائع ضمه.",
       "courier_is_managed": "هذا المندوب يديره بائع.",
       "courier_not_approved": "المندوب غير معتمد.",
@@ -3378,7 +3360,7 @@
       "invalid_content_type": "نوع الملف هذا غير مسموح.",
       "invalid_file_signature": "محتوى الملف لا يطابق نوعه.",
       "invalid_state": "هذا الإجراء غير متاح في الحالة الحالية.",
-      "invalid_target": "اختر مندوبًا أو شركة.",
+      "invalid_target": "اختر مندوبًا.",
       "invalid_transition": "تغيير الحالة هذا غير مسموح.",
       "mismatch": "السجلات غير متطابقة.",
       "no_active_assignment": "لا يوجد تعيين نشط.",
@@ -3444,7 +3426,6 @@
       "availabilityUpdated": "تم تحديث التوفر.",
       "courierUpdated": "تم تحديث المندوب.",
       "serviceAreaUpdated": "تم تحديث منطقة الخدمة.",
-      "companySubmitted": "تم إرسال الشركة للمراجعة.",
       "driverInvited": "تمت دعوة السائق.",
       "driverUpdated": "تم تحديث السائق.",
       "vehicleCreated": "تمت إضافة المركبة.",
@@ -3593,6 +3574,14 @@
       "matched": {
         "title": "وافق السائق على التوصيل",
         "body": "وافق السائق على استلام الشحنة {shipmentNumber}."
+      },
+      "preparationRequired": {
+        "title": "توصيل جديد بحاجة للتحضير",
+        "body": "الشحنة {shipmentNumber} الخاصة بالطلب {orderNumber} بحاجة إلى التحضير."
+      },
+      "assignmentWithdrawn": {
+        "title": "تم سحب التكليف",
+        "body": "تم سحب توصيل الشحنة {shipmentNumber} منك."
       },
       "noDriver": {
         "title": "لم يتم العثور على سائق",
@@ -4420,7 +4409,11 @@
         "emptyTitle": "لا إشعارات بعد",
         "emptyBody": "ستظهر هنا العروض وتحديثات التوصيل وقرارات الحساب.",
         "open": "افتح",
-        "readOnlyNote": "تحديد الإشعارات كمقروءة من مساحة المندوب غير متاح بعد. ستبقى العناصر غير المقروءة مميزة حتى ذلك الحين."
+        "detailTitle": "Notification",
+        "back": "Back to notifications",
+        "receivedAt": "Received {date} at {time}",
+        "continue": "Continue to {group}",
+        "whereToGo": "Where this goes"
       },
       "stages": {
         "aria": "مراحل التوصيل",

@@ -1,7 +1,7 @@
 import {
-  StudioNotificationsDropdown,
-  type StudioNotificationItem,
-} from "@/components/vendor/studio-notifications-dropdown";
+  NotificationInboxDropdown,
+  type NotificationInboxItem,
+} from "@/components/notifications/notification-inbox-dropdown";
 import {
   countUnreadAccountNotifications,
   listAccountNotifications,
@@ -14,6 +14,9 @@ import {
 import { getServerI18n } from "@/i18n/server";
 import { getSessionActor } from "@/server/auth/session";
 import { Skeleton } from "@/components/ui/skeleton";
+
+/** The seller's notices are settled by the route that already authorises this studio. */
+const READ_ENDPOINT = "/api/vendor/notifications/read";
 
 /**
  * Reads what the seller's inbox holds and turns it into display strings, so the dropdown itself is a plain
@@ -38,7 +41,7 @@ export async function StudioNotificationsMenu({ previewCount }: { previewCount?:
   ]);
 
   const now = new Date();
-  const items: StudioNotificationItem[] = rows.map((row) => {
+  const items: NotificationInboxItem[] = rows.map((row) => {
     const group = studioNotificationGroup(row.type);
     const groupLabel = t(`studio.notifications.groups.${group}`);
     const { title, body } = studioNotificationMessage(t, row, groupLabel);
@@ -57,9 +60,11 @@ export async function StudioNotificationsMenu({ previewCount }: { previewCount?:
   });
 
   return (
-    <StudioNotificationsDropdown
+    <NotificationInboxDropdown
       unread={unread}
       items={items}
+      readEndpoint={READ_ENDPOINT}
+      viewAllHref="/vendor/notifications"
       labels={{
         aria:
           unread > 0

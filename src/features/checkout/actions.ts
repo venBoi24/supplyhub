@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
-import { firstFieldErrors, formValue, type FormState } from "@/features/identity/form-state";
+import { firstFieldErrors, submittedValues, type FormState } from "@/features/identity/form-state";
 import { getServerI18n } from "@/i18n/server";
 import { getServerEnv } from "@/lib/config/env";
 import { logger } from "@/lib/logging/logger";
@@ -14,7 +14,7 @@ import { AUTH_RATE_LIMITS } from "@/server/security/auth-rate-limits";
 import { consumeRateLimit } from "@/server/security/rate-limit";
 
 import { CheckoutError, placeOrder, releaseExpiredReservations } from "./service";
-import { createCheckoutAddressSchema } from "./validation";
+import { CHECKOUT_PRESERVED_FIELDS, createCheckoutAddressSchema } from "./validation";
 
 export async function placeOrderAction(
   _previousState: FormState,
@@ -22,6 +22,7 @@ export async function placeOrderAction(
 ): Promise<FormState> {
   const actor = await getSessionActor();
   const { t } = await getServerI18n();
+  const values = submittedValues(formData, CHECKOUT_PRESERVED_FIELDS);
 
   if (!actor) {
     redirect("/sign-in?next=%2Fcheckout");
@@ -31,6 +32,7 @@ export async function placeOrderAction(
     return {
       status: "error",
       message: t("checkout.errors.customerOnly"),
+      values,
     };
   }
 
@@ -38,26 +40,14 @@ export async function placeOrderAction(
     return {
       status: "error",
       message: t("checkout.errors.rateLimited"),
+      values,
     };
   }
 
-  const parsed = createCheckoutAddressSchema(t).safeParse({
-    recipientName: formValue(formData, "recipientName"),
-    contactEmail: formValue(formData, "contactEmail"),
-    contactPhone: formValue(formData, "contactPhone"),
-    addressLine1: formValue(formData, "addressLine1"),
-    addressLine2: formValue(formData, "addressLine2"),
-    city: formValue(formData, "city"),
-    region: formValue(formData, "region"),
-    postalCode: formValue(formData, "postalCode"),
-    countryCode: formValue(formData, "countryCode"),
-    deliveryMethod: formValue(formData, "deliveryMethod"),
-    customerLatitude: formValue(formData, "customerLatitude"),
-    customerLongitude: formValue(formData, "customerLongitude"),
-  });
+  const parsed = createCheckoutAddressSchema(t).safeParse(values);
 
   if (!parsed.success) {
-    return { status: "error", fieldErrors: firstFieldErrors(parsed.error) };
+    return { status: "error", fieldErrors: firstFieldErrors(parsed.error), values };
   }
 
   const database = getDatabase();
@@ -67,8 +57,11 @@ export async function placeOrderAction(
   });
 
   if (!cart) {
-    return { status: "error", message: t("checkout.errors.cartEmpty") };
+    return { status: "error", message: t("checkout.errors.cartEmpty"), values };
   }
+
+  let placedOrderNumber: string;
+  let vendorCount: number;
 
   try {
     await releaseExpiredReservations(database);
@@ -79,14 +72,8 @@ export async function placeOrderAction(
       address: parsed.data,
       reservationMinutes: getServerEnv().CHECKOUT_RESERVATION_MINUTES,
     });
-
-    logger.info("checkout.completed", {
-      actorId: actor.id,
-      orderNumber: placed.orderNumber,
-      vendorCount: placed.vendorCount,
-    });
-    revalidatePath("/", "layout");
-    redirect(`/orders/${placed.orderNumber}?placed=1`);
+    placedOrderNumber = placed.orderNumber;
+    vendorCount = placed.vendorCount;
   } catch (error) {
     if (error instanceof CheckoutError) {
       revalidatePath("/cart");
@@ -94,9 +81,25 @@ export async function placeOrderAction(
         status: "error",
         message:
           error.details.length > 0 ? `${error.message} ${error.details.join(" ")}` : error.message,
+        values,
       };
     }
 
-    throw error;
+    // An unexpected API or database failure must still hand the buyer's answers back instead of
+    // throwing away the form, and the internal error text never reaches the client.
+    logger.error("checkout.failed", {
+      actorId: actor.id,
+      errorName: error instanceof Error ? error.name : "unknown",
+    });
+    revalidatePath("/cart");
+    return { status: "error", message: t("checkout.errors.failed"), values };
   }
+
+  logger.info("checkout.completed", {
+    actorId: actor.id,
+    orderNumber: placedOrderNumber,
+    vendorCount,
+  });
+  revalidatePath("/", "layout");
+  redirect(`/orders/${placedOrderNumber}?placed=1`);
 }

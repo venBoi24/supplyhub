@@ -20,12 +20,11 @@ import { getServerI18n } from "@/i18n/server";
 import { requireActor } from "@/server/auth/guards";
 import type { UserRole } from "@/generated/prisma/enums";
 
-const ROLE_LABEL_KEYS: Record<UserRole, string> = {
+const ROLE_LABEL_KEYS: Partial<Record<UserRole, string>> = {
   CUSTOMER: "account.role.customer",
   VENDOR: "account.role.vendor",
   ADMIN: "account.role.admin",
   COURIER: "account.role.courier",
-  DELIVERY_COMPANY: "account.role.deliveryCompany",
 };
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -201,7 +200,9 @@ async function SettingsContent() {
         <dl className="space-y-3 text-sm">
           <div className="flex flex-wrap items-baseline justify-between gap-3">
             <dt className="text-muted-foreground">{t("account.accountTypeLabel")}</dt>
-            <dd className="font-medium">{t(ROLE_LABEL_KEYS[profile.role])}</dd>
+            <dd className="font-medium">
+              {t(ROLE_LABEL_KEYS[profile.role] ?? "account.role.customer")}
+            </dd>
           </div>
           <div className="flex flex-wrap items-baseline justify-between gap-3">
             <dt className="text-muted-foreground">{t("account.memberSinceLabel")}</dt>

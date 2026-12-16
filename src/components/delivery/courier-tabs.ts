@@ -1,7 +1,5 @@
 import {
   Bell,
-  Building2,
-  Car,
   Gauge,
   Inbox,
   LayoutDashboard,
@@ -9,7 +7,6 @@ import {
   Package,
   Settings,
   Star,
-  Users,
   Wallet,
   type LucideIcon,
 } from "lucide-react";
@@ -24,8 +21,7 @@ import type { UserRole } from "@/generated/prisma/enums";
  * shows the five it can fit in the dock and reaches the rest through the pages they belong to — offers
  * from the delivery tab strip, performance/reviews/notifications from their own pages and the dashboard.
  *
- * Two role lists, not one filtered at render time: an independent courier and a delivery company see
- * different destinations, and neither ever receives the other's entries.
+ * The list belongs to the courier workspace alone; any other role receives no delivery navigation.
  */
 export interface CourierTab {
   href: string;
@@ -97,26 +93,9 @@ export const courierDockTabs: readonly CourierTab[] = [
   destinations.settings,
 ];
 
-export const deliveryCompanyTabs: readonly CourierTab[] = [
-  { href: "/courier/company", labelKey: "delivery.nav.company", icon: Building2, exact: true },
-  { href: "/courier/company/drivers", labelKey: "delivery.nav.drivers", icon: Users },
-  { href: "/courier/company/vehicles", labelKey: "delivery.nav.vehicles", icon: Car },
-];
-
-/** The phone bar: a courier gets the five-cell dock, a company its three console pages. */
+/** The phone bar. Any role other than a courier receives no delivery navigation at all. */
 export function courierTabsForRole(role: UserRole | null | undefined): readonly CourierTab[] {
-  if (role === "COURIER") return courierDockTabs;
-  if (role === "DELIVERY_COMPANY") return deliveryCompanyTabs;
-  return [];
-}
-
-/** The desktop rail. A delivery company keeps its existing console chrome instead of this rail. */
-export function courierSidebarTabsForRole(
-  role: UserRole | null | undefined,
-): readonly CourierTab[] {
-  if (role === "COURIER") return courierSidebarTabs;
-  if (role === "DELIVERY_COMPANY") return deliveryCompanyTabs;
-  return [];
+  return role === "COURIER" ? courierDockTabs : [];
 }
 
 export function isCourierTabActive(pathname: string, tab: CourierTab): boolean {

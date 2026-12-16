@@ -103,9 +103,6 @@ describe("getPostSignInDestination", () => {
         "approved",
       ),
     ).toBe("/courier");
-    expect(getPostSignInDestination("/courier/company", "COURIER", null, true, "approved")).toBe(
-      "/courier",
-    );
   });
 
   it("routes a draft delivery applicant into the application completion flow", () => {

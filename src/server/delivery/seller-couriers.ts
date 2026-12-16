@@ -274,7 +274,6 @@ export async function createManagedDriverAccount(
       await tx.courierDocument.createMany({
         data: prepared.map((document) => ({
           courierApplicationId: application.id,
-          companyId: null,
           type: document.type,
           storageKey: document.storageKey,
           contentType: document.contentType,
@@ -752,11 +751,6 @@ export async function removeManagedCourierAssociation(
       data: { status: "REMOVED", removedAt, removedById: actorId, removalReason: reason },
     });
 
-    await tx.deliveryCompanyDriver.updateMany({
-      where: { courierId, status: "ACTIVE" },
-      data: { status: "REMOVED", removedAt },
-    });
-
     await auditDelivery(tx, {
       actorId,
       action: "COURIER_ASSOCIATION_REMOVED",
@@ -930,13 +924,6 @@ export async function setManagedCourierStatus(
 
     if (status === "APPROVED" && application) {
       await stampSellerManagedDocuments(tx, application.id, actorId, now);
-    }
-
-    if (status !== "APPROVED") {
-      await tx.deliveryCompanyDriver.updateMany({
-        where: { courierId, status: "ACTIVE" },
-        data: { status: "REMOVED", removedAt: now },
-      });
     }
 
     await auditDelivery(tx, {

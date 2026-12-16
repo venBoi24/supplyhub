@@ -49,9 +49,8 @@ export async function acceptLegalDocumentsAction(
   const { role, controls } = acceptance;
 
   if (!role) {
-    // An administrator acts for the platform rather than as a party to it, and a delivery company is a
-    // counterparty whose drivers accept individually, so neither gets a control here and nobody is
-    // accepted on their behalf (§14 R5).
+    // An administrator acts for the platform rather than as a party to it, so no control is offered
+    // here and nobody is accepted on the platform's behalf (§14 R5).
     return { status: "error", message: t("legal.acceptUnsupportedCapacity") };
   }
 

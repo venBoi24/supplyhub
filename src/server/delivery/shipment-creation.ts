@@ -11,12 +11,26 @@ import type {
 import { centsToDecimalString, decimalToCents } from "@/features/catalog/money";
 import { logger } from "@/lib/logging/logger";
 import { auditDelivery } from "@/server/delivery/audit";
+import { notifyMany } from "@/server/delivery/notifications";
 
 type Db = Prisma.TransactionClient | PrismaClient;
+
+/** A shipment this call actually wrote, with the shop owner who has to prepare it. */
+export interface CreatedShipment {
+  id: string;
+  shipmentNumber: string;
+  orderNumber: string;
+  vendorOwnerId: string;
+}
 
 export interface ShipmentCreationResult {
   created: number;
   skipped: number;
+  /**
+   * Only the rows created by this call. A replayed webhook gets an empty list, so a caller that notifies
+   * from this field can never repeat a notice for a shipment that already existed.
+   */
+  createdShipments: CreatedShipment[];
 }
 
 /** Build a unique, human-readable shipment number (<= 32 chars). */
@@ -109,6 +123,7 @@ export async function createShipmentsForOrder(
             select: {
               id: true,
               name: true,
+              ownerId: true,
               contactPhone: true,
               city: true,
               street: true,
@@ -123,9 +138,9 @@ export async function createShipmentsForOrder(
     },
   });
 
-  if (!order) return { created: 0, skipped: 0 };
+  if (!order) return { created: 0, skipped: 0, createdShipments: [] };
   if (order.status !== "PAID" && order.status !== "PROCESSING" && order.status !== "SHIPPED") {
-    return { created: 0, skipped: 0 };
+    return { created: 0, skipped: 0, createdShipments: [] };
   }
 
   const shippingCents = decimalToCents(order.shippingTotal);
@@ -138,6 +153,7 @@ export async function createShipmentsForOrder(
 
   let created = 0;
   let skipped = 0;
+  const createdShipments: CreatedShipment[] = [];
 
   for (const [index, vendorOrder] of order.vendorOrders.entries()) {
     const existing = await db.shipment.findUnique({
@@ -209,6 +225,12 @@ export async function createShipmentsForOrder(
       });
 
       created += 1;
+      createdShipments.push({
+        id: shipment.id,
+        shipmentNumber: shipment.shipmentNumber,
+        orderNumber: order.orderNumber,
+        vendorOwnerId: vendor.ownerId,
+      });
     } catch (error) {
       // A concurrent creator won the unique constraint; treat as already created.
       if (isUniqueViolation(error)) {
@@ -223,7 +245,31 @@ export async function createShipmentsForOrder(
     logger.info("shipments.created", { orderId, orderNumber: order.orderNumber, created, skipped });
   }
 
-  return { created, skipped };
+  return { created, skipped, createdShipments };
+}
+
+/**
+ * Tell each shop that a shipment it now has to prepare exists.
+ *
+ * This is a post-commit step, so it is handed the rows `createShipmentsForOrder` reported rather than
+ * reading them back: `notifyUser` writes on the root client, and a notice issued inside the payment
+ * transaction would either abort that transaction on a bad insert or escape it and describe work that a
+ * rollback could still undo. A replayed success webhook creates nothing, so it notifies nothing; the
+ * dedupe key covers the case where a retry reaches the same shipment from a different caller.
+ */
+export async function notifyShipmentPreparation(
+  shipments: readonly CreatedShipment[],
+): Promise<void> {
+  await notifyMany(
+    shipments.map((shipment) => ({
+      userId: shipment.vendorOwnerId,
+      type: "shipment.preparation_required",
+      titleKey: "delivery.notifications.preparationRequired.title",
+      bodyKey: "delivery.notifications.preparationRequired.body",
+      dedupeKey: `shipment:${shipment.id}:preparation:${shipment.vendorOwnerId}`,
+      data: { shipmentNumber: shipment.shipmentNumber, orderNumber: shipment.orderNumber },
+    })),
+  );
 }
 
 function isUniqueViolation(error: unknown): boolean {

@@ -58,6 +58,26 @@ export type CourierNotificationSection<T> = {
 };
 
 /**
+ * Where a notice of each group honestly lands inside the courier's own workspace. The inbox row and the
+ * notification's own page read this one map, so a group can never point at two different screens.
+ */
+export const COURIER_GROUP_DESTINATIONS: Record<CourierNotificationGroup, string> = {
+  offers: "/courier/offers",
+  deliveries: "/courier/deliveries",
+  account: "/courier/settings/verification",
+  support: "/courier/settings/issues",
+  other: "/courier/support",
+};
+
+/**
+ * The dictionary key that names a group in the courier's own copy. Both the inbox section heading and the
+ * notification's own page ask for the same string, so a group is never labelled two different ways.
+ */
+export function courierGroupLabelKey(group: CourierNotificationGroup): string {
+  return `delivery.courierApp.notifications.group${group.charAt(0).toUpperCase()}${group.slice(1)}`;
+}
+
+/**
  * Sections in table order, empty ones dropped, rows kept in the newest-first order the query returned.
  * Pure so the grouping and the unread counts can be pinned without a database.
  */

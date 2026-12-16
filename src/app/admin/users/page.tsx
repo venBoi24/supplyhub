@@ -30,13 +30,14 @@ export async function generateMetadata(): Promise<Metadata> {
 
 const roles = ["CUSTOMER", "VENDOR", "ADMIN"] as const satisfies readonly UserRole[];
 const statuses = ["ACTIVE", "SUSPENDED"] as const satisfies readonly UserStatus[];
-const roleLabelKeys: Record<UserRole, string> = {
+const roleLabelKeys: Partial<Record<UserRole, string>> = {
   CUSTOMER: "admin.role.customer",
   VENDOR: "admin.role.vendor",
   ADMIN: "admin.role.admin",
   COURIER: "admin.role.courier",
-  DELIVERY_COMPANY: "admin.role.deliveryCompany",
 };
+/** A row whose role the platform no longer issues is listed as an ordinary account. */
+const roleLabelKey = (role: UserRole) => roleLabelKeys[role] ?? "admin.role.customer";
 const statusLabelKeys: Record<UserStatus, string> = {
   ACTIVE: "admin.status.active",
   SUSPENDED: "admin.suspended",
@@ -110,7 +111,7 @@ async function UsersContent({
             <option value="">{t("admin.allRoles")}</option>
             {roles.map((value) => (
               <option key={value} value={value}>
-                {t(roleLabelKeys[value])}
+                {t(roleLabelKey(value))}
               </option>
             ))}
           </Select>
@@ -140,7 +141,7 @@ async function UsersContent({
               </div>
               <div className="flex shrink-0 flex-col items-end gap-1 text-xs">
                 <span className="rounded-md bg-surface-muted px-2 py-1">
-                  {t(roleLabelKeys[user.role])}
+                  {t(roleLabelKey(user.role))}
                 </span>
                 <span className="rounded-md bg-surface-muted px-2 py-1">
                   {t(statusLabelKeys[user.status])}
@@ -227,7 +228,7 @@ async function UsersContent({
                   <p className="font-medium">{user.name}</p>
                   <p className="mt-1 text-xs break-words text-muted-foreground">{user.email}</p>
                 </td>
-                <td className="p-4">{t(roleLabelKeys[user.role])}</td>
+                <td className="p-4">{t(roleLabelKey(user.role))}</td>
                 <td className="p-4">{t(statusLabelKeys[user.status])}</td>
                 <td className="p-4">
                   {user.emailVerifiedAt ? formatDate(user.emailVerifiedAt) : t("admin.notVerified")}

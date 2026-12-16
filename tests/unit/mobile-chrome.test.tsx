@@ -50,6 +50,12 @@ vi.mock("@/components/delivery/courier-workspace-header", () => ({
 vi.mock("@/components/delivery/courier-sidebar-status", () => ({
   CourierSidebarStatus: () => null,
 }));
+// The unread badge counts the inbox, so it is chrome that reads a session this suite does not own. It keeps
+// a marker because the shell is also what proves a courier's phone header has a notification slot at all.
+vi.mock("@/components/delivery/courier-notification-bell", () => ({
+  CourierNotificationBell: () => <span data-courier-bell={true} />,
+  CourierNotificationBellSkeleton: () => null,
+}));
 // Both are async Server Components that read the session and the inbox; the chrome suite only needs to
 // know the bell sits in the header slot.
 vi.mock("@/components/vendor/studio-notifications", () => ({
@@ -71,7 +77,6 @@ vi.mock("@/components/vendors/vendor-status-badge", () => ({
   VendorStatusBadge: ({ status }: { status: string }) => <span>{status}</span>,
 }));
 
-import DeliveryRoleLayout from "@/app/(courier)/courier/layout";
 import { AccountNav } from "@/components/account/account-nav";
 import { CourierApplicationShell } from "@/components/delivery/courier-application-shell";
 import { CourierBottomNav } from "@/components/delivery/courier-bottom-nav";
@@ -106,7 +111,6 @@ const sharedConsumers: Record<string, string> = {
   studioDock: read("src/components/vendor/studio-bottom-nav.tsx"),
   courierShell: read("src/components/delivery/courier-workspace-shell.tsx"),
   courierApplicationShell: read("src/components/delivery/courier-application-shell.tsx"),
-  courierCompanyShell: read("src/app/(courier)/courier/layout.tsx"),
   courierDock: read("src/components/delivery/courier-bottom-nav.tsx"),
   adminHeader: read("src/components/admin/admin-header.tsx"),
   adminDock: read("src/components/admin/admin-bottom-nav.tsx"),
@@ -201,7 +205,6 @@ describe("the shared mobile chrome", () => {
       ["account", read("src/app/(storefront)/account/layout.tsx")],
       ["studio", sharedConsumers.studioShell],
       ["courier", sharedConsumers.courierShell],
-      ["courier company", sharedConsumers.courierCompanyShell],
       ["admin", read("src/app/admin/layout.tsx")],
     ] as const) {
       expect(source, name).toMatch(/\.(?:\w+-)*(?:bottom-nav|bar)-clearance|"[^"]*clearance/);
@@ -455,17 +458,6 @@ describe("the seller's bars", () => {
 });
 
 describe("the courier's bars", () => {
-  async function companyShell() {
-    route.path = "/courier/company";
-    actor.value = {
-      id: "u1",
-      name: "Ada Otieno",
-      email: "ada@example.test",
-      role: UserRole.DELIVERY_COMPANY,
-    };
-    await renderServer(Promise.resolve(DeliveryRoleLayout({ children: <div /> })));
-  }
-
   async function workspaceShell(path = "/courier") {
     route.path = path;
     actor.value = {
@@ -484,27 +476,6 @@ describe("the courier's bars", () => {
     );
   }
 
-  it("keeps the company console row on the shared chrome", async () => {
-    await companyShell();
-
-    const header = document.querySelector("header")?.className ?? "";
-    expect(header).not.toMatch(/(^|\s)(sticky|fixed)(\s|$)/);
-    expect(header).toContain("lg:sticky");
-    expect(header).toContain("lg:bg-surface");
-
-    const panel = document.querySelector(".mobile-chrome-panel");
-    expect(panel).not.toBeNull();
-    expect(panel?.className).toContain("bg-primary/80");
-    expect(screen.getByRole("link", { name: "SupplyHub home" })).not.toBeNull();
-    expect(screen.getByRole("button", { name: "Sign out" })).not.toBeNull();
-    expect(screen.getByRole("button", { name: "Choose language" })).not.toBeNull();
-
-    // The desktop strip is still mounted — it is hidden below `lg`, not removed, so the tablet/desktop
-    // destination list is the same component it always was.
-    expect(document.querySelectorAll('nav[aria-label="Delivery navigation"]')).toHaveLength(2);
-    expect(document.querySelector("main")?.className).toContain("courier-bottom-nav-clearance");
-  });
-
   it("frames the approved courier workspace with a nine-item sidebar, mobile header and a five-cell dock", async () => {
     await workspaceShell("/courier");
 
@@ -515,6 +486,8 @@ describe("the courier's bars", () => {
     expect(within(header).getByRole("link", { name: "SupplyHub home" })).not.toBeNull();
     expect(within(header).getByRole("button", { name: "Sign out" })).not.toBeNull();
     expect(within(header).getByRole("button", { name: "Choose language" })).not.toBeNull();
+    // The phone row keeps a notification slot, which is where the unread badge lives.
+    expect(header.querySelector("[data-courier-bell]")).not.toBeNull();
 
     // Desktop lists all nine destinations; the phone dock keeps the approved five below `lg`.
     const sidebar = document.querySelector("aside nav");
@@ -579,15 +552,6 @@ describe("the courier's bars", () => {
     ]) {
       expect(hrefs).not.toContain(hidden);
     }
-  });
-
-  it("gives a delivery company its own list instead", async () => {
-    await companyShell();
-    expect(dockHrefs(findDock("courier"))).toEqual([
-      "/courier/company",
-      "/courier/company/drivers",
-      "/courier/company/vehicles",
-    ]);
   });
 
   it("renders no delivery dock for a role that has no delivery work", () => {

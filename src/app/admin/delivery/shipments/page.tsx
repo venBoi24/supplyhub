@@ -114,7 +114,7 @@ function ShipmentRow({
   formatDate: ServerI18n["formatDate"];
 }) {
   const assignment = shipment.assignments[0] ?? null;
-  const carrier = assignment?.courier?.legalName ?? assignment?.company?.name ?? null;
+  const carrier = assignment?.courier?.legalName ?? null;
 
   const stamp =
     shipment.status === "DELIVERED"

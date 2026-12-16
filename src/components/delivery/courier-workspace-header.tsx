@@ -1,11 +1,13 @@
-import { Bell } from "lucide-react";
 import Link from "next/link";
 
 import { CourierBreadcrumb } from "@/components/delivery/courier-breadcrumb";
+import {
+  CourierNotificationBell,
+  courierUnreadCount,
+} from "@/components/delivery/courier-notification-bell";
 import { courierHeaderInitials } from "@/components/delivery/courier-ui";
 import { LanguageSwitcher } from "@/i18n/language-switcher";
 import { getServerI18n } from "@/i18n/server";
-import { countUnreadAccountNotifications } from "@/features/account/notifications";
 import { getCourierProfileByUser } from "@/server/delivery/queries";
 import { cn } from "@/lib/utils/cn";
 
@@ -37,7 +39,7 @@ export async function CourierWorkspaceHeader({
   const [{ t }, profile, unread] = await Promise.all([
     getServerI18n(),
     getCourierProfileByUser(actor.id),
-    countUnreadAccountNotifications(actor.id),
+    courierUnreadCount(actor.id),
   ]);
   const availability = profile?.availability ?? "OFFLINE";
   const dot = STATUS_DOT[availability] ?? STATUS_DOT.OFFLINE;
@@ -57,25 +59,11 @@ export async function CourierWorkspaceHeader({
             {t(`delivery.statuses.availability.${availability}`)}
           </Link>
 
-          <Link
-            href="/courier/notifications"
-            aria-label={
-              unread > 0
-                ? t("delivery.nav.notificationsUnread", { count: unread })
-                : t("delivery.nav.notifications")
-            }
-            className="relative inline-flex size-9 items-center justify-center rounded-md border border-border/70 bg-surface transition-colors hover:border-border-strong focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-          >
-            <Bell className="size-4" aria-hidden="true" />
-            {unread > 0 ? (
-              <span
-                aria-hidden="true"
-                className="absolute -top-1 -right-1 grid min-w-[1.125rem] place-items-center rounded-full bg-accent px-1 py-0.5 text-[0.625rem] leading-none font-semibold text-accent-foreground tabular-nums"
-              >
-                {unread > 99 ? "99+" : unread}
-              </span>
-            ) : null}
-          </Link>
+          <CourierNotificationBell
+            userId={actor.id}
+            unread={unread}
+            className="bg-surface hover:border-border-strong"
+          />
 
           <LanguageSwitcher compact />
 

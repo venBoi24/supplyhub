@@ -4,9 +4,7 @@ import {
   activeCourierTab,
   courierDockTabs,
   courierSidebarTabs,
-  courierSidebarTabsForRole,
   courierTabsForRole,
-  deliveryCompanyTabs,
   isCourierTabActive,
 } from "@/components/delivery/courier-tabs";
 import {
@@ -67,10 +65,11 @@ describe("courier navigation map", () => {
     }
   });
 
-  it("gives a delivery company its own three-page console", () => {
-    expect(courierSidebarTabsForRole("DELIVERY_COMPANY")).toBe(deliveryCompanyTabs);
-    expect(courierTabsForRole("DELIVERY_COMPANY")).toBe(deliveryCompanyTabs);
-    expect(courierTabsForRole("CUSTOMER")).toEqual([]);
+  it("gives delivery navigation to a courier and nothing to any other role", () => {
+    for (const role of ["CUSTOMER", "VENDOR", "ADMIN"] as const) {
+      expect(courierTabsForRole(role)).toEqual([]);
+    }
+    expect(courierTabsForRole("COURIER")).toBe(courierDockTabs);
   });
 
   it("marks only the owning destination active and picks the longest prefix for the breadcrumb", () => {

@@ -96,7 +96,7 @@ phase requirements live in `docs/`. Read `docs/07-development-phases.md` and
   a `shipment.no_driver` notice plus a `matching_exhausted` audit entry. The seller never picks
   an independent driver: `offerAssignment({ sellerInitiated: true })` refuses
   `SUPPLYHUB_COURIER` shipments and non-owned couriers, and the vendor page only offers the
-  seller's own managed delivery persons (plus delivery companies on `SELLER` shipments).
+  seller's own managed delivery persons, plus the independent pool on `SELLER` shipments.
   Self-pickup/seller-delivered shipments never enter matching. The countdown components only
   display the server clock; never let a browser decide that an offer stands. Advancement is not
   tied to any open tab: `instrumentation.ts` starts an in-process sweeper

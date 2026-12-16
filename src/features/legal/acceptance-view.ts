@@ -99,8 +99,8 @@ async function acceptedKeys(subjectReference: string, role: LegalActorRole): Pro
 
 /**
  * The view for a signed-in person, in the capacity their own account actually holds. An account type no
- * drafted document binds — an administrator, a delivery company — gets `supported: false` rather than a
- * control it has no business seeing.
+ * drafted document binds — an administrator — gets `supported: false` rather than a control it has no
+ * business seeing.
  */
 export async function legalAcceptanceView(
   actor: Pick<Actor, "id" | "role">,

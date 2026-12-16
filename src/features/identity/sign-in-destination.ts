@@ -1,5 +1,5 @@
 import type { CourierLifecycle } from "@/features/delivery/courier-status";
-import type { VendorStatus } from "@/generated/prisma/enums";
+import type { UserRole, VendorStatus } from "@/generated/prisma/enums";
 import { safeNextPath } from "@/lib/security/safe-redirect";
 
 function pathnameOf(path: string): string {
@@ -11,7 +11,6 @@ function isCourierWorkspacePath(path: string): boolean {
   const pathname = pathnameOf(path);
   if (pathname !== "/courier" && !pathname.startsWith("/courier/")) return false;
   if (pathname === "/courier/register" || pathname.startsWith("/courier/register/")) return false;
-  if (pathname === "/courier/company" || pathname.startsWith("/courier/company/")) return false;
   return true;
 }
 
@@ -61,7 +60,7 @@ function courierDestination(
 
 export function getPostSignInDestination(
   nextPath: string | undefined,
-  role: "CUSTOMER" | "VENDOR" | "ADMIN" | "COURIER" | "DELIVERY_COMPANY" | null | undefined,
+  role: UserRole | null | undefined,
   vendorStatus: VendorStatus | null | undefined,
   hasCourierProfile = false,
   courierLifecycle?: CourierLifecycle | null,
@@ -78,16 +77,6 @@ export function getPostSignInDestination(
 
   if (role === "COURIER") {
     return courierDestination(nextPath, courierLifecycle);
-  }
-
-  if (role === "DELIVERY_COMPANY") {
-    if (nextPath) {
-      const safe = safeNextPath(nextPath, "/courier/company");
-      if (safe.startsWith("/courier/company")) {
-        return safe;
-      }
-    }
-    return "/courier/company";
   }
 
   // An approved delivery person belongs in the courier workspace even when the role column is
@@ -143,7 +132,7 @@ export function getPostSignInDestination(
 export function getSocialSignInDestination(input: {
   intentRole?: string | null;
   nextPath?: string | null;
-  role: "CUSTOMER" | "VENDOR" | "ADMIN" | "COURIER" | "DELIVERY_COMPANY" | null | undefined;
+  role: UserRole | null | undefined;
   vendorStatus?: VendorStatus | null;
   hasVendor?: boolean;
   hasCourierProfile?: boolean;

@@ -24,11 +24,10 @@ export async function generateMetadata(): Promise<Metadata> {
   };
 }
 
-const ACTOR_KEYS: Record<UserRole, string> = {
+const ACTOR_KEYS: Partial<Record<UserRole, string>> = {
   VENDOR: "delivery.admin.actorSeller",
   COURIER: "delivery.admin.actorCourier",
   ADMIN: "delivery.admin.actorAdmin",
-  DELIVERY_COMPANY: "delivery.statuses.disputeParty.DELIVERY_COMPANY",
   CUSTOMER: "delivery.statuses.disputeParty.BUYER",
 };
 
@@ -161,9 +160,7 @@ async function DetailContent({
                 <li key={assignment.id} className="px-4 py-3 text-xs">
                   <div className="flex flex-wrap items-center justify-between gap-1.5">
                     <span className="font-medium">
-                      {assignment.courier?.legalName ??
-                        assignment.company?.name ??
-                        t("delivery.admin.notAssigned")}
+                      {assignment.courier?.legalName ?? t("delivery.admin.notAssigned")}
                     </span>
                     <span className="flex flex-wrap items-center gap-1.5">
                       {assignment.isActive ? (
@@ -182,7 +179,6 @@ async function DetailContent({
                       ? `${assignment.assignedById === null ? " · " : ""}${assignment.courier.user.email}`
                       : ""}
                     {assignment.courier?.phone ? ` · ${assignment.courier.phone}` : ""}
-                    {assignment.company?.phone ? ` · ${assignment.company.phone}` : ""}
                   </p>
                   <p className="text-[0.6875rem] text-muted-foreground">
                     {t("delivery.admin.createdOn", { date: formatDate(assignment.createdAt) })}
@@ -383,7 +379,7 @@ async function DetailContent({
                     <p className="mt-1 text-[0.6875rem] text-muted-foreground">
                       {t("delivery.admin.detailActor")} ·{" "}
                       {event.actorRole
-                        ? t(ACTOR_KEYS[event.actorRole])
+                        ? t(ACTOR_KEYS[event.actorRole] ?? "delivery.admin.actorSystem")
                         : t("delivery.admin.actorSystem")}
                       {event.actor ? ` · ${event.actor.name ?? event.actor.email}` : ""}
                       {coordinates(event.latitude, event.longitude)

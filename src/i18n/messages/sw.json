@@ -174,7 +174,10 @@
       "genericBody": "Fungua maagizo yako au ujumbe kuona hali ya sasa.",
       "unreadBadge": "Mpya",
       "viewOrder": "Ona agizo",
-      "viewDelivery": "Fuatilia {number}"
+      "viewDelivery": "Fuatilia {number}",
+      "detailTitle": "Notification",
+      "back": "Back to notifications",
+      "receivedAt": "Received {date} at {time}"
     },
     "signedIn": "Umeingia",
     "studioWorkspace": "Nafasi ya kazi ya studio",
@@ -243,8 +246,7 @@
       "customer": "Mteja",
       "vendor": "Muuzaji",
       "admin": "Msimamizi",
-      "courier": "Mpelelezi",
-      "deliveryCompany": "Kampuni ya uwasilishaji"
+      "courier": "Mpelelezi"
     },
     "nav": {
       "overview": "Muhtasari",
@@ -694,6 +696,7 @@
     "errors": {
       "cartEmpty": "Cart Empty",
       "customerOnly": "Customer Only",
+      "failed": "We could not place your order. Please try again.",
       "orderGone": "Order Gone",
       "orderTransition": "Order Transition",
       "orderUpdateFailed": "Order Update Failed",
@@ -1959,6 +1962,43 @@
   },
   "admin": {
     "nav": "Utawala",
+    "notifications": {
+      "allRead": "All read",
+      "back": "Back to notifications",
+      "bell": "Notifications",
+      "bellUnread": "Notifications, {count} unread",
+      "detailTitle": "Notification",
+      "emptyBody": "Nothing needs a decision right now.",
+      "emptyTitle": "Nothing has arrived yet",
+      "filterAll": "Everything",
+      "filterEmptyBody": "Choose Everything to see the rest of the inbox.",
+      "filterEmptyTitle": "No notifications in this filter",
+      "filtersAria": "Filter notifications",
+      "groupUnread": "{count} unread",
+      "groups": {
+        "catalog": "Catalog",
+        "deliveries": "Deliveries",
+        "drivers": "Drivers",
+        "other": "Other",
+        "sellers": "Sellers"
+      },
+      "heading": "Recent",
+      "intro": "Seller applications, courier decisions, delivery problems and catalog reviews, newest first.",
+      "markAll": "Mark all as read",
+      "nav": "Notifications",
+      "newBadge": "New",
+      "noJump": "This notice has no admin page of its own. Open the vendor, delivery or catalog queue instead.",
+      "openAria": "Open notification",
+      "openCourier": "Open the driver application",
+      "openProduct": "Open the catalog review queue",
+      "openShipment": "Open the delivery",
+      "openVendor": "Open the seller",
+      "receivedAt": "Received {date} at {time}",
+      "title": "Notifications",
+      "unreadCount": "{count} unread",
+      "viewAll": "Open inbox",
+      "whereToGo": "Where to go"
+    },
     "navDescription": "Sehemu za msimamizi wa SupplyHub.",
     "vendors": "Wauzaji",
     "more": "Zaidi",
@@ -2293,8 +2333,7 @@
       "customer": "Mteja",
       "vendor": "Muuzaji",
       "admin": "Msimamizi",
-      "courier": "Mpelelezi",
-      "deliveryCompany": "Kampuni ya uwasilishaji"
+      "courier": "Mpelelezi"
     },
     "delivery": "Uwasilishaji",
     "openApplication": "Fungua maombi",
@@ -2587,9 +2626,6 @@
       "dashboard": "Dashibodi",
       "documents": "Nyaraka",
       "profile": "Wasifu",
-      "company": "Kampuni",
-      "drivers": "Madereva",
-      "vehicles": "Magari",
       "courier": "Msafirishaji",
       "delivery": "Uwasilishaji",
       "signIn": "Ingia",
@@ -2621,7 +2657,6 @@
       "cancel": "Ghairi shehena",
       "city": "Jiji",
       "code": "Msimbo wa uwasilishaji",
-      "companyName": "Jina la kampuni",
       "confirmDelivery": "Thibitisha uwasilishaji",
       "countryCode": "Msimbo wa nchi",
       "countryCodeHint": "Msimbo wa ISO wa herufi mbili",
@@ -2815,9 +2850,6 @@
       "failureAttempts": "Majaribio {count} yameshindikana",
       "failedRetryNote": "Usafirishaji ulioshindikana unahitaji msimamizi kugawa upya kabla ya kujaribu tena.",
       "noEligibleCouriers": "Hakuna mjumbe anayepatikana kwa eneo hili la kupeleka.",
-      "chooseCompany": "Kampuni ya usafirishaji",
-      "chooseCompanyPlaceholder": "Chagua kampuni",
-      "assignCompany": "Gawa kwa kampuni",
       "assignmentHistoryTitle": "Historia ya ugawaji",
       "assignmentHistoryEmpty": "Hakuna majaribio ya ugawaji wa mjumbe bado.",
       "assignmentActive": "Inatumika",
@@ -2900,54 +2932,15 @@
       },
       "shelvesAria": "Vigawo vya uwasilishaji"
     },
-    "company": {
-      "title": "Kampuni ya uwasilishaji",
-      "intro": "Simamia madereva, magari, na shehena zinazotumwa kwa kampuni yako.",
-      "pendingBody": "Maombi ya kampuni yako yanasubiri ukaguzi wa msimamizi.",
-      "notApprovedBody": "Maombi ya kampuni yako hayakuidhinishwa. Pitia dokezo hapa chini na uwasilishe tena ukiwa tayari.",
-      "resubmit": "Wasilisha kwa ukaguzi",
-      "registerTitle": "Sajili kampuni ya uwasilishaji",
-      "registerIntro": "Kampuni huidhinishwa na msimamizi na zinaweza kuhudumia wauzaji wengi.",
-      "registerSubmit": "Wasilisha usajili",
-      "statsDrivers": "Madereva hai",
-      "statsVehicles": "Magari hai",
-      "statsOffers": "Ofa zilizo wazi",
-      "statsActive": "Uwasilishaji unaoendelea",
-      "offersHeading": "Ofa ({count})",
-      "noOffers": "Hakuna ofa zinazosubiri.",
-      "assignDriver": "Panga dereva",
-      "chooseDriver": "Dereva",
-      "chooseDriverPlaceholder": "Chagua dereva",
-      "noActiveDrivers": "Amilisha dereva kabla ya kupanga shehena.",
-      "shipmentsHeading": "Shehena ({count})",
-      "noShipments": "Bado hakuna shehena.",
-      "driversTitle": "Madereva wa kampuni",
-      "driversIntro": "Alika wasafirishaji huru walioidhinishwa na udhibiti nani anaweza kuwasilisha kwa kampuni yako.",
-      "inviteDriver": "Alika dereva",
-      "inviteHint": "Ni wasafirishaji huru walioidhinishwa pekee wanaoweza kualikwa.",
-      "inviteSubmit": "Tuma mwaliko",
-      "noAvailableDrivers": "Hakuna wasafirishaji huru wanaopatikana kwa mwaliko.",
-      "driverCount": "Madereva ({count})",
-      "noDrivers": "Bado hakuna madereva.",
-      "vehiclesTitle": "Magari ya kampuni",
-      "vehiclesIntro": "Sajili magari na uwapange madereva hai.",
-      "addVehicle": "Ongeza gari",
-      "addVehicleSubmit": "Ongeza gari",
-      "vehicleCount": "Magari ({count})",
-      "noVehicles": "Hakuna magari yaliyosajiliwa.",
-      "noVehicleDriver": "Hakuna dereva aliyepangwa",
-      "unassignedDriver": "Hakuna aliyepangwa"
-    },
     "admin": {
       "title": "Shughuli za uwasilishaji",
-      "intro": "Kagua maombi ya wasafirishaji na kampuni, thibitisha nyaraka, na fuatilia kila shehena.",
+      "intro": "Kagua maombi ya wasafirishaji, thibitisha nyaraka, na fuatilia kila shehena.",
       "expireOffers": "Maliza ofa zilizochelewa",
       "kpiActive": "Shehena hai",
       "kpiDelivered": "Zilizowasilishwa",
       "kpiFailed": "Zilizoshindikana au kurudishwa",
       "kpiPending": "Ukaguzi unaosubiri",
       "courierQueue": "Maombi ya wasafirishaji ({count})",
-      "companyQueue": "Maombi ya kampuni ({count})",
       "documentQueue": "Ukaguzi wa nyaraka ({count})",
       "failedShipments": "Shehena zilizoshindikana ({count})",
       "monitor": "Ufuatiliaji wa shehena ({count})",
@@ -3054,7 +3047,6 @@
       "driversCount": "Madereva {count}",
       "verificationApplications": "Uthibitishaji na maombi",
       "identityReviews": "Mapitio ya utambulisho",
-      "companyApplications": "Maombi ya kampuni",
       "documentReviews": "Mapitio ya nyaraka",
       "shipmentMonitoring": "Ufuatiliaji wa usafirishaji",
       "inTransitActive": "Njiani au hai",
@@ -3297,12 +3289,6 @@
         "EXPIRED": "Imeisha muda",
         "SKIPPED": "Imerukwa"
       },
-      "driver": {
-        "INVITED": "Imealikwa",
-        "ACTIVE": "Hai",
-        "SUSPENDED": "Imesimamishwa",
-        "REMOVED": "Imeondolewa"
-      },
       "availability": {
         "OFFLINE": "Nje ya mtandao",
         "ONLINE": "Mtandaoni",
@@ -3318,8 +3304,7 @@
       },
       "provider": {
         "SUPPLYHUB_COURIER": "Msafirishaji wa SupplyHub",
-        "SELLER": "Uwasilishaji wa muuzaji",
-        "EXTERNAL_COMPANY": "Kampuni ya uwasilishaji"
+        "SELLER": "Uwasilishaji wa muuzaji"
       },
       "method": {
         "PICKUP": "Kuchukua",
@@ -3348,7 +3333,6 @@
         "BUYER": "Mnunuzi",
         "SELLER": "Muuzaji",
         "COURIER": "Msafirishaji",
-        "DELIVERY_COMPANY": "Kampuni ya usafirishaji",
         "PLATFORM": "SupplyHub"
       }
     },
@@ -3363,8 +3347,6 @@
       "already_verified": "Msimbo huu tayari umetumika.",
       "approval_documents_not_approved": "Uidhinishaji umezuiliwa: {details}.",
       "assign_failed": "Ugawaji haukuweza kuhifadhiwa.",
-      "company_not_approved": "Kampuni ya uwasilishaji haijaidhinishwa.",
-      "company_not_found": "Kampuni ya uwasilishaji haipatikani.",
       "courier_is_independent": "Msafirishaji huyu ni huru na hawezi kudaiwa na muuzaji.",
       "courier_is_managed": "Msafirishaji huyu anasimamiwa na muuzaji.",
       "courier_not_approved": "Msafirishaji hajaidhinishwa.",
@@ -3378,7 +3360,7 @@
       "invalid_content_type": "Aina hiyo ya faili hairuhusiwi.",
       "invalid_file_signature": "Maudhui ya faili hayalingani na aina yake.",
       "invalid_state": "Kitendo hiki hakipatikani katika hali ya sasa.",
-      "invalid_target": "Chagua msafirishaji au kampuni.",
+      "invalid_target": "Chagua msafirishaji.",
       "invalid_transition": "Mabadiliko hayo ya hali hayaruhusiwi.",
       "mismatch": "Rekodi hazilingani.",
       "no_active_assignment": "Hakuna ugawaji hai.",
@@ -3444,7 +3426,6 @@
       "availabilityUpdated": "Upatikanaji umesasishwa.",
       "courierUpdated": "Msafirishaji amesasishwa.",
       "serviceAreaUpdated": "Eneo la huduma limesasishwa.",
-      "companySubmitted": "Kampuni imewasilishwa kwa ukaguzi.",
       "driverInvited": "Dereva amealikwa.",
       "driverUpdated": "Dereva amesasishwa.",
       "vehicleCreated": "Gari limeongezwa.",
@@ -3593,6 +3574,14 @@
       "matched": {
         "title": "Dereva amekubali usafirishaji",
         "body": "Dereva amekubali kuchukua shehena {shipmentNumber}."
+      },
+      "preparationRequired": {
+        "title": "Usafirishaji mpya wa kuandaa",
+        "body": "Shehena {shipmentNumber} kwa oda {orderNumber} inahitaji kuandaliwa."
+      },
+      "assignmentWithdrawn": {
+        "title": "Kazi imefutwa",
+        "body": "Usafirishaji wa shehena {shipmentNumber} umeondolewa kwako."
       },
       "noDriver": {
         "title": "Hakuna dereva aliyepatikana",
@@ -4420,7 +4409,11 @@
         "emptyTitle": "Hakuna arifa bado",
         "emptyBody": "Ofa, taarifa za usafirishaji na maamuzi ya akaunti yataonekana hapa.",
         "open": "Fungua",
-        "readOnlyNote": "Kuweka arifa kama zilizosomwa kutoka nafasi ya msafirishaji bado hakupatikani. Vitu visivyosomwa vitaendelea kuangaziwa hadi wakati huo."
+        "detailTitle": "Notification",
+        "back": "Back to notifications",
+        "receivedAt": "Received {date} at {time}",
+        "continue": "Continue to {group}",
+        "whereToGo": "Where this goes"
       },
       "stages": {
         "aria": "Hatua za usafirishaji",

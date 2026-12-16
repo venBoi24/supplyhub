@@ -1,80 +1,11 @@
 import Link from "next/link";
-import { Building2, FileCheck2 } from "lucide-react";
+import { FileCheck2 } from "lucide-react";
 
-import { Badge } from "@/components/ui/badge";
-import { reviewCompanyApplicationAction, reviewDocumentAction } from "@/features/delivery/actions";
-import { ACCOUNT_STATUS_LABEL_KEYS } from "@/features/delivery/status";
+import { reviewDocumentAction } from "@/features/delivery/actions";
 import type { DeliveryDocumentStatus, DeliveryDocumentType } from "@/generated/prisma/enums";
 import type { ServerI18n } from "@/i18n/server";
 
 import { Empty, ProvenanceBadges, Section, StatusAction } from "./panels";
-
-type CompanyApplication = {
-  id: string;
-  name: string;
-  status: keyof typeof ACCOUNT_STATUS_LABEL_KEYS;
-  registrationNumber: string;
-  email: string;
-  city: string;
-  region: string;
-};
-
-export function CompanyReviewSection({
-  companies,
-  t,
-  id,
-}: {
-  companies: readonly CompanyApplication[];
-  t: ServerI18n["t"];
-  id?: string;
-}) {
-  return (
-    <Section
-      icon={Building2}
-      title={t("delivery.admin.companyQueue", { count: companies.length })}
-      id={id}
-    >
-      {companies.length === 0 ? (
-        <Empty label={t("delivery.admin.emptyQueue")} />
-      ) : (
-        <ul className="divide-y divide-border">
-          {companies.map((company) => (
-            <li key={company.id} className="px-4 py-4">
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <p className="text-sm font-medium">{company.name}</p>
-                  <p className="truncate text-xs text-muted-foreground">
-                    {company.registrationNumber} · {company.email}
-                  </p>
-                  <p className="text-xs text-muted-foreground">
-                    {company.city}, {company.region}
-                  </p>
-                </div>
-                <Badge tone="accent">{t(ACCOUNT_STATUS_LABEL_KEYS[company.status])}</Badge>
-              </div>
-              <div className="mt-3">
-                <StatusAction
-                  action={reviewCompanyApplicationAction}
-                  hidden={{ companyId: company.id }}
-                  decisionLabel={t("delivery.common.decision")}
-                  noteLabel={t("delivery.common.note")}
-                  pendingLabel={t("delivery.common.saving")}
-                  id={`company-${company.id}`}
-                  name="decision"
-                  options={[
-                    ["APPROVED", t("delivery.statuses.account.APPROVED")],
-                    ["REJECTED", t("delivery.statuses.account.REJECTED")],
-                  ]}
-                  submitLabel={t("delivery.common.save")}
-                />
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
-    </Section>
-  );
-}
 
 type QueuedDocument = {
   id: string;
@@ -88,7 +19,6 @@ type QueuedDocument = {
   courierApplication: {
     courier: { id: string; legalName: string; user: { email: string } };
   } | null;
-  company: { id: string; name: string; user: { email: string } } | null;
 };
 
 export function DocumentReviewSection({
@@ -120,9 +50,7 @@ export function DocumentReviewSection({
                     {t(`delivery.documentTypes.${document.type}`)}
                   </p>
                   <p className="truncate text-xs text-muted-foreground">
-                    {document.courierApplication?.courier.legalName ??
-                      document.company?.name ??
-                      "—"}
+                    {document.courierApplication?.courier.legalName ?? "—"}
                   </p>
                   <p className="text-[0.6875rem] text-muted-foreground">
                     {formatDate(document.createdAt)} · {Math.ceil(document.byteSize / 1024)} KB

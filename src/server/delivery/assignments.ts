@@ -9,7 +9,6 @@ import { notifyUser } from "@/server/delivery/notifications";
 export interface OfferInput {
   shipmentId: string;
   courierId?: string | null;
-  companyId?: string | null;
   assignedById: string;
   note?: string;
   expiresAt?: Date;
@@ -44,10 +43,7 @@ export async function offerAssignment(
 ): Promise<{ ok: boolean; id?: string; error?: string }> {
   const db = getDatabase();
 
-  if (!input.courierId && !input.companyId) {
-    return { ok: false, error: "invalid_target" };
-  }
-  if (input.courierId && input.companyId) {
+  if (!input.courierId) {
     return { ok: false, error: "invalid_target" };
   }
 
@@ -89,21 +85,12 @@ export async function offerAssignment(
     }
   }
 
-  if (input.companyId) {
-    const company = await db.deliveryCompany.findUnique({
-      where: { id: input.companyId },
-      select: { status: true },
-    });
-    if (company?.status !== "APPROVED") return { ok: false, error: "company_not_approved" };
-  }
-
   try {
     const created = await db.$transaction(async (tx) => {
       const a = await tx.shipmentAssignment.create({
         data: {
           shipmentId: input.shipmentId,
           courierId: input.courierId ?? null,
-          companyId: input.companyId ?? null,
           status: "PENDING",
           isActive: true,
           assignedById: input.assignedById,
@@ -123,7 +110,6 @@ export async function offerAssignment(
         metadata: {
           assignmentId: a.id,
           courierId: input.courierId ?? null,
-          companyId: input.companyId ?? null,
         },
       });
       return a;
@@ -133,11 +119,10 @@ export async function offerAssignment(
       shipmentId: input.shipmentId,
       assignmentId: created.id,
       courierId: input.courierId,
-      companyId: input.companyId,
       actorId: input.assignedById,
     });
 
-    await notifyOffer(input.shipmentId, input.courierId ?? null, input.companyId ?? null);
+    await notifyOffer(input.shipmentId, input.courierId ?? null, created.id);
     return { ok: true, id: created.id };
   } catch (error) {
     if (isUniqueViolation(error)) return { ok: false, error: "already_assigned" };
@@ -164,7 +149,6 @@ export async function acceptAssignment(
       id: true,
       shipmentId: true,
       courierId: true,
-      companyId: true,
       status: true,
       isActive: true,
       expiresAt: true,
@@ -187,28 +171,9 @@ export async function acceptAssignment(
     return { ok: false, error: "expired", shipmentId: assignment.shipmentId };
   }
 
-  // Ownership check: the accepting courier must be the named courier, OR an ACTIVE
-  // driver of the named company. Never trust a client-supplied courier/company id.
-  let eligible = false;
-  if (assignment.courierId === actorCourierId) {
-    eligible = true;
-  } else if (assignment.companyId) {
-    const link = await db.deliveryCompanyDriver.findUnique({
-      where: {
-        companyId_courierId: { companyId: assignment.companyId, courierId: actorCourierId },
-      },
-      select: { status: true },
-    });
-    if (link?.status === "ACTIVE") {
-      const company = await db.deliveryCompany.findUnique({
-        where: { id: assignment.companyId },
-        select: { status: true },
-      });
-      if (company?.status === "APPROVED") eligible = true;
-    }
-  }
-
-  if (!eligible) return { ok: false, error: "not_owner" };
+  // Ownership check: only the courier the offer names may accept it. Never trust a
+  // client-supplied assignment id — the row decides who is allowed to win it.
+  if (assignment.courierId !== actorCourierId) return { ok: false, error: "not_owner" };
 
   // Courier eligibility: approved + active user + service area + seller ownership.
   const shipment = await db.shipment.findUnique({
@@ -244,7 +209,7 @@ export async function acceptAssignment(
     });
   });
 
-  await notifySellerOfAcceptance(assignment.shipmentId, actorCourierId);
+  await notifySellerOfAcceptance(assignment.shipmentId, actorCourierId, assignmentId);
 
   logger.info("shipment.assignment.accepted", {
     assignmentId,
@@ -268,7 +233,6 @@ export async function declineAssignment(
       id: true,
       shipmentId: true,
       courierId: true,
-      companyId: true,
       status: true,
       isActive: true,
     },
@@ -278,17 +242,7 @@ export async function declineAssignment(
     return { ok: false, error: "invalid_state" };
   }
 
-  let eligible = assignment.courierId === actorCourierId;
-  if (!eligible && assignment.companyId) {
-    const link = await db.deliveryCompanyDriver.findUnique({
-      where: {
-        companyId_courierId: { companyId: assignment.companyId, courierId: actorCourierId },
-      },
-      select: { status: true },
-    });
-    eligible = link?.status === "ACTIVE";
-  }
-  if (!eligible) return { ok: false, error: "not_owner" };
+  if (assignment.courierId !== actorCourierId) return { ok: false, error: "not_owner" };
 
   await db.$transaction(async (tx) => {
     await tx.shipmentAssignment.update({
@@ -328,55 +282,55 @@ export async function expireAssignment(assignmentId: string): Promise<void> {
 export async function reassignShipment(
   shipmentId: string,
   newCourierId: string | null,
-  newCompanyId: string | null,
   adminId: string,
   note?: string,
 ): Promise<{ ok: boolean; error?: string }> {
   const db = getDatabase();
 
-  if (!newCourierId && !newCompanyId) return { ok: false, error: "invalid_target" };
-  if (newCourierId && newCompanyId) return { ok: false, error: "invalid_target" };
+  if (!newCourierId) return { ok: false, error: "invalid_target" };
 
   const shipment = await db.shipment.findUnique({
     where: { id: shipmentId },
-    select: { id: true, status: true, vendorId: true, dropoffRegion: true },
+    select: {
+      id: true,
+      status: true,
+      vendorId: true,
+      dropoffRegion: true,
+      shipmentNumber: true,
+      order: { select: { orderNumber: true } },
+    },
   });
   if (!shipment) return { ok: false, error: "shipment_not_found" };
 
-  if (newCourierId) {
-    const eligibility = await isCourierEligibleForShipment(newCourierId, shipment);
-    if (!eligibility.eligible) return { ok: false, error: eligibility.reason };
-  }
-  if (newCompanyId) {
-    const company = await db.deliveryCompany.findUnique({
-      where: { id: newCompanyId },
-      select: { status: true },
-    });
-    if (company?.status !== "APPROVED") return { ok: false, error: "company_not_approved" };
-  }
+  const eligibility = await isCourierEligibleForShipment(newCourierId, shipment);
+  if (!eligibility.eligible) return { ok: false, error: eligibility.reason };
 
   const active = await db.shipmentAssignment.findFirst({
     where: { shipmentId, isActive: true },
-    select: { id: true },
+    select: {
+      id: true,
+      acceptedAt: true,
+      courier: { select: { userId: true } },
+    },
   });
 
-  await db.$transaction(async (tx) => {
+  const createdId = await db.$transaction(async (tx) => {
     if (active) {
       await tx.shipmentAssignment.update({
         where: { id: active.id },
         data: { isActive: false, status: "CANCELLED" },
       });
     }
-    await tx.shipmentAssignment.create({
+    const created = await tx.shipmentAssignment.create({
       data: {
         shipmentId,
         courierId: newCourierId,
-        companyId: newCompanyId,
         status: "PENDING",
         isActive: true,
         assignedById: adminId,
         note: note ?? null,
       },
+      select: { id: true },
     });
     await tx.shipment.update({
       where: { id: shipmentId },
@@ -387,71 +341,35 @@ export async function reassignShipment(
       action: "SHIPMENT_REASSIGNED",
       targetType: "shipment",
       targetId: shipmentId,
-      metadata: { newCourierId, newCompanyId, note: note ?? null },
+      metadata: { newCourierId, note: note ?? null },
     });
+    return created.id;
   });
 
-  await notifyOffer(shipmentId, newCourierId, newCompanyId);
-  logger.info("shipment.reassigned", { shipmentId, newCourierId, newCompanyId, adminId });
+  await notifyOffer(shipmentId, newCourierId, createdId);
+
+  // A driver who had already accepted is told the job was taken back; an unanswered offer is
+  // simply replaced, the same way a withdrawal stays silent until the driver has accepted.
+  if (active?.acceptedAt && active.courier?.userId) {
+    await notifyUser({
+      userId: active.courier.userId,
+      type: "shipment.assignment_withdrawn",
+      titleKey: "delivery.notifications.assignmentWithdrawn.title",
+      bodyKey: "delivery.notifications.assignmentWithdrawn.body",
+      dedupeKey: `shipment:${shipmentId}:withdrawn:${active.id}:${active.courier.userId}`,
+      data: { shipmentNumber: shipment.shipmentNumber, orderNumber: shipment.order.orderNumber },
+    });
+  }
+
+  logger.info("shipment.reassigned", { shipmentId, newCourierId, adminId });
   return { ok: true };
 }
 
-/**
- * A company distributes an accepted company-level offer to one of its active drivers.
- */
-export async function assignCompanyAssignmentToDriver(
-  companyId: string,
-  actorId: string,
-  assignmentId: string,
+async function notifySellerOfAcceptance(
+  shipmentId: string,
   courierId: string,
-): Promise<{ ok: boolean; error?: string }> {
-  const db = getDatabase();
-
-  const assignment = await db.shipmentAssignment.findUnique({
-    where: { id: assignmentId },
-    select: { id: true, shipmentId: true, companyId: true, status: true, isActive: true },
-  });
-  if (!assignment) return { ok: false, error: "not_found" };
-  if (assignment.companyId !== companyId) return { ok: false, error: "forbidden" };
-  if (!assignment.isActive || assignment.status !== "PENDING") {
-    return { ok: false, error: "invalid_state" };
-  }
-
-  const link = await db.deliveryCompanyDriver.findUnique({
-    where: { companyId_courierId: { companyId, courierId } },
-    select: { status: true },
-  });
-  if (link?.status !== "ACTIVE") return { ok: false, error: "driver_not_active" };
-
-  const courier = await db.courierProfile.findUnique({
-    where: { id: courierId },
-    select: { status: true, user: { select: { status: true } } },
-  });
-  if (courier?.status !== "APPROVED" || courier.user.status !== "ACTIVE") {
-    return { ok: false, error: "ineligible" };
-  }
-  if (!(await hasVerifiedIdentity(courierId))) {
-    return { ok: false, error: "identity_unverified" };
-  }
-
-  await db.$transaction(async (tx) => {
-    await tx.shipmentAssignment.update({
-      where: { id: assignmentId },
-      data: { courierId },
-    });
-    await auditDelivery(tx, {
-      actorId,
-      action: "SHIPMENT_ASSIGNED",
-      targetType: "shipment",
-      targetId: assignment.shipmentId,
-      metadata: { assignmentId, companyId, driverCourierId: courierId },
-    });
-  });
-
-  return { ok: true };
-}
-
-async function notifySellerOfAcceptance(shipmentId: string, courierId: string): Promise<void> {
+  assignmentId: string,
+): Promise<void> {
   const db = getDatabase();
   const shipment = await db.shipment.findUnique({
     where: { id: shipmentId },
@@ -472,7 +390,7 @@ async function notifySellerOfAcceptance(shipmentId: string, courierId: string): 
     type: "shipment.matched",
     titleKey: "delivery.notifications.matched.title",
     bodyKey: "delivery.notifications.matched.body",
-    dedupeKey: `shipment:${shipmentId}:matched:${courierId}`,
+    dedupeKey: `shipment:${shipmentId}:matched:${courierId}:${assignmentId}`,
     data: { shipmentNumber: shipment.shipmentNumber },
   });
 }
@@ -480,7 +398,7 @@ async function notifySellerOfAcceptance(shipmentId: string, courierId: string): 
 async function notifyOffer(
   shipmentId: string,
   courierId: string | null,
-  companyId: string | null,
+  assignmentId: string,
 ): Promise<void> {
   const db = getDatabase();
   const shipment = await db.shipment.findUnique({
@@ -492,14 +410,7 @@ async function notifyOffer(
   const userId = courierId
     ? (await db.courierProfile.findUnique({ where: { id: courierId }, select: { userId: true } }))
         ?.userId
-    : companyId
-      ? (
-          await db.deliveryCompany.findUnique({
-            where: { id: companyId },
-            select: { userId: true },
-          })
-        )?.userId
-      : null;
+    : null;
   if (!userId) return;
 
   await notifyUser({
@@ -508,7 +419,7 @@ async function notifyOffer(
     titleKey: "delivery.notifications.offer.title",
     bodyKey: "delivery.notifications.offer.body",
     data: { shipmentNumber: shipment.shipmentNumber, orderNumber: shipment.order.orderNumber },
-    dedupeKey: `shipment:${shipmentId}:offer:${userId}`,
+    dedupeKey: `shipment:${shipmentId}:offer:${userId}:${assignmentId}`,
   });
 }
 

@@ -123,7 +123,7 @@ describe("courier dashboard access", () => {
 });
 
 describe("administrator review access", () => {
-  it.each(["COURIER", "CUSTOMER", "VENDOR", "DELIVERY_COMPANY"] as const)(
+  it.each(["COURIER", "CUSTOMER", "VENDOR"] as const)(
     "refuses a %s calling the admin review guard",
     async (role) => {
       state.actor = { ...courierActor, role };
@@ -157,7 +157,7 @@ describe("buyer surface routing for delivery roles", () => {
   });
 
   it("leaves every other role on the buyer surface", () => {
-    for (const role of ["CUSTOMER", "VENDOR", "ADMIN", "DELIVERY_COMPANY"] as const) {
+    for (const role of ["CUSTOMER", "VENDOR", "ADMIN"] as const) {
       expect(courierWorkspaceFor(role)).toBeNull();
     }
     expect(courierWorkspaceFor(null)).toBeNull();

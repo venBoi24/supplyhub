@@ -26,7 +26,6 @@ import {
   listDocumentQueue,
   listIdentityReviews,
   listLiveShipments,
-  listPendingCompanyApplications,
   listPendingCourierApplications,
 } from "@/server/delivery/queries";
 import { requireAdmin } from "@/server/auth/guards";
@@ -54,16 +53,14 @@ export default function AdminDeliveryPage() {
 async function AdminContent() {
   const { t, formatTime } = await getServerI18n();
   await requireAdmin();
-  const [overview, courierQueue, companyQueue, documents, identityReviews, ops, live] =
-    await Promise.all([
-      getDeliveryOverview(),
-      listPendingCourierApplications(),
-      listPendingCompanyApplications(),
-      listDocumentQueue(),
-      listIdentityReviews(),
-      getDeliveryOpsCounts(),
-      listLiveShipments(),
-    ]);
+  const [overview, courierQueue, documents, identityReviews, ops, live] = await Promise.all([
+    getDeliveryOverview(),
+    listPendingCourierApplications(),
+    listDocumentQueue(),
+    listIdentityReviews(),
+    getDeliveryOpsCounts(),
+    listLiveShipments(),
+  ]);
 
   return (
     <div className="px-4 py-6 sm:px-6 lg:px-8">
@@ -111,9 +108,7 @@ async function AdminContent() {
         <KpiTile
           href="/admin/delivery/reviews"
           label={t("delivery.admin.kpiPending")}
-          value={
-            courierQueue.length + identityReviews.length + companyQueue.length + documents.length
-          }
+          value={courierQueue.length + identityReviews.length + documents.length}
         />
       </div>
 
@@ -154,13 +149,6 @@ async function AdminContent() {
               label={t("delivery.admin.identityReviews")}
               value={identityReviews.length}
               href="/admin/delivery/reviews#identity"
-              linkLabel={t("delivery.admin.viewAll")}
-            />
-            <SummaryRow
-              icon={FileCheck2}
-              label={t("delivery.admin.companyApplications")}
-              value={companyQueue.length}
-              href="/admin/delivery/reviews#companies"
               linkLabel={t("delivery.admin.viewAll")}
             />
             <SummaryRow

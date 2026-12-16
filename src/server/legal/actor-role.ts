@@ -33,11 +33,11 @@ export function isUnsupportedCapacityError(error: unknown): error is Unsupported
 }
 
 /**
- * The account roles no drafted document binds: an administrator acts for the platform rather than as
- * a party to it, and a delivery company is a counterparty whose drivers accept individually. Neither
- * gets a checkbox, and neither can be accepted on behalf of anyone (§14 R5).
+ * The account roles no drafted document binds: an administrator acts for the platform rather than as a
+ * party to it, so they get no checkbox and cannot be accepted on behalf of anyone (§14 R5). Any other
+ * role the platform does not know is refused the same way below.
  */
-const NO_DRAFTED_DOCUMENT: readonly UserRole[] = ["ADMIN", "DELIVERY_COMPANY"];
+const NO_DRAFTED_DOCUMENT: readonly UserRole[] = ["ADMIN"];
 
 export function legalActorRoleFor(input: {
   userRole?: UserRole;

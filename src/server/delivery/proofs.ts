@@ -151,7 +151,6 @@ export async function requestCompletionOtp(
         where: { isActive: true },
         select: {
           courier: { select: { userId: true } },
-          company: { select: { userId: true } },
         },
       },
       deliveryFeeRecord: { select: { actualFee: true, collectionMethod: true } },
@@ -160,9 +159,7 @@ export async function requestCompletionOtp(
   if (!shipment) return { ok: false, error: "not_found" };
 
   const assignment = shipment.assignments[0] ?? null;
-  const assignedUserIds = [assignment?.courier?.userId, assignment?.company?.userId].filter(
-    (id): id is string => Boolean(id),
-  );
+  const assignedUserIds = [assignment?.courier?.userId].filter((id): id is string => Boolean(id));
   const sellerMayRequest =
     shipment.providerType === "SELLER" && shipment.vendor.ownerId === actorId;
   if (!sellerMayRequest && !assignedUserIds.includes(actorId)) {

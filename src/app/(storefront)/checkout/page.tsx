@@ -13,6 +13,7 @@ import { getCartView } from "@/features/cart/service";
 import { getAccountProfile } from "@/features/identity/queries";
 import type { CartLine } from "@/features/cart/types";
 import { formatMoney } from "@/features/catalog/money";
+import { getDeliveryFeeRules } from "@/features/checkout/service";
 import { getServerI18n } from "@/i18n/server";
 import { getServerEnv } from "@/lib/config/env";
 import { requireCustomer } from "@/server/auth/guards";
@@ -75,6 +76,7 @@ async function CheckoutContent() {
   }
 
   const reservationMinutes = getServerEnv().CHECKOUT_RESERVATION_MINUTES;
+  const feeRules = getDeliveryFeeRules();
 
   return (
     <PageShell className="pt-10 sm:pt-14">
@@ -116,6 +118,7 @@ async function CheckoutContent() {
               defaultPhone={profile?.phone ?? ""}
               reservationMinutes={reservationMinutes}
               currency={view.currency}
+              feeRules={feeRules}
               vendors={[
                 ...new Map(
                   view.lines.map((line) => [

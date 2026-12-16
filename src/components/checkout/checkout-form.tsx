@@ -10,26 +10,20 @@ import { Input } from "@/components/ui/input";
 import { DeliveryPlanner } from "./delivery-planner";
 import { formatMoney } from "@/features/catalog/money";
 import { placeOrderAction } from "@/features/checkout/actions";
-import { initialFormState } from "@/features/identity/form-state";
+import { quoteVendorDelivery, type DeliveryFeeRules } from "@/features/checkout/delivery-fee";
+import { submittedValues, type FormState } from "@/features/identity/form-state";
+import { CHECKOUT_PRESERVED_FIELDS } from "@/features/checkout/validation";
 import { useT } from "@/i18n/client";
 
-function haversineKm(
-  latitude1: number,
-  longitude1: number,
-  latitude2: number,
-  longitude2: number,
-): number {
-  const earthRadiusKm = 6371;
-  const toRadians = (degrees: number) => (degrees * Math.PI) / 180;
-  const deltaLatitude = toRadians(latitude2 - latitude1);
-  const deltaLongitude = toRadians(longitude2 - longitude1);
-  const a =
-    Math.sin(deltaLatitude / 2) ** 2 +
-    Math.cos(toRadians(latitude1)) *
-      Math.cos(toRadians(latitude2)) *
-      Math.sin(deltaLongitude / 2) ** 2;
+/**
+ * A rejected submission echoes the coordinates it was sent, so a phone that reloaded the page is not asked to
+ * share its location again before the fee on screen makes sense.
+ */
+function submittedPoint(values?: Record<string, string>) {
+  const latitude = Number(values?.customerLatitude);
+  const longitude = Number(values?.customerLongitude);
 
-  return 2 * earthRadiusKm * Math.asin(Math.sqrt(a));
+  return Number.isFinite(latitude) && Number.isFinite(longitude) ? { latitude, longitude } : null;
 }
 
 export interface CheckoutVendor {
@@ -46,6 +40,18 @@ export interface CheckoutFormProps {
   reservationMinutes: number;
   currency: string;
   vendors: CheckoutVendor[];
+  /** The server's live fee rule, so the estimate on screen is the fee the order will carry. */
+  feeRules: DeliveryFeeRules;
+}
+
+/** Next's redirect and not-found signals travel as thrown objects carrying a `digest`. */
+function isNextControlFlow(error: unknown): boolean {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "digest" in error &&
+    typeof (error as { digest?: unknown }).digest === "string"
+  );
 }
 
 export function CheckoutForm({
@@ -55,10 +61,31 @@ export function CheckoutForm({
   reservationMinutes,
   currency,
   vendors,
+  feeRules,
 }: CheckoutFormProps) {
-  const [state, formAction] = useActionState(placeOrderAction, initialFormState);
   const t = useT();
+  const [state, formAction] = useActionState(
+    async (previous: FormState, formData: FormData): Promise<FormState> => {
+      try {
+        return await placeOrderAction(previous, formData);
+      } catch (error) {
+        if (isNextControlFlow(error)) {
+          throw error;
+        }
+
+        // A rejected request or a dropped connection never reaches the server action's own error
+        // branch. Keep every field the buyer typed so a retry does not start from an empty form.
+        return {
+          status: "error",
+          message: t("checkout.errors.failed"),
+          values: submittedValues(formData, CHECKOUT_PRESERVED_FIELDS),
+        };
+      }
+    },
+    { status: "idle" },
+  );
   const errors = state.fieldErrors ?? {};
+  const kept = state.values;
   const [location, setLocation] = useState<{ latitude: number; longitude: number } | null>(() => {
     if (typeof window === "undefined") {
       return null;
@@ -77,17 +104,23 @@ export function CheckoutForm({
       return null;
     }
   });
-  const [deliveryMethod, setDeliveryMethod] = useState<"PICKUP" | "DELIVERY">(() =>
-    typeof window !== "undefined" && window.localStorage.getItem("supplyhub.deliveryLocation")
+  const [deliveryMethod, setDeliveryMethod] = useState<"PICKUP" | "DELIVERY">(() => {
+    // A rejected submission carries the method the buyer chose. Falling back to the browser's stored
+    // location instead would quietly move a delivery order over to self pickup.
+    if (kept?.deliveryMethod === "DELIVERY" || kept?.deliveryMethod === "PICKUP") {
+      return kept.deliveryMethod;
+    }
+
+    return typeof window !== "undefined" &&
+      window.localStorage.getItem("supplyhub.deliveryLocation")
       ? "DELIVERY"
-      : "PICKUP",
-  );
+      : "PICKUP";
+  });
   const [locationError, setLocationError] = useState<string | null>(null);
   const [requestingLocation, setRequestingLocation] = useState(false);
-  const [showDeliveryDialog, setShowDeliveryDialog] = useState(false);
-
-  const ratePerKmCents = 20000;
-  const minimumFeeCents = 50000;
+  const [showDeliveryDialog, setShowDeliveryDialog] = useState(
+    () => kept?.deliveryMethod === "DELIVERY",
+  );
 
   function requestLocation() {
     if (!navigator.geolocation) {
@@ -113,30 +146,22 @@ export function CheckoutForm({
     );
   }
 
+  const coordinates = location ?? submittedPoint(kept);
+
   const quotes = useMemo(() => {
-    if (deliveryMethod !== "DELIVERY" || !location) {
+    if (deliveryMethod !== "DELIVERY") {
       return [];
     }
 
-    return vendors.map((vendor) => {
-      if (vendor.latitude === null || vendor.longitude === null) {
-        return { ...vendor, available: false as const, distanceKm: null, feeCents: null };
-      }
+    return quoteVendorDelivery(vendors, coordinates, feeRules);
+  }, [coordinates, deliveryMethod, feeRules, vendors]);
 
-      const distanceKm = haversineKm(
-        location.latitude,
-        location.longitude,
-        vendor.latitude,
-        vendor.longitude,
-      );
-      const feeCents = Math.max(minimumFeeCents, Math.round(distanceKm * ratePerKmCents));
-
-      return { ...vendor, available: true as const, distanceKm, feeCents };
-    });
-  }, [deliveryMethod, location, vendors]);
-
+  // The point that is posted is `coordinates`, so that is the point the submit is judged on. A location
+  // carried back by a rejected submission counts as much as one the browser still holds — refusing the
+  // order while the fee on screen is already priced from those coordinates would ask for a share the
+  // buyer already gave.
   const deliveryBlocked =
-    deliveryMethod === "DELIVERY" && (!location || quotes.some((quote) => !quote.available));
+    deliveryMethod === "DELIVERY" && (!coordinates || quotes.some((quote) => !quote.available));
 
   const expectedFeeCents =
     quotes.length > 0 && quotes.every((quote) => quote.available)
@@ -158,7 +183,7 @@ export function CheckoutForm({
             id="recipientName"
             name="recipientName"
             autoComplete="name"
-            defaultValue={defaultName}
+            defaultValue={kept?.recipientName ?? defaultName}
             required
             {...inputProps("recipientName")}
           />
@@ -169,7 +194,7 @@ export function CheckoutForm({
             name="contactEmail"
             type="email"
             autoComplete="email"
-            defaultValue={defaultEmail}
+            defaultValue={kept?.contactEmail ?? defaultEmail}
             required
             {...inputProps("contactEmail")}
           />
@@ -186,7 +211,7 @@ export function CheckoutForm({
             name="contactPhone"
             type="tel"
             autoComplete="tel"
-            defaultValue={defaultPhone}
+            defaultValue={kept?.contactPhone ?? defaultPhone}
             {...inputProps("contactPhone")}
           />
         </Field>
@@ -200,6 +225,7 @@ export function CheckoutForm({
             id="addressLine1"
             name="addressLine1"
             autoComplete="address-line1"
+            defaultValue={kept?.addressLine1}
             required
             {...inputProps("addressLine1")}
           />
@@ -215,6 +241,7 @@ export function CheckoutForm({
             id="addressLine2"
             name="addressLine2"
             autoComplete="address-line2"
+            defaultValue={kept?.addressLine2}
             {...inputProps("addressLine2")}
           />
         </Field>
@@ -223,6 +250,7 @@ export function CheckoutForm({
             id="city"
             name="city"
             autoComplete="address-level2"
+            defaultValue={kept?.city}
             required
             {...inputProps("city")}
           />
@@ -232,6 +260,7 @@ export function CheckoutForm({
             id="region"
             name="region"
             autoComplete="address-level1"
+            defaultValue={kept?.region}
             required
             {...inputProps("region")}
           />
@@ -241,6 +270,7 @@ export function CheckoutForm({
             id="postalCode"
             name="postalCode"
             autoComplete="postal-code"
+            defaultValue={kept?.postalCode}
             required
             {...inputProps("postalCode")}
           />
@@ -256,6 +286,7 @@ export function CheckoutForm({
             name="countryCode"
             autoComplete="country"
             maxLength={2}
+            defaultValue={kept?.countryCode}
             required
             {...inputProps("countryCode")}
           />
@@ -263,6 +294,11 @@ export function CheckoutForm({
       </div>
 
       <fieldset className="space-y-4 border-t border-border pt-6">
+        {/* A form whose action returned settles back to its defaults, and React performs that reset on the
+            live nodes rather than through this render. A radio held only by `checked` is therefore cleared
+            by a rejected submission — the prop never changed, so nothing rewrites it — while every text
+            field here survives because it carries a `defaultValue`. These two carry their own default for
+            the same reason, so the method the buyer chose is the method that comes back. */}
         <legend className="eyebrow text-muted-foreground">{t("checkout.fulfillment")}</legend>
         <div className="grid gap-3 sm:grid-cols-2">
           <label
@@ -276,7 +312,7 @@ export function CheckoutForm({
               type="radio"
               name="fulfillmentMethod"
               value="PICKUP"
-              checked={deliveryMethod === "PICKUP"}
+              defaultChecked={deliveryMethod === "PICKUP"}
               onChange={() => {
                 setDeliveryMethod("PICKUP");
                 setShowDeliveryDialog(false);
@@ -301,7 +337,7 @@ export function CheckoutForm({
               type="radio"
               name="fulfillmentMethod"
               value="DELIVERY"
-              checked={deliveryMethod === "DELIVERY"}
+              defaultChecked={deliveryMethod === "DELIVERY"}
               onChange={() => {
                 setDeliveryMethod("DELIVERY");
                 setShowDeliveryDialog(true);
@@ -336,10 +372,10 @@ export function CheckoutForm({
         </div>
 
         <input type="hidden" name="deliveryMethod" value={deliveryMethod} />
-        {location ? (
+        {coordinates ? (
           <>
-            <input type="hidden" name="customerLatitude" value={location.latitude} />
-            <input type="hidden" name="customerLongitude" value={location.longitude} />
+            <input type="hidden" name="customerLatitude" value={coordinates.latitude} />
+            <input type="hidden" name="customerLongitude" value={coordinates.longitude} />
           </>
         ) : null}
 
@@ -385,10 +421,10 @@ export function CheckoutForm({
               >
                 {requestingLocation ? t("checkout.findingLocation") : t("checkout.useMyLocation")}
               </button>
-              {location ? (
+              {coordinates ? (
                 <span className="text-sm text-muted-foreground">
                   {t("checkout.locationCaptured", {
-                    coordinates: `${location.latitude.toFixed(5)}, ${location.longitude.toFixed(5)}`,
+                    coordinates: `${coordinates.latitude.toFixed(5)}, ${coordinates.longitude.toFixed(5)}`,
                   })}
                 </span>
               ) : null}
@@ -472,7 +508,12 @@ export function CheckoutForm({
             </div>
             <p className="mt-2 text-sm text-muted-foreground">{t("checkout.pinLocation")}</p>
             <div className="mt-6">
-              <DeliveryPlanner vendors={vendors} currency={currency} />
+              <DeliveryPlanner
+                vendors={vendors}
+                currency={currency}
+                feeRules={feeRules}
+                onLocationChange={setLocation}
+              />
             </div>
             {vendors.length > 0 ? (
               <div className="mt-6 rounded-xl border border-border bg-surface p-5">

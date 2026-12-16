@@ -2,6 +2,7 @@
 
 import {
   Banknote,
+  Bell,
   ClipboardList,
   CreditCard,
   FolderTree,
@@ -25,6 +26,12 @@ const links = [
     labelKey: "admin.dashboard",
     icon: LayoutDashboard,
     active: (p: string) => p === "/admin",
+  },
+  {
+    href: "/admin/notifications",
+    labelKey: "admin.notifications.nav",
+    icon: Bell,
+    active: (p: string) => p.startsWith("/admin/notifications"),
   },
   {
     href: "/admin/users",

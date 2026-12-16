@@ -2,6 +2,7 @@
 
 import { Bell, LogOut, Search } from "lucide-react";
 import Link from "next/link";
+import type { ReactNode } from "react";
 
 import { AdminTopNav } from "@/components/admin/admin-top-nav";
 import { SignOutButton } from "@/components/auth/sign-out-button";
@@ -18,6 +19,12 @@ export interface AdminHeaderProps {
   /** The signed-in administrator, shown in the desktop identity cluster only. */
   adminName: string;
   adminEmail: string;
+  /**
+   * The notification bell, rendered by the layout as a server component so it can read the inbox. Left to
+   * the caller because a header that queried the database would be a client component with a database in it.
+   * Without it the slot falls back to what it has always been: the audit entry.
+   */
+  notifications?: ReactNode;
 }
 
 /**
@@ -38,7 +45,7 @@ export interface AdminHeaderProps {
  * `S` mark with the ADMIN badge beside it and no wordmark, because the word is what crowded the identity
  * cluster out. At `lg` the wordmark returns and the badge sits after it, exactly as before.
  */
-export function AdminHeader({ adminName, adminEmail }: AdminHeaderProps) {
+export function AdminHeader({ adminName, adminEmail, notifications }: AdminHeaderProps) {
   const { t } = useI18n();
 
   return (
@@ -97,13 +104,15 @@ export function AdminHeader({ adminName, adminEmail }: AdminHeaderProps) {
           </form>
 
           <div className="ml-auto flex flex-wrap items-center justify-end gap-1 lg:gap-2">
-            <Link
-              href="/admin/audit"
-              aria-label={t("admin.audit")}
-              className="grid size-11 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-surface-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none lg:size-10"
-            >
-              <Bell className="size-5" aria-hidden="true" />
-            </Link>
+            {notifications ?? (
+              <Link
+                href="/admin/audit"
+                aria-label={t("admin.audit")}
+                className="grid size-11 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-surface-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none lg:size-10"
+              >
+                <Bell className="size-5" aria-hidden="true" />
+              </Link>
+            )}
             <LanguageSwitcher compact />
             <div className="hidden items-center gap-3 sm:flex">
               <div className="min-w-0 text-right">

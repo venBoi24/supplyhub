@@ -4,8 +4,10 @@ import {
   Bell,
   CircleDot,
   Loader2,
+  Package,
   ShieldCheck,
   ShoppingCart,
+  Store,
   Truck,
   Users,
   type LucideIcon,
@@ -22,9 +24,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils/cn";
 
-const READ_ENDPOINT = "/api/vendor/notifications/read";
-
-export interface StudioNotificationItem {
+export interface NotificationInboxItem {
   id: string;
   title: string;
   body: string | null;
@@ -35,7 +35,7 @@ export interface StudioNotificationItem {
   href: string;
 }
 
-export interface StudioNotificationLabels {
+export interface NotificationInboxLabels {
   aria: string;
   heading: string;
   emptyTitle: string;
@@ -48,7 +48,9 @@ export interface StudioNotificationLabels {
 const GROUP_ICON: Record<string, LucideIcon> = {
   deliveries: Truck,
   shop: ShieldCheck,
+  sellers: Store,
   drivers: Users,
+  catalog: Package,
   account: ShoppingCart,
   other: CircleDot,
 };
@@ -57,25 +59,36 @@ const GROUP_ICON: Record<string, LucideIcon> = {
 const BADGE_CAP = 99;
 
 /**
- * The seller's bell: a compact panel anchored to the icon, not a full-screen takeover. It lists the most
+ * The header bell: a compact panel anchored to the icon, not a full-screen takeover. It lists the most
  * recent notices with their unread state and time, and offers the two exits the panel can honestly promise —
  * the whole inbox, and clearing the badge.
  *
- * Every row is a real `<form method="post">` aimed at the read endpoint, and the menu item's own selection
+ * The panel belongs to no role. Which inbox it reads and where its exits go are the caller's, so a studio,
+ * a courier dock and an admin header all answer from the same panel rather than each keeping a copy.
+ *
+ * A caller that passes a `readEndpoint` gets a row that settles itself as read on the way to the message.
+ * Every row is a real `<form method="post">` aimed at that endpoint, and the menu item's own selection
  * handler submits it. That is deliberate twice over. A Radix menu item cancels the click that selects it, so
  * a `type="submit"` button nested inside one silently does nothing — the same failure that made the studio's
  * sign-out look dead. And because the endpoint answers with a bare 302, a phone whose JavaScript never booted
  * still opens its notifications instead of tapping a panel that cannot respond.
+ *
+ * Without an endpoint the rows are plain links, which is what an inbox whose notice marks itself read on
+ * opening needs: nothing is written that the page has not asked for.
  */
-export function StudioNotificationsDropdown({
+export function NotificationInboxDropdown({
   items,
   unread,
   labels,
+  readEndpoint,
+  viewAllHref,
   className,
 }: {
-  items: readonly StudioNotificationItem[];
+  items: readonly NotificationInboxItem[];
   unread: number;
-  labels: StudioNotificationLabels;
+  labels: NotificationInboxLabels;
+  readEndpoint?: string;
+  viewAllHref: string;
   className?: string;
 }) {
   const [open, setOpen] = useState(false);
@@ -123,8 +136,8 @@ export function StudioNotificationsDropdown({
           <p className="min-w-0 truncate font-mono text-[0.5625rem] tracking-[0.16em] text-muted-foreground uppercase">
             {labels.heading}
           </p>
-          {unread > 0 ? (
-            <form method="post" action={READ_ENDPOINT}>
+          {readEndpoint && unread > 0 ? (
+            <form method="post" action={readEndpoint}>
               <input type="hidden" name="all" value="1" />
               <button
                 type="submit"
@@ -158,6 +171,7 @@ export function StudioNotificationsDropdown({
                 key={item.id}
                 item={item}
                 openLabel={labels.openAria}
+                readEndpoint={readEndpoint}
                 onTrigger={(form) => {
                   setOpen(true);
                   startTransition(() => {
@@ -173,7 +187,7 @@ export function StudioNotificationsDropdown({
 
         <div className="px-3.5 pb-3">
           <Link
-            href="/vendor/notifications"
+            href={viewAllHref}
             className="inline-flex min-h-9 w-full items-center justify-center rounded-md border border-border bg-surface-muted/50 px-3 text-xs font-medium transition-colors hover:bg-surface-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
           >
             {labels.viewAll}
@@ -185,16 +199,18 @@ export function StudioNotificationsDropdown({
 }
 
 /**
- * One row. An unread notice is submitted to the read endpoint, which settles it and sends the seller to the
+ * One row. An unread notice is submitted to the read endpoint, which settles it and sends the reader to the
  * message; a notice already read is a plain link, because there is nothing left to write.
  */
 function NotificationRow({
   item,
   openLabel,
+  readEndpoint,
   onTrigger,
 }: {
-  item: StudioNotificationItem;
+  item: NotificationInboxItem;
   openLabel: string;
+  readEndpoint?: string;
   onTrigger: (form: HTMLFormElement) => void;
 }) {
   const formRef = useRef<HTMLFormElement>(null);
@@ -239,7 +255,7 @@ function NotificationRow({
 
   const rowClassName = "w-full gap-2.5 rounded-lg px-2.5 py-2.5 text-left";
 
-  if (!item.unread) {
+  if (!item.unread || !readEndpoint) {
     return (
       <li>
         <DropdownMenuItem asChild>
@@ -253,7 +269,7 @@ function NotificationRow({
 
   return (
     <li>
-      <form ref={formRef} method="post" action={READ_ENDPOINT}>
+      <form ref={formRef} method="post" action={readEndpoint}>
         <input type="hidden" name="id" value={item.id} />
         <DropdownMenuItem
           className={rowClassName}

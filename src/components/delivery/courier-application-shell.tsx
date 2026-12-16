@@ -1,8 +1,13 @@
 import { LogOut } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { Suspense } from "react";
 
 import { SignOutButton } from "@/components/auth/sign-out-button";
+import {
+  CourierNotificationBell,
+  CourierNotificationBellSkeleton,
+} from "@/components/delivery/courier-notification-bell";
 import {
   MOBILE_PANEL,
   MOBILE_PANEL_DESKTOP_RESET,
@@ -48,6 +53,14 @@ export async function CourierApplicationShell({ children }: { children: ReactNod
               </p>
             </div>
             <div className="ml-auto flex items-center justify-end gap-1.5">
+              {actor?.role === "COURIER" ? (
+                <Suspense fallback={<CourierNotificationBellSkeleton />}>
+                  <CourierNotificationBell
+                    userId={actor.id}
+                    className="shrink-0 rounded-lg bg-surface-muted/60"
+                  />
+                </Suspense>
+              ) : null}
               <LanguageSwitcher compact />
               {actor ? (
                 <>

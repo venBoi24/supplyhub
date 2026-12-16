@@ -47,11 +47,7 @@ import {
 import { isWithinServiceArea } from "@/server/delivery/assignments";
 import { getShipmentMatchingState } from "@/server/delivery/matching";
 import { canTransition, requiresProof } from "@/server/delivery/transitions";
-import {
-  getVendorShipment,
-  listAssignableCompanies,
-  listAssignableCouriers,
-} from "@/server/delivery/queries";
+import { getVendorShipment, listAssignableCouriers } from "@/server/delivery/queries";
 import { requireApprovedVendor } from "@/server/auth/guards";
 import { getServerI18n } from "@/i18n/server";
 import type { DeliveryDisputeStatus, ShipmentStatus } from "@/generated/prisma/enums";
@@ -106,10 +102,9 @@ async function ShipmentContent({
     requireApprovedVendor("/vendor/deliveries"),
     params,
   ]);
-  const [shipment, couriers, companies] = await Promise.all([
+  const [shipment, couriers] = await Promise.all([
     getVendorShipment(vendorId, shipmentId),
     listAssignableCouriers(vendorId),
-    listAssignableCompanies(),
   ]);
   if (!shipment) notFound();
 
@@ -397,9 +392,7 @@ async function ShipmentContent({
                 <div className="space-y-3">
                   <div className="flex flex-wrap items-center gap-2 text-sm">
                     <span className="font-medium">
-                      {activeAssignment.courier?.legalName ??
-                        activeAssignment.company?.name ??
-                        t("delivery.seller.unassigned")}
+                      {activeAssignment.courier?.legalName ?? t("delivery.seller.unassigned")}
                     </span>
                     <Badge tone={assignmentStatusTone(activeAssignment.status)}>
                       {t(ASSIGNMENT_STATUS_LABEL_KEYS[activeAssignment.status])}
@@ -419,10 +412,10 @@ async function ShipmentContent({
                       })}
                     </p>
                   ) : null}
-                  {activeAssignment.courier?.phone || activeAssignment.company?.phone ? (
+                  {activeAssignment.courier?.phone ? (
                     <p className="flex items-center gap-2 text-xs text-muted-foreground">
                       <Phone className="size-3.5" aria-hidden="true" />
-                      {activeAssignment.courier?.phone ?? activeAssignment.company?.phone}
+                      {activeAssignment.courier.phone}
                     </p>
                   ) : null}
                   {activeVehicle ? (
@@ -512,31 +505,6 @@ async function ShipmentContent({
                       {t("delivery.seller.noEligibleCouriers")}
                     </p>
                   )}
-
-                  {!isSupplyHub && companies.length > 0 ? (
-                    <div className="border-t border-border pt-4">
-                      <ActionForm
-                        action={offerAssignmentAction}
-                        submitLabel={t("delivery.seller.assignCompany")}
-                        pendingLabel={t("delivery.common.saving")}
-                        variant="secondary"
-                      >
-                        <input type="hidden" name="shipmentId" value={shipment.id} />
-                        <Field label={t("delivery.seller.chooseCompany")} htmlFor="assign-company">
-                          <Select id="assign-company" name="companyId" required>
-                            <option value="">
-                              {t("delivery.seller.chooseCompanyPlaceholder")}
-                            </option>
-                            {companies.map((company) => (
-                              <option key={company.id} value={company.id}>
-                                {company.name} · {company.city}, {company.region}
-                              </option>
-                            ))}
-                          </Select>
-                        </Field>
-                      </ActionForm>
-                    </div>
-                  ) : null}
                 </div>
               ) : (
                 <p className="text-xs text-muted-foreground">{t("delivery.seller.unassigned")}</p>
@@ -687,9 +655,7 @@ async function ShipmentContent({
                     <div className="flex flex-wrap items-start justify-between gap-2">
                       <div className="min-w-0">
                         <p className="text-xs font-medium">
-                          {assignment.courier?.legalName ??
-                            assignment.company?.name ??
-                            t("delivery.seller.unassigned")}
+                          {assignment.courier?.legalName ?? t("delivery.seller.unassigned")}
                         </p>
                         <p className="mt-0.5 text-[0.6875rem] text-muted-foreground">
                           {t("delivery.seller.assignmentOfferedAt", {

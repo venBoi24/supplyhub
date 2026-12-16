@@ -35,7 +35,6 @@ export async function openShipmentDispute(input: OpenDisputeInput): Promise<Disp
         where: { isActive: true },
         select: {
           courier: { select: { userId: true } },
-          company: { select: { userId: true } },
         },
       },
     },
@@ -47,7 +46,6 @@ export async function openShipmentDispute(input: OpenDisputeInput): Promise<Disp
   if (shipment.order.customerId === input.actorId) party = "BUYER";
   else if (shipment.vendor.ownerId === input.actorId) party = "SELLER";
   else if (assignment?.courier?.userId === input.actorId) party = "COURIER";
-  else if (assignment?.company?.userId === input.actorId) party = "DELIVERY_COMPANY";
   else return { ok: false, error: "forbidden" };
 
   const alreadyOpen = await db.deliveryDispute.findFirst({

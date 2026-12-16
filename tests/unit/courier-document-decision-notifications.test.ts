@@ -153,7 +153,7 @@ describe("identity decision notifications", () => {
     expect(state.notifications).toEqual([]);
   });
 
-  it("leaves a company-owned document to the audit log alone", async () => {
+  it("leaves a document with no courier application to the audit log alone", async () => {
     state.document = {
       id: "document-2",
       type: "BUSINESS_LICENCE",

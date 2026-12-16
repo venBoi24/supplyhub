@@ -100,7 +100,7 @@ async function ReviewContent({
         : null));
   // A courier employed by a seller is bound by the seller-managed document and an unattached one by the
   // independent-agent document. Which of the two applies is read from their own profile, never asked of
-  // the browser, and the delivery company that may employ them is never accepted on anyone's behalf.
+  // the browser, and nobody else — not a seller, not an administrator — accepts it on their behalf.
   const acceptance = submitted ? null : await courierAcceptanceView(access.actor.id);
 
   return (

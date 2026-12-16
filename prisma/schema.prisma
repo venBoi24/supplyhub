@@ -12,7 +12,6 @@ enum UserRole {
   VENDOR
   ADMIN
   COURIER
-  DELIVERY_COMPANY
 }
 
 enum UserStatus {
@@ -196,12 +195,6 @@ enum AuditAction {
   COURIER_DEACTIVATED
   COURIER_DOCUMENT_UPLOADED
   COURIER_DOCUMENT_REVIEWED
-  DELIVERY_COMPANY_SUBMITTED
-  DELIVERY_COMPANY_APPROVED
-  DELIVERY_COMPANY_REJECTED
-  DELIVERY_COMPANY_SUSPENDED
-  DELIVERY_COMPANY_DRIVER_LINKED
-  DELIVERY_COMPANY_DRIVER_REMOVED
   SHIPMENT_CREATED
   SHIPMENT_READY_FOR_PICKUP
   SHIPMENT_ASSIGNED
@@ -272,13 +265,10 @@ model User {
 
   // ---- Delivery Management (M1) ----
   courierProfile              CourierProfile?           @relation("CourierProfile")
-  deliveryCompany             DeliveryCompany?          @relation("DeliveryCompanyOwner")
   buyerAddresses              BuyerAddress[]            @relation("BuyerAddresses")
   reviewedCourierApplications CourierApplication[]      @relation("CourierApplicationReviewer")
   reviewedCourierDocuments    CourierDocument[]         @relation("CourierDocumentReviewer")
   reviewedVendorDocuments     VendorDocument[]          @relation("VendorDocumentReviewer")
-  reviewedDeliveryCompanies   DeliveryCompany[]         @relation("DeliveryCompanyReviewer")
-  invitedCompanyDrivers       DeliveryCompanyDriver[]   @relation("CompanyDriverInviter")
   shipmentAssignments         ShipmentAssignment[]      @relation("ShipmentAssigner")
   shipmentStatusEvents        ShipmentStatusHistory[]   @relation("ShipmentStatusActor")
   deliveryProofs              DeliveryProof[]           @relation("DeliveryProofCapturer")
@@ -884,13 +874,6 @@ enum CourierLinkStatus {
   CANCELLED
 }
 
-enum CompanyDriverStatus {
-  INVITED
-  ACTIVE
-  SUSPENDED
-  REMOVED
-}
-
 enum VehicleType {
   BICYCLE
   MOTORCYCLE
@@ -903,7 +886,6 @@ enum VehicleType {
 enum DeliveryProviderType {
   SUPPLYHUB_COURIER
   SELLER
-  EXTERNAL_COMPANY
 }
 
 enum DeliveryDocumentType {
@@ -1039,7 +1021,6 @@ enum DeliveryDisputeParty {
   BUYER
   SELLER
   COURIER
-  DELIVERY_COMPANY
   PLATFORM
 }
 
@@ -1177,7 +1158,6 @@ model CourierProfile {
   applications         CourierApplication[]
   vehicles             DeliveryVehicle[]
   serviceAreas         CourierServiceArea[]
-  companyLinks         DeliveryCompanyDriver[]      @relation("CompanyDriverCourier")
   assignments          ShipmentAssignment[]
   verificationHandoffs CourierVerificationHandoff[]
   vendorLinks          CourierVendorLink[]          @relation("CourierVendorLinks")
@@ -1232,8 +1212,6 @@ model CourierDocument {
   id                   String                  @id @default(uuid()) @db.Uuid
   courierApplicationId String?                 @map("courier_application_id") @db.Uuid
   courierApplication   CourierApplication?     @relation(fields: [courierApplicationId], references: [id], onDelete: Restrict)
-  companyId            String?                 @map("company_id") @db.Uuid
-  company              DeliveryCompany?        @relation(fields: [companyId], references: [id], onDelete: Restrict)
   type                 DeliveryDocumentType
   captureMethod        DocumentCaptureMethod?  @map("capture_method")
   captureSurface       DocumentCaptureSurface? @map("capture_surface")
@@ -1252,7 +1230,6 @@ model CourierDocument {
   updatedAt            DateTime                @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   @@index([courierApplicationId, type])
-  @@index([companyId, type])
   @@index([status, createdAt])
   @@map("courier_documents")
 }
@@ -1284,74 +1261,10 @@ model VendorDocument {
   @@map("vendor_documents")
 }
 
-model DeliveryCompany {
-  id                 String               @id @default(uuid()) @db.Uuid
-  userId             String               @unique @map("user_id") @db.Uuid
-  user               User                 @relation("DeliveryCompanyOwner", fields: [userId], references: [id], onDelete: Restrict)
-  name               String               @db.VarChar(160)
-  slug               String               @unique @db.VarChar(180)
-  registrationNumber String               @unique @map("registration_number") @db.VarChar(80)
-  description        String?              @db.Text
-  phone              String               @db.VarChar(20)
-  email              String               @db.VarChar(160)
-  addressLine1       String               @map("address_line1") @db.VarChar(200)
-  addressLine2       String?              @map("address_line2") @db.VarChar(200)
-  city               String               @db.VarChar(80)
-  region             String               @db.VarChar(80)
-  district           String?              @db.VarChar(80)
-  countryCode        String               @map("country_code") @db.VarChar(2)
-  status             CourierAccountStatus @default(PENDING)
-  submittedAt        DateTime?            @map("submitted_at") @db.Timestamptz(6)
-  reviewedAt         DateTime?            @map("reviewed_at") @db.Timestamptz(6)
-  reviewedById       String?              @map("reviewed_by_id") @db.Uuid
-  reviewedBy         User?                @relation("DeliveryCompanyReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
-  reviewNote         String?              @map("review_note") @db.Text
-  rejectionReason    String?              @map("rejection_reason") @db.Text
-  resubmissionCount  Int                  @default(0) @map("resubmission_count")
-  approvedAt         DateTime?            @map("approved_at") @db.Timestamptz(6)
-  suspendedAt        DateTime?            @map("suspended_at") @db.Timestamptz(6)
-  suspensionReason   String?              @map("suspension_reason") @db.Text
-  createdAt          DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt          DateTime             @updatedAt @map("updated_at") @db.Timestamptz(6)
-
-  drivers     DeliveryCompanyDriver[]
-  vehicles    DeliveryVehicle[]
-  documents   CourierDocument[]
-  assignments ShipmentAssignment[]
-
-  @@index([status, createdAt])
-  @@index([region, status])
-  @@map("delivery_companies")
-}
-
-model DeliveryCompanyDriver {
-  id          String              @id @default(uuid()) @db.Uuid
-  companyId   String              @map("company_id") @db.Uuid
-  company     DeliveryCompany     @relation(fields: [companyId], references: [id], onDelete: Restrict)
-  courierId   String              @map("courier_id") @db.Uuid
-  courier     CourierProfile      @relation("CompanyDriverCourier", fields: [courierId], references: [id], onDelete: Restrict)
-  status      CompanyDriverStatus @default(INVITED)
-  invitedById String?             @map("invited_by_id") @db.Uuid
-  invitedBy   User?               @relation("CompanyDriverInviter", fields: [invitedById], references: [id], onDelete: SetNull)
-  invitedAt   DateTime            @default(now()) @map("invited_at") @db.Timestamptz(6)
-  acceptedAt  DateTime?           @map("accepted_at") @db.Timestamptz(6)
-  suspendedAt DateTime?           @map("suspended_at") @db.Timestamptz(6)
-  removedAt   DateTime?           @map("removed_at") @db.Timestamptz(6)
-  createdAt   DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt   DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
-
-  @@unique([companyId, courierId])
-  @@index([courierId, status])
-  @@index([companyId, status])
-  @@map("delivery_company_drivers")
-}
-
 model DeliveryVehicle {
   id                 String            @id @default(uuid()) @db.Uuid
   courierId          String?           @map("courier_id") @db.Uuid
   courier            CourierProfile?   @relation(fields: [courierId], references: [id], onDelete: Restrict)
-  companyId          String?           @map("company_id") @db.Uuid
-  company            DeliveryCompany?  @relation(fields: [companyId], references: [id], onDelete: Restrict)
   type               VehicleType
   make               String?           @db.VarChar(80)
   model              String?           @db.VarChar(80)
@@ -1371,7 +1284,6 @@ model DeliveryVehicle {
 
   @@unique([countryCode, plateNumber])
   @@index([courierId, active])
-  @@index([companyId, active])
   @@map("delivery_vehicles")
 }
 
@@ -1474,8 +1386,6 @@ model ShipmentAssignment {
   shipment      Shipment                 @relation(fields: [shipmentId], references: [id], onDelete: Restrict)
   courierId     String?                  @map("courier_id") @db.Uuid
   courier       CourierProfile?          @relation(fields: [courierId], references: [id], onDelete: Restrict)
-  companyId     String?                  @map("company_id") @db.Uuid
-  company       DeliveryCompany?         @relation(fields: [companyId], references: [id], onDelete: Restrict)
   status        ShipmentAssignmentStatus @default(PENDING)
   isActive      Boolean                  @default(true) @map("is_active")
   assignedById  String?                  @map("assigned_by_id") @db.Uuid
@@ -1492,7 +1402,6 @@ model ShipmentAssignment {
   @@index([shipmentId, isActive])
   @@index([courierId, status])
   @@index([courierId, createdAt])
-  @@index([companyId, status])
   @@map("shipment_assignments")
 }
 
@@ -1764,9 +1673,7 @@ model LegalAcceptance {
 }
 
 // M1 raw-SQL constraints (documented; applied in M2 migration):
-// - CHECK (courier_id IS NOT NULL OR company_id IS NOT NULL) on shipment_assignments
+// - CHECK (courier_id IS NOT NULL) on shipment_assignments and delivery_vehicles
 // - partial unique index shipment_assignments_one_active ON shipment_assignments(shipment_id) WHERE is_active
-// - partial unique index delivery_company_drivers_one_active_company ON delivery_company_drivers(courier_id) WHERE status = 'ACTIVE'
 // - partial unique index buyer_addresses_one_default_per_user ON buyer_addresses(user_id) WHERE is_default
-// - XOR CHECK on courier_documents and delivery_vehicles
-// - self-approval guard trigger on courier_applications and delivery_companies
+// - self-approval guard triggers on courier_applications and courier_documents

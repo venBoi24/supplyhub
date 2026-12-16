@@ -76,10 +76,9 @@ describe("capacity from an existing account", () => {
     );
   });
 
-  it("gives an administrator and a delivery company nothing to accept", () => {
-    // A platform acts for itself, and a company's drivers accept individually; nobody may be accepted
-    // on behalf of either (§14 R5).
-    for (const role of ["ADMIN", "DELIVERY_COMPANY"] as const) {
+  it("gives an administrator nothing to accept", () => {
+    // A platform acts for itself and binds no drafted agreement to a personal capacity (§14 R5).
+    for (const role of ["ADMIN"] as const) {
       const error = (() => {
         try {
           legalActorRoleFor({ userRole: role, links: { vendorId: null, courierVendorId: null } });

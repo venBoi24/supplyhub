@@ -4,39 +4,29 @@ import { useEffect, useMemo, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { formatMoney } from "@/features/catalog/money";
+import { quoteVendorDelivery, type DeliveryFeeRules } from "@/features/checkout/delivery-fee";
 import { useT } from "@/i18n/client";
 
 import type { CheckoutVendor } from "./checkout-form";
 
 const STORAGE_KEY = "supplyhub.deliveryLocation";
-const RATE_PER_KM_CENTS = 20000;
-const MINIMUM_FEE_CENTS = 50000;
-
-function haversineKm(
-  latitude1: number,
-  longitude1: number,
-  latitude2: number,
-  longitude2: number,
-): number {
-  const earthRadiusKm = 6371;
-  const toRadians = (degrees: number) => (degrees * Math.PI) / 180;
-  const deltaLatitude = toRadians(latitude2 - latitude1);
-  const deltaLongitude = toRadians(longitude2 - longitude1);
-  const a =
-    Math.sin(deltaLatitude / 2) ** 2 +
-    Math.cos(toRadians(latitude1)) *
-      Math.cos(toRadians(latitude2)) *
-      Math.sin(deltaLongitude / 2) ** 2;
-
-  return 2 * earthRadiusKm * Math.asin(Math.sqrt(a));
-}
 
 export function DeliveryPlanner({
   vendors,
   currency,
+  feeRules,
+  onLocationChange,
 }: {
   vendors: CheckoutVendor[];
   currency: string;
+  /** Passed down rather than repeated here: a quote panel with its own rate is a second price list. */
+  feeRules: DeliveryFeeRules;
+  /**
+   * Hands the order form the point this panel settled on. The panel keeps its own copy in browser storage,
+   * but a pin chosen inside the dialog has to reach the form that posts it, or the buyer closes the dialog
+   * with the delivery still reading as "location required".
+   */
+  onLocationChange?: (location: { latitude: number; longitude: number }) => void;
 }) {
   const t = useT();
   const [location, setLocation] = useState<{ latitude: number; longitude: number } | null>(() => {
@@ -63,8 +53,9 @@ export function DeliveryPlanner({
   useEffect(() => {
     if (location) {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(location));
+      onLocationChange?.(location);
     }
-  }, [location]);
+  }, [location, onLocationChange]);
 
   function requestLocation() {
     if (!navigator.geolocation) {
@@ -90,27 +81,10 @@ export function DeliveryPlanner({
     );
   }
 
-  const quotes = useMemo(() => {
-    if (!location) {
-      return [];
-    }
-
-    return vendors.map((vendor) => {
-      if (vendor.latitude === null || vendor.longitude === null) {
-        return { ...vendor, available: false as const, distanceKm: null, feeCents: null };
-      }
-
-      const distanceKm = haversineKm(
-        location.latitude,
-        location.longitude,
-        vendor.latitude,
-        vendor.longitude,
-      );
-      const feeCents = Math.max(MINIMUM_FEE_CENTS, Math.round(distanceKm * RATE_PER_KM_CENTS));
-
-      return { ...vendor, available: true as const, distanceKm, feeCents };
-    });
-  }, [location, vendors]);
+  const quotes = useMemo(
+    () => quoteVendorDelivery(vendors, location, feeRules),
+    [feeRules, location, vendors],
+  );
 
   const totalDistance = quotes.reduce((sum, quote) => sum + (quote.distanceKm ?? 0), 0);
   const totalFee = quotes.reduce((sum, quote) => sum + (quote.feeCents ?? 0), 0);

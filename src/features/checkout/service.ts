@@ -7,6 +7,7 @@ import { recordAuditEvent } from "@/server/audit/audit-log";
 import { logger } from "@/lib/logging/logger";
 
 import { MAX_CART_QUANTITY } from "@/features/cart/constants";
+import { quoteVendorDelivery, resolveDeliveryFeeRules } from "./delivery-fee";
 import { createOrderNumber } from "./order-number";
 import type { PlacedOrder } from "./types";
 import type { CheckoutAddressInput } from "./validation";
@@ -14,23 +15,15 @@ import type { CheckoutAddressInput } from "./validation";
 export type CheckoutErrorCode =
   "cart-empty" | "unavailable-items" | "currency-mismatch" | "invalid-request";
 
-function haversineKm(
-  latitude1: number,
-  longitude1: number,
-  latitude2: number,
-  longitude2: number,
-): number {
-  const earthRadiusKm = 6371;
-  const toRadians = (degrees: number) => (degrees * Math.PI) / 180;
-  const deltaLatitude = toRadians(latitude2 - latitude1);
-  const deltaLongitude = toRadians(longitude2 - longitude1);
-  const a =
-    Math.sin(deltaLatitude / 2) ** 2 +
-    Math.cos(toRadians(latitude1)) *
-      Math.cos(toRadians(latitude2)) *
-      Math.sin(deltaLongitude / 2) ** 2;
-
-  return 2 * earthRadiusKm * Math.asin(Math.sqrt(a));
+/**
+ * The deployment's fee rule. The checkout preview is handed the very same object, so the number a buyer is
+ * shown is computed by the arithmetic that prices their order rather than by a second copy of the constants.
+ */
+export function getDeliveryFeeRules() {
+  return resolveDeliveryFeeRules({
+    ratePerKmCents: process.env.DELIVERY_RATE_PER_KM_CENTS,
+    minimumFeeCents: process.env.DELIVERY_MIN_FEE_CENTS,
+  });
 }
 
 export class CheckoutError extends Error {
@@ -261,14 +254,7 @@ async function runCheckout(database: PrismaClient, input: PlaceOrderInput): Prom
     }
 
     const deliveryMethod = input.address.deliveryMethod ?? "PICKUP";
-    const deliveryRatePerKmCents = Math.max(
-      0,
-      Number(process.env.DELIVERY_RATE_PER_KM_CENTS ?? 20000),
-    );
-    const deliveryMinimumFeeCents = Math.max(
-      0,
-      Number(process.env.DELIVERY_MIN_FEE_CENTS ?? 50000),
-    );
+    const feeRules = getDeliveryFeeRules();
 
     let shippingCents = 0;
     let deliveryDistanceKm: number | null = null;
@@ -284,33 +270,32 @@ async function runCheckout(database: PrismaClient, input: PlaceOrderInput): Prom
         );
       }
 
-      let totalDistance = 0;
-
-      for (const group of groups.values()) {
+      const legs = [...groups.values()].map((group) => {
         const coordinates = vendorCoordinates.get(group.vendorId);
+        const latitude = coordinates?.latitude;
+        const longitude = coordinates?.longitude;
 
-        if (!coordinates || coordinates.latitude === null || coordinates.longitude === null) {
-          throw new CheckoutError(
-            "unavailable-items",
-            "Delivery is not available for one of the studios in your cart.",
-          );
-        }
+        return {
+          vendorId: group.vendorId,
+          latitude: latitude === null || latitude === undefined ? null : Number(latitude),
+          longitude: longitude === null || longitude === undefined ? null : Number(longitude),
+        };
+      });
+      const quotes = quoteVendorDelivery(
+        legs,
+        { latitude: customerLatitude, longitude: customerLongitude },
+        feeRules,
+      );
 
-        const distanceKm = haversineKm(
-          customerLatitude,
-          customerLongitude,
-          Number(coordinates.latitude),
-          Number(coordinates.longitude),
-        );
-
-        totalDistance += distanceKm;
-        shippingCents += Math.max(
-          deliveryMinimumFeeCents,
-          Math.round(distanceKm * deliveryRatePerKmCents),
+      if (quotes.some((quote) => !quote.available)) {
+        throw new CheckoutError(
+          "unavailable-items",
+          "Delivery is not available for one of the studios in your cart.",
         );
       }
 
-      deliveryDistanceKm = totalDistance;
+      shippingCents = quotes.reduce((total, quote) => total + (quote.feeCents ?? 0), 0);
+      deliveryDistanceKm = quotes.reduce((total, quote) => total + (quote.distanceKm ?? 0), 0);
     }
 
     // The delivery fee is collected by the assigned courier from the buyer, so it is

@@ -1,5 +1,4 @@
 import type {
-  CompanyDriverStatus,
   CourierAccountStatus,
   CourierApplicationStatus,
   CourierAvailability,
@@ -82,13 +81,6 @@ export const DOCUMENT_STATUS_LABEL_KEYS: Record<DeliveryDocumentStatus, string> 
   EXPIRED: "delivery.statuses.document.EXPIRED",
 };
 
-export const DRIVER_STATUS_LABEL_KEYS: Record<CompanyDriverStatus, string> = {
-  INVITED: "delivery.statuses.driver.INVITED",
-  ACTIVE: "delivery.statuses.driver.ACTIVE",
-  SUSPENDED: "delivery.statuses.driver.SUSPENDED",
-  REMOVED: "delivery.statuses.driver.REMOVED",
-};
-
 export const AVAILABILITY_LABEL_KEYS: Record<CourierAvailability, string> = {
   OFFLINE: "delivery.statuses.availability.OFFLINE",
   ONLINE: "delivery.statuses.availability.ONLINE",
@@ -124,7 +116,6 @@ export const VEHICLE_TYPE_LABEL_KEYS: Record<VehicleType, string> = {
 export const PROVIDER_TYPE_LABEL_KEYS: Record<DeliveryProviderType, string> = {
   SUPPLYHUB_COURIER: "delivery.statuses.provider.SUPPLYHUB_COURIER",
   SELLER: "delivery.statuses.provider.SELLER",
-  EXTERNAL_COMPANY: "delivery.statuses.provider.EXTERNAL_COMPANY",
 };
 
 export const DELIVERY_METHOD_LABEL_KEYS: Record<DeliveryMethod, string> = {
@@ -152,12 +143,6 @@ export function documentStatusTone(status: DeliveryDocumentStatus): BadgeTone {
   if (status === "APPROVED") return "success";
   if (status === "REJECTED") return "danger";
   if (status === "RESUBMISSION_REQUIRED" || status === "EXPIRED") return "clay";
-  return "accent";
-}
-
-export function driverStatusTone(status: CompanyDriverStatus): BadgeTone {
-  if (status === "ACTIVE") return "success";
-  if (status === "REMOVED" || status === "SUSPENDED") return "danger";
   return "accent";
 }
 

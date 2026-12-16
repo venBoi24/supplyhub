@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  canAccessCompanyResource,
   canAccessCourierResource,
   canManageShipment,
   canManageVendorCourier,
@@ -16,7 +15,6 @@ const resource: ShipmentAccessResource = {
   customerId: "customer-1",
   vendorId: "vendor-1",
   courierIds: ["courier-1"],
-  companyIds: ["company-1"],
 };
 
 function viewer(overrides: Partial<ViewerContext>): ViewerContext {
@@ -25,7 +23,6 @@ function viewer(overrides: Partial<ViewerContext>): ViewerContext {
     role: "CUSTOMER",
     vendorId: null,
     courierId: null,
-    companyId: null,
     ...overrides,
   };
 }
@@ -42,19 +39,14 @@ describe("delivery authorization: shipment visibility", () => {
     expect(canViewShipment(viewer({ role: "VENDOR", vendorId: null }), resource)).toBe(false);
   });
 
-  it("scopes couriers and companies to assigned shipments", () => {
+  it("scopes couriers to the shipments they were assigned", () => {
     expect(canViewShipment(viewer({ role: "COURIER", courierId: "courier-1" }), resource)).toBe(
       true,
     );
     expect(canViewShipment(viewer({ role: "COURIER", courierId: "courier-2" }), resource)).toBe(
       false,
     );
-    expect(
-      canViewShipment(viewer({ role: "DELIVERY_COMPANY", companyId: "company-1" }), resource),
-    ).toBe(true);
-    expect(
-      canViewShipment(viewer({ role: "DELIVERY_COMPANY", companyId: "company-2" }), resource),
-    ).toBe(false);
+    expect(canViewShipment(viewer({ role: "COURIER", courierId: null }), resource)).toBe(false);
   });
 
   it("gives administrators full visibility", () => {
@@ -65,16 +57,16 @@ describe("delivery authorization: shipment visibility", () => {
     expect(canManageShipment(viewer({ userId: "customer-1" }), resource)).toBe(false);
   });
 
-  it("lets the owning vendor, assigned courier and assigned company progress", () => {
+  it("lets the owning vendor and the assigned courier progress", () => {
     expect(canManageShipment(viewer({ role: "VENDOR", vendorId: "vendor-1" }), resource)).toBe(
       true,
     );
     expect(canManageShipment(viewer({ role: "COURIER", courierId: "courier-1" }), resource)).toBe(
       true,
     );
-    expect(
-      canManageShipment(viewer({ role: "DELIVERY_COMPANY", companyId: "company-1" }), resource),
-    ).toBe(true);
+    expect(canManageShipment(viewer({ role: "COURIER", courierId: "courier-2" }), resource)).toBe(
+      false,
+    );
   });
 
   it("rejects a vendor whose id does not match", () => {
@@ -93,19 +85,6 @@ describe("delivery authorization: private resources", () => {
       canAccessCourierResource(viewer({ role: "COURIER", courierId: "c-2" }), { courierId: "c-1" }),
     ).toBe(false);
     expect(canAccessCourierResource(viewer({ role: "ADMIN" }), { courierId: "c-1" })).toBe(true);
-  });
-
-  it("limits company resources to the owning company or an admin", () => {
-    expect(
-      canAccessCompanyResource(viewer({ role: "DELIVERY_COMPANY", companyId: "co-1" }), {
-        companyId: "co-1",
-      }),
-    ).toBe(true);
-    expect(
-      canAccessCompanyResource(viewer({ role: "DELIVERY_COMPANY", companyId: "co-2" }), {
-        companyId: "co-1",
-      }),
-    ).toBe(false);
   });
 
   it("only lets a seller manage couriers that belong to that seller", () => {
@@ -136,22 +115,21 @@ describe("delivery authorization: private resources", () => {
   });
 
   it("lets only the document owner or an admin read a private document", () => {
-    const doc = { courierUserId: "courier-user", companyUserId: null };
+    const doc = { courierUserId: "courier-user" };
     expect(canReadPrivateDocument(viewer({ userId: "courier-user" }), doc)).toBe(true);
     expect(canReadPrivateDocument(viewer({ userId: "someone-else" }), doc)).toBe(false);
     expect(canReadPrivateDocument(viewer({ role: "ADMIN" }), doc)).toBe(true);
+  });
+
+  it("refuses a document with no owner, whoever asks", () => {
     expect(
-      canReadPrivateDocument(viewer({ userId: "company-owner" }), {
-        courierUserId: null,
-        companyUserId: "company-owner",
-      }),
-    ).toBe(true);
+      canReadPrivateDocument(viewer({ userId: "courier-user" }), { courierUserId: null }),
+    ).toBe(false);
   });
 
   it("admits the owning seller for their seller-managed driver's documents only", () => {
     const managed = {
       courierUserId: "courier-user",
-      companyUserId: null,
       courierVendorIds: ["vendor-1"],
       courierRegistrationSource: "SELLER_MANAGED",
     };
@@ -166,7 +144,7 @@ describe("delivery authorization: private resources", () => {
     expect(
       canReadPrivateDocument(viewer({ role: "VENDOR", vendorId: "vendor-1" }), {
         ...managed,
-        courierVendorIds: ["vendor-1"],
+        courierUserId: null,
       }),
     ).toBe(true);
 
@@ -190,11 +168,10 @@ describe("delivery authorization: private resources", () => {
       }),
     ).toBe(false);
 
-    // The pre-existing resource shape keeps its exact old behavior.
+    // A driver with no seller link at all is unreadable by any seller.
     expect(
       canReadPrivateDocument(viewer({ role: "VENDOR", vendorId: "vendor-1" }), {
         courierUserId: "courier-user",
-        companyUserId: null,
       }),
     ).toBe(false);
     expect(canReadPrivateDocument(viewer({ userId: "courier-user" }), managed)).toBe(true);

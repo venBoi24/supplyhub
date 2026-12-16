@@ -26,11 +26,6 @@ export interface BuyerCourier {
   district: string;
 }
 
-export interface BuyerCompany {
-  name: string;
-  phone: string | null;
-}
-
 /**
  * Everything the buyer is allowed to know about who is carrying their parcel: the courier's
  * identity, their online state, the vehicle registered for the job, and the real coordinates
@@ -41,14 +36,12 @@ export async function BuyerCourierCard({
   shipmentNumber,
   providerLabel,
   courier,
-  company,
   vehicle,
   points,
 }: {
   shipmentNumber: string;
   providerLabel: string;
   courier: BuyerCourier | null;
-  company: BuyerCompany | null;
   vehicle: BuyerVehicleSummary | null;
   points: ShipmentMapMarker[];
 }) {
@@ -115,14 +108,6 @@ export async function BuyerCourierCard({
               ) : null}
             </dl>
           </>
-        ) : company ? (
-          <dl className="mt-4 space-y-3 text-sm">
-            <Row label={t("delivery.buyer.providerLabel")} value={providerLabel} />
-            <Row label={t("delivery.common.companyName")} value={company.name} />
-            {company.phone ? (
-              <Row label={t("delivery.common.phone")} value={company.phone} tabular />
-            ) : null}
-          </dl>
         ) : (
           <div className="mt-5 flex items-start gap-3 rounded-xl border border-dashed border-border bg-surface-muted/70 p-4">
             <Truck className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />

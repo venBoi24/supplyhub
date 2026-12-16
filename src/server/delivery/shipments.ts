@@ -4,7 +4,7 @@ import { getDatabase } from "@/server/db/client";
 import { logger } from "@/lib/logging/logger";
 import { auditDelivery } from "@/server/delivery/audit";
 import { startMatching } from "@/server/delivery/matching";
-import { notifyUser } from "@/server/delivery/notifications";
+import { notifyAdmins, notifyUser } from "@/server/delivery/notifications";
 import {
   canTransition,
   isRetryTransition,
@@ -223,10 +223,14 @@ async function notifyShipmentEvent(shipmentId: string, to: ShipmentStatus): Prom
       order: { select: { customerId: true, orderNumber: true } },
       vendor: { select: { ownerId: true } },
       assignments: {
-        where: { isActive: true },
+        // The newest assignment, active or not: a cancellation deactivates it in the transaction that
+        // this notice follows, so filtering on `isActive` here would hide the driver who held the job.
+        orderBy: { createdAt: "desc" },
         select: {
+          id: true,
+          isActive: true,
+          acceptedAt: true,
           courier: { select: { userId: true } },
-          company: { select: { userId: true } },
         },
         take: 1,
       },
@@ -239,7 +243,6 @@ async function notifyShipmentEvent(shipmentId: string, to: ShipmentStatus): Prom
     buyerId: shipment.order.customerId,
     vendorOwnerId: shipment.vendor.ownerId,
     courierUserId: assignment?.courier?.userId ?? null,
-    companyUserId: assignment?.company?.userId ?? null,
   };
 
   const base = {
@@ -261,6 +264,30 @@ async function notifyShipmentEvent(shipmentId: string, to: ShipmentStatus): Prom
     to === "PICKED_UP"
   ) {
     targets.push(recipient.vendorOwnerId);
+  }
+
+  // The party doing the run hears about a status the platform changed underneath them. An offer nobody
+  // accepted is not a job they hold, and the statuses they performed themselves are their own actions.
+  const heldByParty = Boolean(
+    assignment && (assignment.isActive || assignment.acceptedAt !== null),
+  );
+  if (heldByParty && (to === "CANCELLED" || to === "RETURNED")) {
+    // The driver holding the parcel is read from the assignment row itself, never from a request, so the
+    // notice follows the shipment's real custody at the moment the platform changed its status.
+    if (recipient.courierUserId) targets.push(recipient.courierUserId);
+  }
+
+  if (to === "FAILED") {
+    // A failed delivery is the platform's problem, not only the shop's: the buyer was not served and the
+    // parcel is sitting somewhere. The administrator's inbox carries the same notice, and the per-recipient
+    // key inside `notifyAdmins` keeps a retried status write from repeating it.
+    await notifyAdmins({
+      type: base.type,
+      titleKey: base.titleKey,
+      bodyKey: base.bodyKey,
+      dedupeKey: `shipment:${shipmentId}:${to}:admin`,
+      data: base.data,
+    });
   }
 
   await Promise.all(
@@ -343,7 +370,6 @@ export async function getShipmentAccessResource(shipmentId: string): Promise<{
   customerId: string;
   vendorId: string;
   courierIds: string[];
-  companyIds: string[];
 } | null> {
   const db = getDatabase();
   const shipment = await db.shipment.findUnique({
@@ -353,7 +379,7 @@ export async function getShipmentAccessResource(shipmentId: string): Promise<{
       order: { select: { customerId: true } },
       assignments: {
         where: { isActive: true },
-        select: { courierId: true, companyId: true },
+        select: { courierId: true },
       },
     },
   });
@@ -364,9 +390,6 @@ export async function getShipmentAccessResource(shipmentId: string): Promise<{
     vendorId: shipment.vendorId,
     courierIds: shipment.assignments
       .map((a) => a.courierId)
-      .filter((id): id is string => Boolean(id)),
-    companyIds: shipment.assignments
-      .map((a) => a.companyId)
       .filter((id): id is string => Boolean(id)),
   };
 }
@@ -411,10 +434,22 @@ export async function expireDueAssignments(now = new Date()): Promise<number> {
       where: { shipmentId: assignment.shipmentId, isActive: true },
     });
     if (active === 0) {
-      await db.shipment.updateMany({
+      const restored = await db.shipment.updateMany({
         where: { id: assignment.shipmentId, status: "ASSIGNED" },
         data: { status: "READY_FOR_PICKUP" },
       });
+      if (restored.count > 0) {
+        // An expired offer on a platform-delivered shipment goes to the next eligible driver, exactly
+        // as the periodic sweep does; a manual sweep must not leave the shipment waiting on nobody.
+        try {
+          await startMatching(assignment.shipmentId);
+        } catch (error) {
+          logger.error("delivery.match.expire_restart_failed", {
+            shipmentId: assignment.shipmentId,
+            error: String(error),
+          });
+        }
+      }
     }
   }
 
@@ -428,7 +463,14 @@ export async function withdrawAssignment(
   const db = getDatabase();
   const active = await db.shipmentAssignment.findFirst({
     where: { shipmentId, isActive: true },
-    select: { id: true },
+    select: {
+      id: true,
+      acceptedAt: true,
+      courier: { select: { userId: true } },
+      shipment: {
+        select: { shipmentNumber: true, order: { select: { orderNumber: true } } },
+      },
+    },
   });
   if (!active) return { ok: false, error: "no_active_assignment" };
 
@@ -437,8 +479,13 @@ export async function withdrawAssignment(
       where: { id: active.id },
       data: { status: "CANCELLED", isActive: false },
     });
+    // A job taken back goes back on the board. The shipment can be here from either side of acceptance —
+    // an offer nobody answered was `ASSIGNED`, and one that was answered is `ACCEPTED` — and both have to
+    // land on `READY_FOR_PICKUP`, which is the only status the matcher and the seller's own re-offer read.
+    // Leaving an accepted shipment where it was stranded it: no assignment is active any more, and an
+    // offer against an `ACCEPTED` shipment is refused, so nothing downstream could pick it up again.
     await tx.shipment.updateMany({
-      where: { id: shipmentId, status: "ASSIGNED" },
+      where: { id: shipmentId, status: { in: ["ASSIGNED", "ACCEPTED"] } },
       data: { status: "READY_FOR_PICKUP" },
     });
     await auditDelivery(tx, {
@@ -450,7 +497,60 @@ export async function withdrawAssignment(
     });
   });
 
+  // The withdrawal is committed, so the driver who accepted the job is told now rather than inside the
+  // transaction that moved it. `notifyUser` swallows its own failures, so a notice can never undo one.
+  await notifyAssignmentWithdrawn(shipmentId, active);
+
+  // A platform-delivered shipment that came back off a driver is exactly the case the matcher exists for,
+  // and it is entered the same way a lapsed offer is entered: the board reset above, then `startMatching`.
+  // Its own guards decide whether this shipment is matchable at all, so a shipment a seller delivers
+  // themselves is refused here and stays the seller's to re-offer. The driver this job was taken from is
+  // not the next one offered it — a `CANCELLED` round keeps them out of automatic advancement — but a
+  // seller's retry or a direct offer reaches them again. A failure never unwinds the withdrawal.
+  try {
+    await startMatching(shipmentId);
+  } catch (error) {
+    logger.error("delivery.match.withdrawal_restart_failed", {
+      shipmentId,
+      error: String(error),
+    });
+  }
+
   return { ok: true };
+}
+
+/**
+ * Tell the delivery party that the assignment they accepted was taken back.
+ *
+ * A withdrawn offer nobody accepted is not news to anybody, so an assignment without `acceptedAt` is
+ * skipped. The recipient is resolved from the assignment read before the write, because the row is
+ * deactivated by that transaction and no longer says who was working the shipment afterwards.
+ */
+async function notifyAssignmentWithdrawn(
+  shipmentId: string,
+  assignment: {
+    id: string;
+    acceptedAt: Date | null;
+    courier: { userId: string } | null;
+    shipment: { shipmentNumber: string; order: { orderNumber: string } };
+  },
+): Promise<void> {
+  if (!assignment.acceptedAt) return;
+
+  const userId = assignment.courier?.userId;
+  if (!userId) return;
+
+  await notifyUser({
+    userId,
+    type: "shipment.assignment_withdrawn",
+    titleKey: "delivery.notifications.assignmentWithdrawn.title",
+    bodyKey: "delivery.notifications.assignmentWithdrawn.body",
+    dedupeKey: `shipment:${shipmentId}:withdrawn:${assignment.id}:${userId}`,
+    data: {
+      shipmentNumber: assignment.shipment.shipmentNumber,
+      orderNumber: assignment.shipment.order.orderNumber,
+    },
+  });
 }
 
 export function isShipmentActiveStatus(status: ShipmentStatus): boolean {

@@ -14,7 +14,11 @@ import {
 import { getServerEnv } from "@/lib/config/env";
 import { logger } from "@/lib/logging/logger";
 import { recordAuditEvent } from "@/server/audit/audit-log";
-import { createShipmentsForOrder } from "@/server/delivery/shipment-creation";
+import {
+  createShipmentsForOrder,
+  notifyShipmentPreparation,
+  type CreatedShipment,
+} from "@/server/delivery/shipment-creation";
 import { LynxPayRequestError } from "@/server/payments/lynxpay/client";
 import type { GatewayPayment, PaymentGateway } from "@/server/payments/types";
 
@@ -460,6 +464,11 @@ export interface ApplyProviderPaymentResult {
   orderStatus: OrderStatus | null;
   paymentStatus: PaymentStatus | null;
   reason?: string;
+  /**
+   * Shipments this call created. They only exist once the payment transaction has committed, and
+   * `applyProviderPayment` is what sends the seller's preparation notice for them.
+   */
+  shipmentsCreated: readonly CreatedShipment[];
 }
 
 async function findTargetPayment(
@@ -573,7 +582,24 @@ async function writeCommissionEntries(
   await transaction.commissionLedger.createMany({ data: entries, skipDuplicates: true });
 }
 
+/**
+ * Applies a provider payment and, once that transaction has committed, tells each shop whose shipment the
+ * commit created that it has a delivery to prepare.
+ *
+ * The notice cannot live inside the transaction: `notify*` writes on the root client, so it would sit
+ * outside the atomic unit it describes, and a failed insert would abort a valid payment. Every caller of
+ * this function therefore gets the seller's notice without having to remember to ask for it.
+ */
 export async function applyProviderPayment(
+  database: PrismaClient,
+  input: ApplyProviderPaymentInput,
+): Promise<ApplyProviderPaymentResult> {
+  const result = await applyProviderPaymentTransaction(database, input);
+  await notifyShipmentPreparation(result.shipmentsCreated);
+  return result;
+}
+
+async function applyProviderPaymentTransaction(
   database: PrismaClient,
   input: ApplyProviderPaymentInput,
 ): Promise<ApplyProviderPaymentResult> {
@@ -592,6 +618,7 @@ export async function applyProviderPayment(
         orderStatus: null,
         paymentStatus: null,
         reason: "No matching payment or order.",
+        shipmentsCreated: [],
       };
     }
 
@@ -611,6 +638,7 @@ export async function applyProviderPayment(
         orderStatus: null,
         paymentStatus: null,
         reason: "The payment disappeared before it was applied.",
+        shipmentsCreated: [],
       };
     }
 
@@ -630,6 +658,7 @@ export async function applyProviderPayment(
         orderStatus: null,
         paymentStatus: null,
         reason: "The payment disappeared before it was applied.",
+        shipmentsCreated: [],
       };
     }
 
@@ -640,6 +669,7 @@ export async function applyProviderPayment(
       orderNumber: payment.order.orderNumber,
       orderStatus: payment.order.status,
       paymentStatus: payment.status,
+      shipmentsCreated: [],
     };
 
     const providerIdConflict =
@@ -816,7 +846,7 @@ export async function applyProviderPayment(
 
       // Generate one shipment per vendor order now that the order is paid. This is
       // idempotent, so replaying a success webhook never duplicates shipments.
-      await createShipmentsForOrder(transaction, payment.orderId);
+      const shipments = await createShipmentsForOrder(transaction, payment.orderId);
 
       await recordAuditEvent(transaction, {
         actorId: null,
@@ -842,6 +872,7 @@ export async function applyProviderPayment(
         outcome: "APPLIED",
         orderStatus: "PAID",
         paymentStatus: "SUCCEEDED",
+        shipmentsCreated: shipments.createdShipments,
       };
     }
 

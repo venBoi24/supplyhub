@@ -25,7 +25,6 @@ describe("Create Account role selection", () => {
     expect(screen.getByLabelText(/auth\.buyProducts/)).not.toBeChecked();
     expect(screen.getByLabelText(/auth\.sellProducts/)).not.toBeChecked();
     expect(screen.getByLabelText(/auth\.courierRole/)).not.toBeChecked();
-    expect(screen.queryByText("auth.deliveryCompanyRole")).not.toBeInTheDocument();
 
     // Nothing pre-selected means nothing is answered for the applicant, and the
     // details stay in the form until a role picks them up.
@@ -86,7 +85,6 @@ describe("Create Account role selection", () => {
     expect(screen.getByLabelText(/auth\.buyProducts/)).toBeInTheDocument();
     expect(screen.getByLabelText(/auth\.sellProducts/)).toBeInTheDocument();
     expect(screen.getByLabelText(/auth\.courierRole/)).toBeInTheDocument();
-    expect(screen.queryByText("auth.deliveryCompanyRole")).not.toBeInTheDocument();
   });
 
   it("sends a courier applicant to the page-per-step registration instead of this form", () => {

@@ -32,6 +32,7 @@ interface Fake {
     pickupLongitude: number | null;
     shipmentNumber: string;
     vendor: { ownerId: string };
+    order: { orderNumber: string };
   } | null;
   candidates: Candidate[];
   documents: {
@@ -56,6 +57,7 @@ interface Fake {
   created: any[];
   audits: any[];
   notifications: any[];
+  admins: { id: string }[];
   lastExhaustion: { metadata: unknown } | null;
   shipmentUpdates: any[];
   candidateWhere: any;
@@ -142,6 +144,7 @@ function makeDb() {
       create: async (args: any) => fake.audits.push(args.data),
       findFirst: async () => fake.lastExhaustion,
     },
+    user: { findMany: async () => fake.admins },
     notification: {
       create: async (args: any) => fake.notifications.push(args.data),
       createMany: async (args: any) => {
@@ -167,9 +170,11 @@ beforeEach(() => {
       pickupLongitude: PICKUP.longitude,
       shipmentNumber: "SHP-1",
       vendor: { ownerId: "owner-1" },
+      order: { orderNumber: "ORD-1" },
     },
     candidates: [],
     documents: [],
+    admins: [],
     activeAssignment: null,
     history: [],
     busy: [],
@@ -286,9 +291,26 @@ describe("startMatching: ranking and offer shape", () => {
   it("notifies the driver with a per-offer dedupe key", async () => {
     fake.candidates = [candidate("courier-1")];
     await startMatching("shipment-1");
-    expect(fake.notifications[0]).toMatchObject({
-      type: "shipment.offer",
+    const offer = fake.notifications.find((row) => row.type === "shipment.offer");
+    expect(offer).toMatchObject({
+      userId: "user-courier-1",
       dedupeKey: expect.stringContaining("assignment-1"),
+    });
+  });
+
+  it("records the seller's delivery-request notice before the first driver offer", async () => {
+    fake.candidates = [candidate("courier-1")];
+    await startMatching("shipment-1");
+
+    const sellerIndex = fake.notifications.findIndex(
+      (row) => row.type === "shipment.preparation_required" && row.userId === "owner-1",
+    );
+    const offerIndex = fake.notifications.findIndex((row) => row.type === "shipment.offer");
+    expect(sellerIndex).toBeGreaterThanOrEqual(0);
+    expect(offerIndex).toBeGreaterThan(sellerIndex);
+    expect(fake.notifications[sellerIndex]).toMatchObject({
+      dedupeKey: "shipment:shipment-1:preparation:owner-1",
+      data: { shipmentNumber: "SHP-1", orderNumber: "ORD-1" },
     });
   });
 
@@ -345,7 +367,25 @@ describe("startMatching: sequencing and exhaustion", () => {
     });
   });
 
-  it("announces exhaustion to the seller and leaves the shipment ready", async () => {
+  it("does not hand a withdrawn job straight back to the driver it was taken from", async () => {
+    fake.candidates = [candidate("courier-1", near(0.005)), candidate("courier-2", near(0.02))];
+    fake.history = [{ courierId: "courier-1", status: "CANCELLED" }];
+
+    await startMatching("shipment-1");
+
+    expect(fake.created[0].courierId).toBe("courier-2");
+  });
+
+  it("returns a withdrawn driver to the pool when a human restarts the search", async () => {
+    fake.candidates = [candidate("courier-1")];
+    fake.history = [{ courierId: "courier-1", status: "CANCELLED" }];
+
+    expect(await startMatching("shipment-1", { retry: true })).toMatchObject({ ok: true });
+    expect(fake.created[0].courierId).toBe("courier-1");
+  });
+
+  it("announces exhaustion to the seller, escalates it to admins, leaves the shipment ready", async () => {
+    fake.admins = [{ id: "admin-1" }, { id: "admin-2" }];
     const result = await startMatching("shipment-1");
     expect(result).toEqual({ ok: true, exhausted: true });
     expect(fake.created).toHaveLength(0);
@@ -353,14 +393,23 @@ describe("startMatching: sequencing and exhaustion", () => {
       action: "SHIPMENT_STATUS_UPDATED",
       metadata: expect.objectContaining({ reason: "matching_exhausted" }),
     });
-    expect(fake.notifications[0]).toMatchObject({
-      userId: "owner-1",
-      type: "shipment.no_driver",
-    });
+
+    const seller = fake.notifications.find(
+      (row) => row.userId === "owner-1" && row.type === "shipment.no_driver",
+    );
+    expect(seller).toMatchObject({ type: "shipment.no_driver" });
+
+    // Only the platform can widen the driver pool, so every active administrator is told as well — and
+    // each gets their own row because `notifications.dedupe_key` is unique across the table.
+    const escalated = fake.notifications.filter((row) => row.userId !== "owner-1");
+    expect(escalated.map((row) => row.userId).sort()).toEqual(["admin-1", "admin-2"]);
+    expect(escalated[0]).toMatchObject({ type: "shipment.no_driver" });
+    expect(new Set(escalated.map((row) => row.dedupeKey)).size).toBe(escalated.length);
     expect(fake.shipmentUpdates).toHaveLength(0);
   });
 
   it("announces the exhausted round once, not on every poll", async () => {
+    fake.admins = [{ id: "admin-1" }];
     fake.lastExhaustion = { metadata: { reason: "matching_exhausted", round: 1 } };
     const result = await startMatching("shipment-1");
     expect(result).toEqual({ ok: true, exhausted: true });

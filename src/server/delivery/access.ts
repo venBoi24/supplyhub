@@ -7,14 +7,12 @@ export interface ViewerContext {
   role: UserRole;
   vendorId: string | null;
   courierId: string | null;
-  companyId: string | null;
 }
 
 export interface ShipmentAccessResource {
   customerId: string;
   vendorId: string;
   courierIds: readonly string[];
-  companyIds: readonly string[];
 }
 
 /** Who may read a shipment and its tracking timeline. */
@@ -28,8 +26,6 @@ export function canViewShipment(viewer: ViewerContext, resource: ShipmentAccessR
       return viewer.vendorId !== null && viewer.vendorId === resource.vendorId;
     case "COURIER":
       return viewer.courierId !== null && resource.courierIds.includes(viewer.courierId);
-    case "DELIVERY_COMPANY":
-      return viewer.companyId !== null && resource.companyIds.includes(viewer.companyId);
     default:
       return false;
   }
@@ -47,9 +43,6 @@ export function canManageShipment(
   if (viewer.role === "COURIER") {
     return viewer.courierId !== null && resource.courierIds.includes(viewer.courierId);
   }
-  if (viewer.role === "DELIVERY_COMPANY") {
-    return viewer.companyId !== null && resource.companyIds.includes(viewer.companyId);
-  }
   return false;
 }
 
@@ -58,13 +51,6 @@ export function canAccessCourierResource(
   resource: { courierId: string },
 ): boolean {
   return viewer.role === "ADMIN" || viewer.courierId === resource.courierId;
-}
-
-export function canAccessCompanyResource(
-  viewer: ViewerContext,
-  resource: { companyId: string },
-): boolean {
-  return viewer.role === "ADMIN" || viewer.companyId === resource.companyId;
 }
 
 export function canManageVendorCourier(
@@ -84,7 +70,6 @@ export function canReadPrivateDocument(
   viewer: ViewerContext,
   resource: {
     courierUserId: string | null;
-    companyUserId: string | null;
     /**
      * Present for courier documents: the sellers holding a live claim on a seller-managed
      * driver (the stamped owner after activation, plus the pending link before it) may read
@@ -97,7 +82,6 @@ export function canReadPrivateDocument(
 ): boolean {
   if (viewer.role === "ADMIN") return true;
   if (resource.courierUserId && viewer.userId === resource.courierUserId) return true;
-  if (resource.companyUserId && viewer.userId === resource.companyUserId) return true;
   if (
     viewer.role === "VENDOR" &&
     viewer.vendorId !== null &&

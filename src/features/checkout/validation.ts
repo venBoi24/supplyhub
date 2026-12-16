@@ -13,6 +13,30 @@ const createOptionalText = (t: Translator, max: number) =>
       .optional(),
   );
 
+/**
+ * The answers a rejected submission hands back so the form can refill them: the delivery details the buyer
+ * typed for this order and nothing else. Every key the schema below validates is in the list, which is what
+ * makes the two agree by construction rather than by memory — a field added to the schema but not to this
+ * list would be validated, rejected, and then lost on the way back to the screen.
+ *
+ * No credential, session or payment field appears here, because `FormState.values` travels to the browser
+ * as part of the action response.
+ */
+export const CHECKOUT_PRESERVED_FIELDS = [
+  "recipientName",
+  "contactEmail",
+  "contactPhone",
+  "addressLine1",
+  "addressLine2",
+  "city",
+  "region",
+  "postalCode",
+  "countryCode",
+  "deliveryMethod",
+  "customerLatitude",
+  "customerLongitude",
+] as const;
+
 export const createCheckoutAddressSchema = (t: Translator) =>
   z
     .object({

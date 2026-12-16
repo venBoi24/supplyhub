@@ -31,6 +31,7 @@ import { I18nProvider } from "@/i18n/client";
 
 const NAV_LABELS = [
   "Dashboard",
+  "Notifications",
   "Users",
   "Vendors",
   "Posts",
@@ -90,6 +91,7 @@ describe("admin desktop sidebar shell", () => {
     expect(items.map(([label]) => label)).toEqual(NAV_LABELS);
     expect(items.map(([, href]) => href)).toEqual([
       "/admin",
+      "/admin/notifications",
       "/admin/users",
       "/admin/vendors",
       "/admin/posts",

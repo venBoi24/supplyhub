@@ -11,8 +11,8 @@ vi.mock("@/server/db/client", () => ({ getDatabase: () => state.db }));
 
 import {
   acceptAssignment,
-  assignCompanyAssignmentToDriver,
   offerAssignment,
+  reassignShipment,
 } from "@/server/delivery/assignments";
 
 interface Fake {
@@ -20,20 +20,20 @@ interface Fake {
     id: string;
     shipmentId: string;
     courierId: string | null;
-    companyId: string | null;
     status: ShipmentAssignmentStatus;
     isActive: boolean;
     expiresAt: Date | null;
+    acceptedAt?: Date | null;
+    courier?: { userId: string } | null;
   } | null;
   courier: {
     status: string;
     region: string;
     district: string;
     vendorId: string | null;
+    userId?: string;
     user: { status: string };
   } | null;
-  company: { status: string } | null;
-  driverLink: { status: string } | null;
   shipment: {
     id: string;
     status: string;
@@ -41,12 +41,15 @@ interface Fake {
     providerType: string;
     dropoffRegion: string;
     shipmentNumber: string;
+    order?: { orderNumber: string };
     vendor: { ownerId: string };
     assignments: unknown[];
   } | null;
   /** Identity rows on file for the courier, as the document table holds them. */
   identityDocuments: { type: string; status: string; createdAt: Date }[];
   audit: unknown[];
+  notifications: any[];
+  offerCreates: number;
   forceUpdateCount: number | null;
   uniqueViolation: boolean;
 }
@@ -75,8 +78,6 @@ function makeDb() {
       findUnique: async () => fake.courier,
       findFirst: async () => fake.courier,
     },
-    deliveryCompany: { findUnique: async () => fake.company },
-    deliveryCompanyDriver: { findUnique: async () => fake.driverLink },
     shipment: {
       findUnique: async () => fake.shipment,
       update: async () => ({ id: fake.shipment?.id }),
@@ -84,12 +85,15 @@ function makeDb() {
     },
     shipmentAssignment: {
       findUnique: async () => fake.assignment,
+      findFirst: async () => (fake.assignment?.isActive ? fake.assignment : null),
       create: async (args: any) => {
         if (fake.uniqueViolation) {
           const error = Object.assign(new Error("unique"), { code: "P2002" });
           throw error;
         }
-        return { id: "assignment-new", ...args.data };
+        const id = fake.offerCreates === 0 ? "assignment-new" : `assignment-new-${fake.offerCreates + 1}`;
+        fake.offerCreates += 1;
+        return { id, ...args.data };
       },
       update: async (args: any) => {
         if (fake.assignment && args.where.id === fake.assignment.id && args.data.status) {
@@ -116,8 +120,14 @@ function makeDb() {
     },
     auditLog: { create: async (args: any) => fake.audit.push(args.data) },
     notification: {
-      create: async () => ({}),
-      createMany: async () => ({ count: 1 }),
+      create: async (args: any) => {
+        fake.notifications.push(args.data);
+        return {};
+      },
+      createMany: async (args: any) => {
+        fake.notifications.push(...args.data);
+        return { count: args.data.length };
+      },
     },
     $transaction: async (callback: any) => callback(db),
   };
@@ -130,7 +140,6 @@ beforeEach(() => {
       id: "assignment-1",
       shipmentId: "shipment-1",
       courierId: "courier-1",
-      companyId: null,
       status: "PENDING",
       isActive: true,
       expiresAt: null,
@@ -140,10 +149,9 @@ beforeEach(() => {
       region: "Dar es Salaam",
       district: "Kinondoni",
       vendorId: null,
+      userId: "user-courier-1",
       user: { status: "ACTIVE" },
     },
-    company: { status: "APPROVED" },
-    driverLink: { status: "ACTIVE" },
     shipment: {
       id: "shipment-1",
       status: "ASSIGNED",
@@ -151,10 +159,13 @@ beforeEach(() => {
       providerType: "SELLER",
       dropoffRegion: "Dar es Salaam",
       shipmentNumber: "SHP-1",
+      order: { orderNumber: "ORD-1" },
       vendor: { ownerId: "owner-1" },
       assignments: [],
     },
     audit: [],
+    notifications: [],
+    offerCreates: 0,
     identityDocuments: [...VERIFIED].map(([type, status, minutesAgo]) => ({
       type,
       status,
@@ -193,20 +204,13 @@ describe("acceptAssignment concurrency and ownership", () => {
     expect(result).toEqual({ ok: false, error: "not_owner" });
   });
 
-  it("lets an active driver of an approved company accept a company offer", async () => {
+  it("refuses an offer that names no driver, whatever else the row holds", async () => {
+    // The only custody an assignment can carry is a driver, so an unaddressed row is nobody's job and
+    // no acceptance may claim it on the strength of a request.
     fake.assignment!.courierId = null;
-    fake.assignment!.companyId = "company-1";
-    const result = await acceptAssignment("assignment-1", "courier-1");
-    expect(result).toEqual({ ok: true, shipmentId: "shipment-1" });
-    expect(fake.assignment?.courierId).toBe("courier-1");
-  });
-
-  it("blocks an inactive company driver", async () => {
-    fake.assignment!.courierId = null;
-    fake.assignment!.companyId = "company-1";
-    fake.driverLink = { status: "SUSPENDED" };
     const result = await acceptAssignment("assignment-1", "courier-1");
     expect(result).toEqual({ ok: false, error: "not_owner" });
+    expect(fake.assignment?.status).toBe("PENDING");
   });
 
   it("expires a stale offer and refuses it", async () => {
@@ -324,41 +328,10 @@ describe("identity gates new assignments", () => {
     expect(result).toEqual({ ok: false, error: "identity_unverified" });
     expect(fake.audit).toHaveLength(0);
   });
-
-  it("refuses to hand a company delivery to a driver back under review", async () => {
-    fake.assignment = {
-      id: "assignment-1",
-      shipmentId: "shipment-1",
-      courierId: null,
-      companyId: "company-1",
-      status: "PENDING",
-      isActive: true,
-      expiresAt: null,
-    };
-    identity(
-      ["NATIONAL_ID_FRONT", "APPROVED", 60],
-      ["NATIONAL_ID_BACK", "APPROVED", 60],
-      ["SELFIE", "RESUBMISSION_REQUIRED", 1],
-    );
-
-    const blocked = await assignCompanyAssignmentToDriver(
-      "company-1",
-      "user-1",
-      "assignment-1",
-      "courier-1",
-    );
-    expect(blocked).toEqual({ ok: false, error: "identity_unverified" });
-    expect(fake.audit).toHaveLength(0);
-
-    identity(...VERIFIED);
-    expect(
-      await assignCompanyAssignmentToDriver("company-1", "user-1", "assignment-1", "courier-1"),
-    ).toEqual({ ok: true });
-  });
 });
 
 describe("offerAssignment safety", () => {
-  it("requires exactly one target", async () => {
+  it("requires a driver target", async () => {
     expect(await offerAssignment({ shipmentId: "shipment-1", assignedById: "user-1" })).toEqual({
       ok: false,
       error: "invalid_target",
@@ -366,8 +339,7 @@ describe("offerAssignment safety", () => {
     expect(
       await offerAssignment({
         shipmentId: "shipment-1",
-        courierId: "courier-1",
-        companyId: "company-1",
+        courierId: null,
         assignedById: "user-1",
       }),
     ).toEqual({ ok: false, error: "invalid_target" });
@@ -407,17 +379,6 @@ describe("offerAssignment safety", () => {
     expect(result).toEqual({ ok: false, error: "matching_managed" });
   });
 
-  it("refuses to offer to an unapproved company", async () => {
-    fake.shipment!.status = "READY_FOR_PICKUP";
-    fake.company = { status: "PENDING" };
-    const result = await offerAssignment({
-      shipmentId: "shipment-1",
-      companyId: "company-1",
-      assignedById: "user-1",
-    });
-    expect(result).toEqual({ ok: false, error: "company_not_approved" });
-  });
-
   it("maps a concurrent duplicate offer to already_assigned", async () => {
     fake.shipment!.status = "READY_FOR_PICKUP";
     fake.uniqueViolation = true;
@@ -437,5 +398,78 @@ describe("offerAssignment safety", () => {
       assignedById: "user-1",
     });
     expect(result).toEqual({ ok: true, id: "assignment-new" });
+  });
+});
+
+describe("assignment notices are scoped to the assignment", () => {
+  it("writes a new driver offer notice for a re-offer with its own assignment key", async () => {
+    fake.shipment!.status = "READY_FOR_PICKUP";
+    await offerAssignment({
+      shipmentId: "shipment-1",
+      courierId: "courier-1",
+      assignedById: "user-1",
+    });
+    await offerAssignment({
+      shipmentId: "shipment-1",
+      courierId: "courier-1",
+      assignedById: "user-1",
+    });
+
+    const offers = fake.notifications.filter((row) => row.type === "shipment.offer");
+    expect(offers).toHaveLength(2);
+    expect(offers[0]).toMatchObject({
+      dedupeKey: "shipment:shipment-1:offer:user-courier-1:assignment-new",
+      data: { shipmentNumber: "SHP-1", orderNumber: "ORD-1" },
+    });
+    expect(offers[1].dedupeKey).not.toBe(offers[0].dedupeKey);
+  });
+
+  it("scopes the seller's driver-assigned notice to the accepted assignment", async () => {
+    await acceptAssignment("assignment-1", "courier-1");
+    const matched = fake.notifications.find((row) => row.type === "shipment.matched");
+    expect(matched).toMatchObject({
+      userId: "owner-1",
+      dedupeKey: "shipment:shipment-1:matched:courier-1:assignment-1",
+    });
+  });
+
+  it("tells an accepted driver when an administrator reassigns, and offers the replacement", async () => {
+    fake.shipment!.status = "ACCEPTED";
+    fake.assignment!.status = "ACCEPTED";
+    fake.assignment!.acceptedAt = new Date("2026-12-16T09:00:00Z");
+    fake.assignment!.courier = { userId: "user-displaced" };
+
+    expect(await reassignShipment("shipment-1", "courier-1", "admin-1", "Customer asked")).toEqual({
+      ok: true,
+    });
+
+    const withdrawn = fake.notifications.find(
+      (row) => row.type === "shipment.assignment_withdrawn",
+    );
+    expect(withdrawn).toMatchObject({
+      userId: "user-displaced",
+      dedupeKey: "shipment:shipment-1:withdrawn:assignment-1:user-displaced",
+      data: { shipmentNumber: "SHP-1", orderNumber: "ORD-1" },
+    });
+    const offer = fake.notifications.find((row) => row.type === "shipment.offer");
+    expect(offer).toMatchObject({
+      userId: "user-courier-1",
+      dedupeKey: "shipment:shipment-1:offer:user-courier-1:assignment-new",
+    });
+    expect(fake.assignment?.status).toBe("CANCELLED");
+    expect(fake.assignment?.isActive).toBe(false);
+  });
+
+  it("stays silent towards a driver whose unanswered offer was simply replaced", async () => {
+    fake.shipment!.status = "ASSIGNED";
+    fake.assignment!.acceptedAt = null;
+    fake.assignment!.courier = { userId: "user-unanswered" };
+
+    await reassignShipment("shipment-1", "courier-1", "admin-1");
+
+    expect(fake.notifications.some((row) => row.type === "shipment.assignment_withdrawn")).toBe(
+      false,
+    );
+    expect(fake.notifications.filter((row) => row.type === "shipment.offer")).toHaveLength(1);
   });
 });

@@ -1,7 +1,11 @@
-import type { ReactNode } from "react";
+import { Suspense, type ReactNode } from "react";
 import { redirect } from "next/navigation";
 
 import { AdminBottomNav } from "@/components/admin/admin-bottom-nav";
+import {
+  AdminNotificationsMenu,
+  AdminNotificationsMenuSkeleton,
+} from "@/components/admin/admin-notifications-menu";
 import { AdminHeader } from "@/components/admin/admin-header";
 import { AdminSidebar } from "@/components/admin/admin-sidebar";
 import { canPerformAdminAction } from "@/server/auth/policies";
@@ -21,7 +25,15 @@ export default async function AdminLayout({ children }: { children: ReactNode })
     // the device's home indicator. At `lg` the clearance stops applying and the desktop layout is exactly
     // what it was.
     <div className="min-h-dvh bg-background">
-      <AdminHeader adminName={actor.name} adminEmail={actor.email} />
+      <AdminHeader
+        adminName={actor.name}
+        adminEmail={actor.email}
+        notifications={
+          <Suspense fallback={<AdminNotificationsMenuSkeleton />}>
+            <AdminNotificationsMenu />
+          </Suspense>
+        }
+      />
 
       <div className="lg:flex">
         <AdminSidebar />

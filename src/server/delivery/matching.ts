@@ -12,7 +12,7 @@ import {
 } from "@/features/delivery/matching-policy";
 import { isWithinServiceArea } from "@/server/delivery/assignments";
 import { auditDelivery } from "@/server/delivery/audit";
-import { notifyUser } from "@/server/delivery/notifications";
+import { notifyAdmins, notifyUser } from "@/server/delivery/notifications";
 
 /**
  * Independent-driver matching. A shipment the platform delivers is offered, one
@@ -32,9 +32,14 @@ const MATCHABLE_STATUS = "READY_FOR_PICKUP";
 
 /** Statuses that keep a driver out of a new round for this shipment. */
 const OFFERED_STATUSES: Record<"auto" | "retry", readonly string[]> = {
-  /** Automatic advancement never re-offers a lapsed driver. */
-  auto: ["PENDING", "DECLINED", "EXPIRED"],
-  /** A seller's manual retry re-engages lapsed drivers but respects a decline. */
+  /**
+   * Automatic advancement never re-offers a lapsed driver, nor one whose job a seller or an
+   * administrator took back (`CANCELLED`): a withdrawal would otherwise hand the shipment straight
+   * back to the driver it was just pulled from. A driver displaced that way is still reachable —
+   * by a direct offer, and by the retry below.
+   */
+  auto: ["PENDING", "DECLINED", "EXPIRED", "CANCELLED"],
+  /** A seller's manual retry re-engages lapsed and withdrawn drivers but respects a decline. */
   retry: ["PENDING", "DECLINED"],
 };
 
@@ -56,6 +61,7 @@ interface ShipmentForMatching {
   pickupLongitude: unknown;
   shipmentNumber: string;
   vendor: { ownerId: string };
+  order: { orderNumber: string };
 }
 
 /**
@@ -82,6 +88,7 @@ export async function startMatching(
       pickupLongitude: true,
       shipmentNumber: true,
       vendor: { select: { ownerId: true } },
+      order: { select: { orderNumber: true } },
     },
   });
   if (!shipment) return { ok: false, error: "shipment_not_found" };
@@ -128,6 +135,28 @@ export async function startMatching(
         data: { status: "ASSIGNED" },
       });
       if (claimed.count === 0) throw new MatchAlreadyAssigned();
+
+      // The seller's first delivery notice commits in the same transaction that claims the job,
+      // before any driver offer exists. Writing it after commit left a window where a seller could
+      // mark the parcel ready and matching could offer it to a driver before the notice landed, and a
+      // swallowed notification error could lose it entirely. The dedupe key matches the notice written
+      // when the shipment was created, so the normal path still leaves exactly one row.
+      await tx.notification.createMany({
+        data: [
+          {
+            userId: shipment.vendor.ownerId,
+            type: "shipment.preparation_required",
+            titleKey: "delivery.notifications.preparationRequired.title",
+            bodyKey: "delivery.notifications.preparationRequired.body",
+            dedupeKey: `shipment:${shipment.id}:preparation:${shipment.vendor.ownerId}`,
+            data: {
+              shipmentNumber: shipment.shipmentNumber,
+              orderNumber: shipment.order.orderNumber,
+            },
+          },
+        ],
+        skipDuplicates: true,
+      });
 
       const assignment = await tx.shipmentAssignment.create({
         data: {
@@ -332,6 +361,17 @@ async function announceExhaustion(shipment: ShipmentForMatching, round: number):
     titleKey: "delivery.notifications.noDriver.title",
     bodyKey: "delivery.notifications.noDriver.body",
     dedupeKey: `shipment:${shipment.id}:match-exhausted:${round}`,
+    data: { shipmentNumber: shipment.shipmentNumber },
+  });
+
+  // The same exhaustion, escalated. A seller can retry from the studio, but only the platform can widen
+  // the driver pool, so the round is announced to the active administrators too. `notifyAdmins` addresses
+  // each recipient with its own dedupe key, so a sweep that runs again for this round writes nothing.
+  await notifyAdmins({
+    type: "shipment.no_driver",
+    titleKey: "delivery.notifications.noDriver.title",
+    bodyKey: "delivery.notifications.noDriver.body",
+    dedupeKey: `shipment:${shipment.id}:match-exhausted:admin:${round}`,
     data: { shipmentNumber: shipment.shipmentNumber },
   });
 

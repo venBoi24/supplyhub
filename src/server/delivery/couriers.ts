@@ -280,7 +280,6 @@ export async function createCourierAccount(
       await tx.courierDocument.createMany({
         data: input.documents.map((document) => ({
           courierApplicationId: application.id,
-          companyId: null,
           type: document.type,
           storageKey: document.storageKey,
           contentType: document.contentType,

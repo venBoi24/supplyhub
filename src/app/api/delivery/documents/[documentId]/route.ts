@@ -33,7 +33,6 @@ export async function GET(
   const courier = document.courierApplication?.courier ?? null;
   const allowed = canReadPrivateDocument(viewer, {
     courierUserId: courier?.userId ?? null,
-    companyUserId: document.company?.userId ?? null,
     courierVendorIds: courier
       ? [courier.vendorId, ...courier.vendorLinks.map((link) => link.vendorId)].filter(
           (id): id is string => id !== null,

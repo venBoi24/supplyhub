@@ -62,7 +62,6 @@ let fake: {
   profileUpdates: any[];
   applicationUpdates: any[];
   linkUpdateMany: any[];
-  companyDriverUpdateMany: any[];
   documentUpdates: any[];
   userUpdates: any[];
   audits: any[];
@@ -80,7 +79,6 @@ function rollbackSnapshot() {
     profileUpdates: fake.profileUpdates,
     applicationUpdates: fake.applicationUpdates,
     linkUpdateMany: fake.linkUpdateMany,
-    companyDriverUpdateMany: fake.companyDriverUpdateMany,
     documentUpdates: fake.documentUpdates,
     userUpdates: fake.userUpdates,
     audits: fake.audits,
@@ -238,12 +236,6 @@ function makeDb() {
     shipment: {
       count: async () => fake.openShipments,
     },
-    deliveryCompanyDriver: {
-      updateMany: async (args: any) => {
-        fake.companyDriverUpdateMany.push(args);
-        return { count: 1 };
-      },
-    },
     auditLog: {
       create: async (args: any) => fake.audits.push(args.data),
     },
@@ -297,7 +289,6 @@ beforeEach(() => {
     profileUpdates: [],
     applicationUpdates: [],
     linkUpdateMany: [],
-    companyDriverUpdateMany: [],
     documentUpdates: [],
     userUpdates: [],
     audits: [],
@@ -411,7 +402,6 @@ describe("seller account creation", () => {
     ]);
     for (const document of fake.createdDocuments) {
       expect(document.status).toBe("PENDING");
-      expect(document.companyId).toBeNull();
       expect(document.storageKey).toMatch(/^courier-documents\/[0-9a-f-]+\/[0-9a-f-]+\.(jpg|png)$/);
       expect(document.contentHash).toMatch(/^[a-f0-9]{64}$/);
       expect(document.byteSize).toBeGreaterThan(0);
@@ -947,10 +937,6 @@ describe("association removal", () => {
     expect(fake.linkUpdateMany[0]).toMatchObject({
       where: { courierId: "courier-1", vendorId: "vendor-1", status: "ACTIVE" },
       data: { status: "REMOVED", removedById: "user-seller", removalReason: "Moving out of town" },
-    });
-    expect(fake.companyDriverUpdateMany[0]).toMatchObject({
-      where: { courierId: "courier-1", status: "ACTIVE" },
-      data: { status: "REMOVED" },
     });
     expect(fake.audits[0]).toMatchObject({
       action: "COURIER_ASSOCIATION_REMOVED",

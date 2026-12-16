@@ -56,7 +56,6 @@ const activeAssignmentSelect = {
     courier: {
       select: { id: true, legalName: true, phone: true, availability: true, vendorId: true },
     },
-    company: { select: { id: true, name: true, phone: true } },
   },
 } as const;
 
@@ -86,7 +85,6 @@ const courierAssignmentSelect = {
         lastLocationAt: true,
       },
     },
-    company: { select: { id: true, name: true, phone: true } },
   },
 } as const;
 
@@ -101,7 +99,7 @@ const buyerVehicleSelect = {
 /**
  * Buyer-scoped assignment fields. The extra courier columns exist purely so the tracking page
  * can show who is carrying the parcel and when their position was last stored; they are kept
- * out of `activeAssignmentSelect` because that select is shared with seller, company and admin
+ * out of `activeAssignmentSelect` because that select is shared with seller and admin
  * queues that have no use for location data.
  */
 // The latest attempt is what the buyer is shown: failing ones stay out of the UI through
@@ -137,7 +135,6 @@ const buyerAssignmentSelect = {
         },
       },
     },
-    company: { select: { id: true, name: true, phone: true } },
   },
 } as const;
 
@@ -292,7 +289,6 @@ const assignmentHistorySelect = {
         },
       },
     },
-    company: { select: { id: true, name: true, phone: true } },
   },
 } as const;
 
@@ -532,7 +528,6 @@ export async function listVendorAssignments(vendorId: string, take = 8) {
       expiresAt: true,
       declineReason: true,
       courier: { select: { id: true, legalName: true, vendorId: true } },
-      company: { select: { id: true, name: true } },
       shipment: {
         select: { id: true, shipmentNumber: true, status: true },
       },
@@ -576,15 +571,6 @@ export async function getVendorFeeSummary(vendorId: string) {
       shipmentCount: group._count._all,
     }))
     .sort((a, b) => a.currency.localeCompare(b.currency));
-}
-
-export async function listAssignableCompanies() {
-  return getDatabase().deliveryCompany.findMany({
-    where: { status: "APPROVED" },
-    orderBy: { name: "asc" },
-    take: 100,
-    select: { id: true, name: true, city: true, region: true },
-  });
 }
 
 export async function listVendorCouriers(vendorId: string) {
@@ -755,10 +741,6 @@ export async function getCourierProfileByUser(userId: string) {
           countryCode: true,
         },
       },
-      companyLinks: {
-        where: { status: "ACTIVE" },
-        select: { company: { select: { id: true, name: true } } },
-      },
     },
   });
 }
@@ -768,7 +750,7 @@ export async function listCourierOffers(courierId: string) {
     where: {
       status: "PENDING",
       isActive: true,
-      OR: [{ courierId }, { company: { drivers: { some: { courierId, status: "ACTIVE" } } } }],
+      courierId,
     },
     orderBy: { createdAt: "desc" },
     select: {
@@ -812,7 +794,7 @@ export async function getCourierDeliveryStats(courierId: string) {
       where: {
         status: "PENDING",
         isActive: true,
-        OR: [{ courierId }, { company: { drivers: { some: { courierId, status: "ACTIVE" } } } }],
+        courierId,
       },
     }),
     db.shipment.count({
@@ -906,199 +888,6 @@ export async function getCourierShipment(courierId: string, shipmentId: string) 
   });
 }
 
-// ---------------------------------------------------------------- company
-
-export async function getCompanyByUser(userId: string) {
-  return getDatabase().deliveryCompany.findUnique({
-    where: { userId },
-    select: {
-      id: true,
-      name: true,
-      slug: true,
-      registrationNumber: true,
-      description: true,
-      phone: true,
-      email: true,
-      addressLine1: true,
-      addressLine2: true,
-      city: true,
-      region: true,
-      district: true,
-      countryCode: true,
-      status: true,
-      submittedAt: true,
-      reviewedAt: true,
-      reviewNote: true,
-      rejectionReason: true,
-      approvedAt: true,
-      suspendedAt: true,
-      suspensionReason: true,
-      createdAt: true,
-    },
-  });
-}
-
-export async function listCompanyDrivers(companyId: string) {
-  return getDatabase().deliveryCompanyDriver.findMany({
-    where: { companyId },
-    orderBy: { createdAt: "desc" },
-    select: {
-      id: true,
-      status: true,
-      invitedAt: true,
-      acceptedAt: true,
-      courier: {
-        select: {
-          id: true,
-          legalName: true,
-          phone: true,
-          region: true,
-          district: true,
-          status: true,
-          availability: true,
-          user: { select: { email: true } },
-        },
-      },
-    },
-  });
-}
-
-export async function listCompanyVehicles(companyId: string) {
-  return getDatabase().deliveryVehicle.findMany({
-    where: { companyId },
-    orderBy: { createdAt: "desc" },
-    select: {
-      id: true,
-      type: true,
-      make: true,
-      model: true,
-      plateNumber: true,
-      countryCode: true,
-      active: true,
-      courierId: true,
-      courier: { select: { id: true, legalName: true } },
-    },
-  });
-}
-
-export async function listCompanyShipments(companyId: string) {
-  return getDatabase().shipment.findMany({
-    where: { assignments: { some: { companyId } } },
-    orderBy: { createdAt: "desc" },
-    take: 200,
-    select: { ...shipmentSummarySelect, assignments: activeAssignmentSelect },
-  });
-}
-
-export async function getCompanyShipment(companyId: string, shipmentId: string) {
-  return getDatabase().shipment.findFirst({
-    where: { id: shipmentId, assignments: { some: { companyId } } },
-    select: {
-      ...shipmentSummarySelect,
-      pickupName: true,
-      pickupAddressLine1: true,
-      pickupRegion: true,
-      dropoffAddressLine1: true,
-      dropoffAddressLine2: true,
-      recipientPhone: true,
-      deliveryInstructions: true,
-      failureReason: true,
-      failureNote: true,
-      assignments: {
-        where: { companyId, isActive: true },
-        select: {
-          id: true,
-          status: true,
-          courier: { select: { id: true, legalName: true, phone: true } },
-          company: { select: { id: true, name: true } },
-        },
-      },
-      statusHistory: {
-        orderBy: { createdAt: "asc" },
-        select: { id: true, fromStatus: true, toStatus: true, note: true, createdAt: true },
-      },
-    },
-  });
-}
-
-export async function listCompanyOffers(companyId: string) {
-  return getDatabase().shipmentAssignment.findMany({
-    where: { companyId, status: "PENDING", isActive: true },
-    orderBy: { createdAt: "desc" },
-    select: {
-      id: true,
-      createdAt: true,
-      expiresAt: true,
-      note: true,
-      shipment: {
-        select: {
-          id: true,
-          shipmentNumber: true,
-          pickupCity: true,
-          pickupAddressLine1: true,
-          dropoffCity: true,
-          dropoffRegion: true,
-          dropoffAddressLine1: true,
-          deliveryFee: true,
-          currency: true,
-          packageCount: true,
-          order: { select: { orderNumber: true } },
-          vendor: { select: { name: true } },
-        },
-      },
-    },
-  });
-}
-
-export async function listAvailableDriversForCompany(companyId: string) {
-  return getDatabase().courierProfile.findMany({
-    where: {
-      status: "APPROVED",
-      vendorId: null,
-      user: { status: "ACTIVE" },
-      companyLinks: { none: { companyId } },
-    },
-    orderBy: { legalName: "asc" },
-    take: 100,
-    select: {
-      id: true,
-      legalName: true,
-      region: true,
-      district: true,
-      availability: true,
-      companyLinks: {
-        where: { status: { in: ["ACTIVE", "INVITED", "SUSPENDED"] } },
-        select: { companyId: true, status: true },
-      },
-    },
-  });
-}
-
-export async function getCompanyStats(companyId: string) {
-  const [drivers, vehicles, shipments] = await Promise.all([
-    getDatabase().deliveryCompanyDriver.count({ where: { companyId, status: "ACTIVE" } }),
-    getDatabase().deliveryVehicle.count({ where: { companyId, active: true } }),
-    getDatabase().shipmentAssignment.groupBy({
-      by: ["status"],
-      where: { companyId },
-      _count: { _all: true },
-    }),
-  ]);
-
-  const counts = Object.fromEntries(shipments.map((g) => [g.status, g._count._all])) as Record<
-    string,
-    number
-  >;
-
-  return {
-    activeDrivers: drivers,
-    activeVehicles: vehicles,
-    offers: counts.PENDING ?? 0,
-    active: counts.ACCEPTED ?? 0,
-    completed: counts.COMPLETED ?? 0,
-  };
-}
-
 // ---------------------------------------------------------------- admin
 
 export async function getDeliveryOverview() {
@@ -1107,7 +896,6 @@ export async function getDeliveryOverview() {
     shipments,
     pendingCouriers,
     courierApplications,
-    pendingCompanies,
     pendingDocuments,
     driverGroups,
     matchingShipments,
@@ -1119,7 +907,6 @@ export async function getDeliveryOverview() {
     // Every application, decided or not: the queue behind the door holds all of them, so the
     // figure on the door has to be the same population.
     db.courierApplication.count(),
-    db.deliveryCompany.count({ where: { status: "PENDING" } }),
     db.courierDocument.count({ where: { status: "PENDING" } }),
     db.courierProfile.groupBy({ by: ["registrationSource"], _count: { _all: true } }),
     db.shipment.count({
@@ -1152,7 +939,6 @@ export async function getDeliveryOverview() {
     sellerManagedDrivers: driverCounts.SELLER_MANAGED ?? 0,
     pendingCouriers,
     courierApplications,
-    pendingCompanies,
     pendingDocuments,
   };
 }
@@ -1193,26 +979,6 @@ export async function listPendingCourierApplications() {
   });
 }
 
-export async function listPendingCompanyApplications() {
-  return getDatabase().deliveryCompany.findMany({
-    where: { status: "PENDING" },
-    orderBy: { createdAt: "asc" },
-    select: {
-      id: true,
-      name: true,
-      status: true,
-      registrationNumber: true,
-      phone: true,
-      email: true,
-      city: true,
-      region: true,
-      submittedAt: true,
-      createdAt: true,
-      user: { select: { id: true, name: true, email: true } },
-    },
-  });
-}
-
 export async function listDocumentQueue() {
   return getDatabase().courierDocument.findMany({
     // Identity slots are reviewed in their own side-by-side queue below, so they must
@@ -1236,7 +1002,6 @@ export async function listDocumentQueue() {
           },
         },
       },
-      company: { select: { id: true, name: true, user: { select: { email: true } } } },
     },
   });
 }
@@ -1441,7 +1206,6 @@ export async function listCourierDirectory(filters: CourierDirectoryFilters = {}
           removedBy: { select: { name: true, email: true } },
         },
       },
-      _count: { select: { assignments: true, companyLinks: true } },
     },
   });
 }
@@ -1456,24 +1220,6 @@ export async function listManagedDriverVendors() {
     },
     orderBy: { name: "asc" },
     select: { id: true, name: true, companyName: true },
-  });
-}
-
-export async function listCompanyDirectory() {
-  return getDatabase().deliveryCompany.findMany({
-    orderBy: { createdAt: "desc" },
-    take: 200,
-    select: {
-      id: true,
-      name: true,
-      registrationNumber: true,
-      region: true,
-      city: true,
-      status: true,
-      createdAt: true,
-      user: { select: { email: true, status: true } },
-      _count: { select: { drivers: true, vehicles: true, assignments: true } },
-    },
   });
 }
 
@@ -1501,7 +1247,6 @@ export async function listAssignmentMonitor() {
       acceptedAt: true,
       shipment: { select: { id: true, shipmentNumber: true, status: true } },
       courier: { select: { id: true, legalName: true } },
-      company: { select: { id: true, name: true } },
     },
   });
 }
@@ -1669,7 +1414,6 @@ export async function loadAdminShipment(shipmentId: string) {
               user: { select: { email: true } },
             },
           },
-          company: { select: { id: true, name: true, phone: true } },
         },
       },
       pickupConfirmations: {
@@ -2053,23 +1797,6 @@ export async function listCourierDocuments(courierId: string) {
   });
 }
 
-export async function listCompanyDocuments(companyId: string) {
-  return getDatabase().courierDocument.findMany({
-    where: { companyId, deletedAt: null },
-    orderBy: { createdAt: "desc" },
-    select: {
-      id: true,
-      type: true,
-      status: true,
-      contentType: true,
-      byteSize: true,
-      reviewNote: true,
-      reviewedAt: true,
-      createdAt: true,
-    },
-  });
-}
-
 export async function getDocumentAccess(documentId: string) {
   return getDatabase().courierDocument.findUnique({
     where: { id: documentId },
@@ -2095,7 +1822,6 @@ export async function getDocumentAccess(documentId: string) {
           },
         },
       },
-      company: { select: { id: true, userId: true } },
     },
   });
 }

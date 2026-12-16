@@ -404,9 +404,7 @@ async function DeliveriesContent({
                       {assignment.shipment.shipmentNumber}
                     </Link>
                     <p className="mt-0.5 truncate text-[0.6875rem] text-muted-foreground">
-                      {assignment.courier?.legalName ??
-                        assignment.company?.name ??
-                        t("delivery.seller.unassigned")}
+                      {assignment.courier?.legalName ?? t("delivery.seller.unassigned")}
                     </p>
                     {assignment.declineReason ? (
                       <p className="mt-1 line-clamp-2 text-xs leading-5 text-muted-foreground">
@@ -484,7 +482,6 @@ function ShipmentRow({
 }) {
   const { t, formatDate } = i18n;
   const courier = shipment.assignments[0]?.courier;
-  const company = shipment.assignments[0]?.company;
 
   return (
     <Link
@@ -505,7 +502,7 @@ function ShipmentRow({
           })}
         </p>
         <p className="mt-1 truncate text-xs text-muted-foreground">
-          {courier?.legalName ?? company?.name ?? t("delivery.seller.unassigned")}
+          {courier?.legalName ?? t("delivery.seller.unassigned")}
         </p>
         <p className="mt-1 text-[0.6875rem] text-muted-foreground">
           {t("delivery.seller.rowCreated", { date: formatDate(shipment.createdAt) })}

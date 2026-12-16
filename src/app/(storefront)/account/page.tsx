@@ -40,7 +40,6 @@ const DENIED_NOTICE_KEYS: Record<string, string> = {
   vendor: "account.noticeVendorApplyOnly",
   checkout: "account.noticeCheckoutCustomerOnly",
   courier: "account.noticeCourierOnly",
-  company: "account.noticeCompanyOnly",
 };
 
 export async function generateMetadata(): Promise<Metadata> {

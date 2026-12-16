@@ -7,7 +7,6 @@ const state = vi.hoisted(() => ({
   shipments: [] as any[],
   assignments: [] as any[],
   couriers: [] as any[],
-  companies: [] as any[],
   activity: [] as any[],
   calls: [] as any[],
 }));
@@ -163,15 +162,6 @@ vi.mock("@/server/db/client", () => {
         },
         auditLog: { create: async () => ({}) },
       }),
-    deliveryCompany: {
-      findMany: async (args: any) => {
-        state.calls.push({ model: "deliveryCompany", method: "findMany", args });
-        return state.companies.filter((row) => {
-          if (args.where.status && row.status !== args.where.status) return false;
-          return true;
-        });
-      },
-    },
   };
 
   return { getDatabase: () => db };
@@ -184,7 +174,6 @@ import {
   getVendorDeliveryStats,
   getVendorFeeSummary,
   getVendorShipment,
-  listAssignableCompanies,
   listVendorAssignments,
   listVendorCourierAssignments,
   listVendorCouriers,
@@ -291,10 +280,6 @@ beforeEach(() => {
       registrationSource: "SELLER_MANAGED",
       vendorLinks: [{ vendorId: "vendor-a", status: "PENDING_ACTIVATION" }],
     },
-  ];
-  state.companies = [
-    { id: "company-a", name: "Company A", status: "APPROVED" },
-    { id: "company-b", name: "Company B", status: "PENDING" },
   ];
   state.activity = [
     {
@@ -467,11 +452,5 @@ describe("seller courier and assignment isolation", () => {
     const updated = state.couriers.find((courier) => courier.id === "courier-a");
     expect(updated?.region).toBe("Arusha");
     expect(updated?.district).toBe("Central");
-  });
-
-  it("only offers approved delivery companies", async () => {
-    const companies = await listAssignableCompanies();
-    expect(companies.map((company) => company.id)).toEqual(["company-a"]);
-    expect(state.calls.at(-1)?.args.where).toEqual({ status: "APPROVED" });
   });
 });

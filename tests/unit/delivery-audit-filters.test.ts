@@ -7,13 +7,12 @@ import {
 } from "@/server/delivery/queries";
 
 describe("delivery audit filters", () => {
-  it("covers every courier, company and shipment action and nothing else", () => {
+  it("covers every courier and shipment action and nothing else", () => {
     expect(DELIVERY_AUDIT_ACTIONS).toEqual(
       expect.arrayContaining([
         "COURIER_APPROVED",
         "COURIER_INVITATION_CREATED",
         "COURIER_ACCOUNT_ACTIVATED",
-        "DELIVERY_COMPANY_APPROVED",
         "DELIVERY_FEE_CONFIRMED",
         "SHIPMENT_DELIVERED",
         "SHIPMENT_REASSIGNED",

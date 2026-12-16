@@ -12,7 +12,6 @@ import {
 } from "@/components/delivery/courier-ui";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Notice } from "@/components/ui/notice";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   countUnreadAccountNotifications,
@@ -20,22 +19,23 @@ import {
   readNotificationLinks,
 } from "@/features/account/notifications";
 import {
+  courierGroupLabelKey,
   groupCourierNotifications,
   normalizeCourierInboxFilter,
   type CourierNotificationGroup,
 } from "@/features/delivery/courier-notifications";
 import { getServerI18n, type ServerI18n } from "@/i18n/server";
-import { requireApprovedCourier } from "@/server/auth/guards";
+import { requireCourier } from "@/server/auth/guards";
 import { cn } from "@/lib/utils/cn";
 
 type NotificationRow = Awaited<ReturnType<typeof listAccountNotifications>>[number];
 
-const GROUP_PRESENTATION: Record<CourierNotificationGroup, { icon: LucideIcon; href: string }> = {
-  offers: { icon: Inbox, href: "/courier/offers" },
-  deliveries: { icon: Truck, href: "/courier/deliveries" },
-  account: { icon: ShieldCheck, href: "/courier/settings/verification" },
-  support: { icon: LifeBuoy, href: "/courier/settings/issues" },
-  other: { icon: Bell, href: "/courier/support" },
+const GROUP_ICON: Record<CourierNotificationGroup, LucideIcon> = {
+  offers: Inbox,
+  deliveries: Truck,
+  account: ShieldCheck,
+  support: LifeBuoy,
+  other: Bell,
 };
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -64,7 +64,7 @@ async function NotificationsContent({
 }) {
   const [i18n, { actor }, params] = await Promise.all([
     getServerI18n(),
-    requireApprovedCourier("/courier/notifications"),
+    requireCourier("/courier/notifications"),
     searchParams,
   ]);
   const { t, formatDate, formatTime } = i18n;
@@ -107,9 +107,9 @@ async function NotificationsContent({
           ...sections.map((section) => ({
             key: section.group,
             href: `/courier/notifications?group=${section.group}`,
-            label: t(`${ns}.group${cap(section.group)}`),
+            label: t(courierGroupLabelKey(section.group)),
             count: section.items.length,
-            icon: GROUP_PRESENTATION[section.group].icon,
+            icon: GROUP_ICON[section.group],
           })),
         ]}
       />
@@ -143,12 +143,12 @@ async function NotificationsContent({
       ) : (
         <div className="space-y-4">
           {visible.map((section) => {
-            const Icon = GROUP_PRESENTATION[section.group].icon;
+            const Icon = GROUP_ICON[section.group];
             return (
               <CourierPanel key={section.group} className="overflow-hidden">
                 <CourierPanelHeading
                   icon={Icon}
-                  title={t(`${ns}.group${cap(section.group)}`)}
+                  title={t(courierGroupLabelKey(section.group))}
                   meta={
                     section.unread > 0 ? (
                       <Badge tone="accent">
@@ -166,7 +166,6 @@ async function NotificationsContent({
                     <NotificationRow
                       key={notification.id}
                       notification={notification}
-                      href={GROUP_PRESENTATION[section.group].href}
                       i18n={{ t, formatDate, formatTime }}
                     />
                   ))}
@@ -174,8 +173,6 @@ async function NotificationsContent({
               </CourierPanel>
             );
           })}
-
-          <Notice tone="info">{t(`${ns}.readOnlyNote`)}</Notice>
         </div>
       )}
     </>
@@ -186,14 +183,15 @@ async function NotificationsContent({
  * Titles and bodies are dictionary keys written by the workflow that created the row, with the shipment or
  * order reference in `data`. Both are treated as untrusted: a key no locale defines falls back to plain
  * copy, and only the two validated references become text.
+ *
+ * The row opens the notice's own page — which is where it is settled as read and where its destination is
+ * offered — rather than jumping straight to a workspace screen that would leave the badge untouched.
  */
 function NotificationRow({
   notification,
-  href,
   i18n,
 }: {
   notification: NotificationRow;
-  href: string;
   i18n: Pick<ServerI18n, "t" | "formatDate" | "formatTime">;
 }) {
   const { t, formatDate, formatTime } = i18n;
@@ -241,7 +239,7 @@ function NotificationRow({
               {formatDate(notification.createdAt)} · {formatTime(notification.createdAt)}
             </p>
             <Link
-              href={href}
+              href={`/courier/notifications/${notification.id}`}
               className="font-medium text-accent underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
             >
               {t("delivery.courierApp.notifications.open")}
@@ -261,10 +259,6 @@ function resolveMessage(
 ): string {
   const value = t(key, vars);
   return value === key ? fallback : value;
-}
-
-function cap(value: string): string {
-  return value.charAt(0).toUpperCase() + value.slice(1);
 }
 
 async function NotificationsSkeleton() {

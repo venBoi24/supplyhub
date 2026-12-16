@@ -100,7 +100,6 @@ async function ShipmentContent({
   const assignment =
     activeAssignment ?? (shipment.status === "DELIVERED" ? latestAssignment : null);
   const courier = assignment?.courier ?? null;
-  const company = assignment?.company ?? null;
   // Prefer the vehicle stamped on the shipment; fall back to the courier's own active vehicle.
   const vehicle = buyerVehicle(shipment.vehicle, courier?.vehicles[0]);
   // Only coordinates that are actually stored come back. No route is ever guessed.
@@ -326,7 +325,6 @@ async function ShipmentContent({
                     }
                   : null
               }
-              company={company ? { name: company.name, phone: company.phone } : null}
               vehicle={vehicle}
               points={mapPoints.map((point) => ({
                 id: point.id,

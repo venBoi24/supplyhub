@@ -46,7 +46,7 @@ function independentShipment(overrides: Record<string, unknown> = {}) {
     providerType: "SUPPLYHUB_COURIER",
     order: { customerId: "user-buyer" },
     vendor: { ownerId: "user-seller" },
-    assignments: [{ courier: { userId: "user-courier" }, company: null }],
+    assignments: [{ courier: { userId: "user-courier" } }],
     deliveryFeeRecord: { actualFee: "5000", collectionMethod: "CASH" },
     ...overrides,
   };

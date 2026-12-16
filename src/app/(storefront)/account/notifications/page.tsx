@@ -15,6 +15,7 @@ import {
   listAccountNotifications,
   readNotificationLinks,
 } from "@/features/account/notifications";
+import { studioNotificationMessage } from "@/features/vendors/studio-notifications";
 import { getServerI18n, type ServerI18n } from "@/i18n/server";
 import { requireActor } from "@/server/auth/guards";
 import { cn } from "@/lib/utils/cn";
@@ -112,10 +113,7 @@ async function NotificationsContent({
           <ul className="divide-y divide-border rounded-xl border border-border bg-surface">
             {notifications.map((notification) => (
               <li key={notification.id}>
-                <NotificationRow
-                  notification={notification}
-                  i18n={{ t, formatDate, formatTime }}
-                />
+                <NotificationRow notification={notification} i18n={{ t, formatDate, formatTime }} />
               </li>
             ))}
           </ul>
@@ -123,16 +121,6 @@ async function NotificationsContent({
       </div>
     </div>
   );
-}
-
-/**
- * Titles and bodies are dictionary keys written by the workflow that created the row.
- * A key that no locale defines would otherwise print itself, so the fallback keeps the
- * inbox readable whatever the sender stored.
- */
-function resolveMessage(t: ServerI18n["t"], key: string, fallback: string): string {
-  const value = t(key);
-  return value === key ? fallback : value;
 }
 
 function notificationIcon(type: string): ReactNode {
@@ -159,15 +147,20 @@ function NotificationRow({
   const { t, formatDate, formatTime } = i18n;
   const unread = notification.readAt === null;
   const links = readNotificationLinks(notification.data);
-  const title = resolveMessage(t, notification.titleKey, t("account.notifications.genericTitle"));
-  const body = resolveMessage(t, notification.bodyKey, t("account.notifications.genericBody"));
+  // Titles and bodies are dictionary keys written by the workflow that created the row, and the
+  // templates name the references they need. `studioNotificationMessage` is the reader every other
+  // inbox already uses: it fills those references from the row's own payload, and a body still holding
+  // a brace after that is dropped rather than read out with the placeholder on screen.
+  const message = studioNotificationMessage(
+    t,
+    notification,
+    t("account.notifications.genericTitle"),
+  );
+  const body = message.body ?? t("account.notifications.genericBody");
 
   return (
     <article
-      className={cn(
-        "flex gap-3 px-5 py-4",
-        unread ? "bg-accent-soft/40" : "bg-transparent",
-      )}
+      className={cn("flex gap-3 px-5 py-4", unread ? "bg-accent-soft/40" : "bg-transparent")}
     >
       <span
         aria-hidden="true"
@@ -179,12 +172,16 @@ function NotificationRow({
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-2">
           {notificationIcon(notification.type)}
-          <p className={cn("min-w-0 text-sm", unread ? "font-semibold" : "font-medium")}>
-            {title}
-          </p>
-          {unread ? (
-            <Badge tone="accent">{t("account.notifications.unreadBadge")}</Badge>
-          ) : null}
+          <Link
+            href={`/account/notifications/${notification.id}`}
+            className={cn(
+              "min-w-0 rounded-sm text-sm underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+              unread ? "font-semibold" : "font-medium",
+            )}
+          >
+            {message.title}
+          </Link>
+          {unread ? <Badge tone="accent">{t("account.notifications.unreadBadge")}</Badge> : null}
         </div>
         <p className="mt-1 text-sm leading-6 text-muted-foreground">{body}</p>
         <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">

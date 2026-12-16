@@ -174,7 +174,10 @@
       "genericBody": "Ouvrez vos commandes ou vos livraisons pour voir le dernier statut.",
       "unreadBadge": "Nouveau",
       "viewOrder": "Voir la commande",
-      "viewDelivery": "Suivre {number}"
+      "viewDelivery": "Suivre {number}",
+      "detailTitle": "Notification",
+      "back": "Back to notifications",
+      "receivedAt": "Received {date} at {time}"
     },
     "signedIn": "Connecté",
     "studioWorkspace": "Espace studio",
@@ -243,8 +246,7 @@
       "customer": "Client",
       "vendor": "Vendeur",
       "admin": "Administrateur",
-      "courier": "Coursier",
-      "deliveryCompany": "Soci�t� de livraison"
+      "courier": "Coursier"
     },
     "nav": {
       "overview": "Vue d'ensemble",
@@ -694,6 +696,7 @@
     "errors": {
       "cartEmpty": "Cart Empty",
       "customerOnly": "Customer Only",
+      "failed": "We could not place your order. Please try again.",
       "orderGone": "Order Gone",
       "orderTransition": "Order Transition",
       "orderUpdateFailed": "Order Update Failed",
@@ -1959,6 +1962,43 @@
   },
   "admin": {
     "nav": "Administration",
+    "notifications": {
+      "allRead": "All read",
+      "back": "Back to notifications",
+      "bell": "Notifications",
+      "bellUnread": "Notifications, {count} unread",
+      "detailTitle": "Notification",
+      "emptyBody": "Nothing needs a decision right now.",
+      "emptyTitle": "Nothing has arrived yet",
+      "filterAll": "Everything",
+      "filterEmptyBody": "Choose Everything to see the rest of the inbox.",
+      "filterEmptyTitle": "No notifications in this filter",
+      "filtersAria": "Filter notifications",
+      "groupUnread": "{count} unread",
+      "groups": {
+        "catalog": "Catalog",
+        "deliveries": "Deliveries",
+        "drivers": "Drivers",
+        "other": "Other",
+        "sellers": "Sellers"
+      },
+      "heading": "Recent",
+      "intro": "Seller applications, courier decisions, delivery problems and catalog reviews, newest first.",
+      "markAll": "Mark all as read",
+      "nav": "Notifications",
+      "newBadge": "New",
+      "noJump": "This notice has no admin page of its own. Open the vendor, delivery or catalog queue instead.",
+      "openAria": "Open notification",
+      "openCourier": "Open the driver application",
+      "openProduct": "Open the catalog review queue",
+      "openShipment": "Open the delivery",
+      "openVendor": "Open the seller",
+      "receivedAt": "Received {date} at {time}",
+      "title": "Notifications",
+      "unreadCount": "{count} unread",
+      "viewAll": "Open inbox",
+      "whereToGo": "Where to go"
+    },
     "navDescription": "Sections administrateur de SupplyHub.",
     "vendors": "Vendeurs",
     "more": "Plus",
@@ -2293,8 +2333,7 @@
       "customer": "Client",
       "vendor": "Vendeur",
       "admin": "Administrateur",
-      "courier": "Coursier",
-      "deliveryCompany": "Soci�t� de livraison"
+      "courier": "Coursier"
     },
     "delivery": "Livraison",
     "openApplication": "Ouvrir la demande",
@@ -2587,9 +2626,6 @@
       "dashboard": "Tableau de bord",
       "documents": "Documents",
       "profile": "Profil",
-      "company": "Entreprise",
-      "drivers": "Chauffeurs",
-      "vehicles": "Véhicules",
       "courier": "Livreur",
       "delivery": "Livraison",
       "signIn": "Se connecter",
@@ -2621,7 +2657,6 @@
       "cancel": "Annuler l'expédition",
       "city": "Ville",
       "code": "Code de livraison",
-      "companyName": "Nom de l'entreprise",
       "confirmDelivery": "Confirmer la livraison",
       "countryCode": "Code pays",
       "countryCodeHint": "Code ISO à deux lettres",
@@ -2815,9 +2850,6 @@
       "failureAttempts": "{count} tentatives échouées",
       "failedRetryNote": "Les envois échoués doivent être réattribués par un administrateur avant une nouvelle tentative.",
       "noEligibleCouriers": "Aucun coursier disponible pour cette zone de livraison.",
-      "chooseCompany": "Entreprise de livraison",
-      "chooseCompanyPlaceholder": "Choisir une entreprise",
-      "assignCompany": "Attribuer à une entreprise",
       "assignmentHistoryTitle": "Historique des attributions",
       "assignmentHistoryEmpty": "Aucune tentative d'attribution de coursier pour le moment.",
       "assignmentActive": "Active",
@@ -2900,54 +2932,15 @@
       },
       "shelvesAria": "Rayons de livraison"
     },
-    "company": {
-      "title": "Entreprise de livraison",
-      "intro": "Gérez vos chauffeurs, vos véhicules et les expéditions confiées à votre entreprise.",
-      "pendingBody": "La candidature de votre entreprise attend l'examen d'un administrateur.",
-      "notApprovedBody": "La candidature de votre entreprise n'a pas été approuvée. Consultez la note ci-dessous et soumettez à nouveau.",
-      "resubmit": "Soumettre pour examen",
-      "registerTitle": "Enregistrer une entreprise de livraison",
-      "registerIntro": "Les entreprises sont approuvées par un administrateur et peuvent servir plusieurs vendeurs.",
-      "registerSubmit": "Envoyer l'enregistrement",
-      "statsDrivers": "Chauffeurs actifs",
-      "statsVehicles": "Véhicules actifs",
-      "statsOffers": "Offres ouvertes",
-      "statsActive": "Livraisons actives",
-      "offersHeading": "Offres ({count})",
-      "noOffers": "Aucune offre en attente.",
-      "assignDriver": "Affecter un chauffeur",
-      "chooseDriver": "Chauffeur",
-      "chooseDriverPlaceholder": "Choisir un chauffeur",
-      "noActiveDrivers": "Activez un chauffeur avant d'affecter des expéditions.",
-      "shipmentsHeading": "Expéditions ({count})",
-      "noShipments": "Aucune expédition pour l'instant.",
-      "driversTitle": "Chauffeurs de l'entreprise",
-      "driversIntro": "Invitez des livreurs indépendants approuvés et contrôlez qui peut livrer pour votre entreprise.",
-      "inviteDriver": "Inviter un chauffeur",
-      "inviteHint": "Seuls les livreurs indépendants approuvés peuvent être invités.",
-      "inviteSubmit": "Envoyer l'invitation",
-      "noAvailableDrivers": "Aucun livreur indépendant disponible à inviter.",
-      "driverCount": "Chauffeurs ({count})",
-      "noDrivers": "Aucun chauffeur pour l'instant.",
-      "vehiclesTitle": "Véhicules de l'entreprise",
-      "vehiclesIntro": "Enregistrez des véhicules et affectez-les aux chauffeurs actifs.",
-      "addVehicle": "Ajouter un véhicule",
-      "addVehicleSubmit": "Ajouter le véhicule",
-      "vehicleCount": "Véhicules ({count})",
-      "noVehicles": "Aucun véhicule enregistré.",
-      "noVehicleDriver": "Aucun chauffeur affecté",
-      "unassignedDriver": "Non affecté"
-    },
     "admin": {
       "title": "Opérations de livraison",
-      "intro": "Examinez les candidatures de livreurs et d'entreprises, vérifiez les documents et surveillez chaque expédition.",
+      "intro": "Examinez les candidatures des livreurs, vérifiez les documents et surveillez chaque expédition.",
       "expireOffers": "Expirer les offres en retard",
       "kpiActive": "Expéditions actives",
       "kpiDelivered": "Livrées",
       "kpiFailed": "Échouées ou retournées",
       "kpiPending": "Examens en attente",
       "courierQueue": "Candidatures de livreurs ({count})",
-      "companyQueue": "Candidatures d'entreprises ({count})",
       "documentQueue": "Examen des documents ({count})",
       "failedShipments": "Expéditions échouées ({count})",
       "monitor": "Suivi des expéditions ({count})",
@@ -3054,7 +3047,6 @@
       "driversCount": "{count} livreurs",
       "verificationApplications": "Vérification et demandes",
       "identityReviews": "Examens d'identité",
-      "companyApplications": "Demandes d'entreprise",
       "documentReviews": "Examens de documents",
       "shipmentMonitoring": "Suivi des expéditions",
       "inTransitActive": "En transit ou actives",
@@ -3297,12 +3289,6 @@
         "EXPIRED": "Expiré",
         "SKIPPED": "Ignoré"
       },
-      "driver": {
-        "INVITED": "Invité",
-        "ACTIVE": "Actif",
-        "SUSPENDED": "Suspendu",
-        "REMOVED": "Retiré"
-      },
       "availability": {
         "OFFLINE": "Hors ligne",
         "ONLINE": "En ligne",
@@ -3318,8 +3304,7 @@
       },
       "provider": {
         "SUPPLYHUB_COURIER": "Livreur SupplyHub",
-        "SELLER": "Livraison du vendeur",
-        "EXTERNAL_COMPANY": "Entreprise de livraison"
+        "SELLER": "Livraison du vendeur"
       },
       "method": {
         "PICKUP": "Retrait",
@@ -3348,7 +3333,6 @@
         "BUYER": "Acheteur",
         "SELLER": "Vendeur",
         "COURIER": "Livreur",
-        "DELIVERY_COMPANY": "Société de livraison",
         "PLATFORM": "SupplyHub"
       }
     },
@@ -3363,8 +3347,6 @@
       "already_verified": "Ce code a déjà été utilisé.",
       "approval_documents_not_approved": "Approbation bloquée : {details}.",
       "assign_failed": "L'affectation n'a pas pu être enregistrée.",
-      "company_not_approved": "L'entreprise de livraison n'est pas approuvée.",
-      "company_not_found": "L'entreprise de livraison est introuvable.",
       "courier_is_independent": "Ce livreur est indépendant et ne peut pas être rattaché à un vendeur.",
       "courier_is_managed": "Ce livreur est géré par un vendeur.",
       "courier_not_approved": "Le livreur n'est pas approuvé.",
@@ -3378,7 +3360,7 @@
       "invalid_content_type": "Ce type de fichier n'est pas autorisé.",
       "invalid_file_signature": "Le contenu du fichier ne correspond pas à son type.",
       "invalid_state": "Cette action n'est pas disponible dans l'état actuel.",
-      "invalid_target": "Choisissez un livreur ou une entreprise.",
+      "invalid_target": "Choisissez un livreur.",
       "invalid_transition": "Ce changement de statut n'est pas autorisé.",
       "mismatch": "Les enregistrements ne correspondent pas.",
       "no_active_assignment": "Il n'y a aucune affectation active.",
@@ -3444,7 +3426,6 @@
       "availabilityUpdated": "Disponibilité mise à jour.",
       "courierUpdated": "Livreur mis à jour.",
       "serviceAreaUpdated": "Zone de service mise à jour.",
-      "companySubmitted": "Entreprise soumise pour examen.",
       "driverInvited": "Chauffeur invité.",
       "driverUpdated": "Chauffeur mis à jour.",
       "vehicleCreated": "Véhicule ajouté.",
@@ -3593,6 +3574,14 @@
       "matched": {
         "title": "Le chauffeur a accepté la livraison",
         "body": "Le chauffeur a accepté de retirer l'envoi {shipmentNumber}."
+      },
+      "preparationRequired": {
+        "title": "Nouvelle livraison à préparer",
+        "body": "L'envoi {shipmentNumber} de la commande {orderNumber} doit être préparé."
+      },
+      "assignmentWithdrawn": {
+        "title": "Mission retirée",
+        "body": "La livraison de l'envoi {shipmentNumber} vous a été retirée."
       },
       "noDriver": {
         "title": "Aucun chauffeur trouvé",
@@ -4420,7 +4409,11 @@
         "emptyTitle": "Aucune notification pour l'instant",
         "emptyBody": "Les offres, mises à jour de livraison et décisions de compte apparaîtront ici.",
         "open": "Ouvrir",
-        "readOnlyNote": "Marquer les notifications comme lues depuis l'espace livreur n'est pas encore disponible. Les éléments non lus restent surlignés en attendant."
+        "detailTitle": "Notification",
+        "back": "Back to notifications",
+        "receivedAt": "Received {date} at {time}",
+        "continue": "Continue to {group}",
+        "whereToGo": "Where this goes"
       },
       "stages": {
         "aria": "Étapes de la livraison",

@@ -167,7 +167,6 @@ describe("createCourierAccount", () => {
     expect(documents).toEqual([
       expect.objectContaining({
         courierApplicationId: "application-1",
-        companyId: null,
         type: "NATIONAL_ID",
         status: "PENDING",
       }),

@@ -6,6 +6,14 @@
 
 **Approved constraints this proposal is built on**
 
+> **Amended 2026-12-16.** Constraint 1's `DELIVERY_COMPANY` role — and the `DeliveryCompany` /
+> `DeliveryCompanyDriver` models, their `company_id` columns, and the company-only audit actions — are
+> **withdrawn from the product**. The application no longer reads or writes them. Migration
+> `20261216000000_remove_delivery_company` removed those tables, columns, enum members and the company
+> review-guard function from the local and Production databases on 2026-12-16; nothing in the proposal
+> below that describes them is current. Independent and seller-managed drivers are the two delivery
+> actors this schema serves.
+
 1. `COURIER` and `DELIVERY_COMPANY` are added to the existing `UserRole` enum. The existing `User` + NextAuth architecture is reused; no second authentication system.
 2. Exactly **one `Shipment` per `VendorOrder`**, and each shipment progresses independently of its siblings under the same parent `Order`.
 3. Courier payouts use a **manual, Admin-controlled workflow**. No mobile-money, bank, or payment-gateway integration.

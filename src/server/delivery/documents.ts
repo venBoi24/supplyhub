@@ -21,7 +21,7 @@ import {
 } from "@/features/delivery/document-rules";
 
 export interface UploadDocumentInput {
-  ownerId: { courierApplicationId?: string; companyId?: string };
+  ownerId: { courierApplicationId?: string };
   type: DeliveryDocumentType;
   filename: string;
   bytes: Uint8Array;
@@ -110,7 +110,7 @@ export async function uploadDocument(
 ): Promise<{ ok: boolean; documentId?: string; error?: string }> {
   const db = getDatabase();
 
-  const ownerSegment = input.ownerId.courierApplicationId ?? input.ownerId.companyId ?? "unknown";
+  const ownerSegment = input.ownerId.courierApplicationId ?? "unknown";
   const prepared = prepareCourierDocument({
     ownerSegment,
     type: input.type,
@@ -129,7 +129,6 @@ export async function uploadDocument(
       const row = await tx.courierDocument.create({
         data: {
           courierApplicationId: input.ownerId.courierApplicationId ?? null,
-          companyId: input.ownerId.companyId ?? null,
           type: document.type,
           captureMethod: input.captureMethod ?? null,
           captureSurface: input.captureSurface ?? null,
@@ -149,7 +148,6 @@ export async function uploadDocument(
         metadata: {
           source: "document_center",
           applicationId: input.ownerId.courierApplicationId ?? null,
-          companyId: input.ownerId.companyId ?? null,
           type: document.type,
         },
       });
@@ -204,7 +202,7 @@ export async function reviewDocument(
   });
   if (!doc) return { ok: false, error: "not_found" };
 
-  // Company-owned documents have no courier to tell; they stay in the audit log.
+  // A document with no application behind it has nobody to tell; it stays in the audit log.
   const recipientId = doc.courierApplication?.courier.userId ?? null;
   const applicationId = doc.courierApplication?.id ?? null;
 

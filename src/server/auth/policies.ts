@@ -31,11 +31,6 @@ export function courierWorkspaceFor(role: Actor["role"] | null | undefined): str
   return role === "COURIER" ? "/courier" : null;
 }
 
-export function isApprovedDeliveryCompany(actor: Actor | null): boolean {
-  if (!isActiveActor(actor)) return false;
-  return actor.role === "DELIVERY_COMPANY";
-}
-
 export function canManageVendor(actor: Actor | null, vendorId: string): boolean {
   if (!isActiveActor(actor)) return false;
   if (actor.role === "ADMIN") return true;

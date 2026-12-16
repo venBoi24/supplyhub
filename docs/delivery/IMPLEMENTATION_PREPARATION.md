@@ -4,6 +4,13 @@
 **Canonical schema source:** `docs/delivery/DATABASE_SCHEMA_PROPOSAL.md` (revision 3).
 **Requirements source:** `docs/delivery/README.md`.
 **Date:** 2026-11-30.
+**Amended 2026-12-16:** the delivery-company concept was withdrawn before it shipped. The "Delivery company"
+API contracts, the `requireDeliveryCompany()` / `requireApprovedDeliveryCompany()` guards, the company review
+endpoint and the company half of `requireShipmentActor()` are **not** part of the delivered design. SupplyHub
+has two delivery actors: an independent driver and a seller-managed driver. Migration
+`20261216000000_remove_delivery_company` removed the dormant company tables, columns, enum members and
+review-guard function from both the local and Production databases on 2026-12-16; the company-oriented
+sections below remain historical preparation only.
 
 This document captures the service architecture, API contracts, authorization design, i18n keys and test plan needed to implement M1–M5 once a verified local non-production database is available. It is deliberately written so that **no application code assumes the new Prisma models already exist**; all references to `Shipment`, `CourierProfile`, etc. are contracts to be implemented after M1 lands.
 

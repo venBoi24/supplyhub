@@ -35,7 +35,7 @@ export default async function CourierRegisterPage() {
 
   // Being able to register is a role question, and the answer is the same one every step gives:
   // an account that already sells or administers does not also apply to deliver.
-  if (actor.role === "ADMIN" || actor.role === "VENDOR" || actor.role === "DELIVERY_COMPANY") {
+  if (actor.role === "ADMIN" || actor.role === "VENDOR") {
     redirect("/account?denied=courier");
   }
 

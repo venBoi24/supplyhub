@@ -10,13 +10,10 @@ import { getSessionActor } from "@/server/auth/session";
 import { AUTH_RATE_LIMITS } from "@/server/security/auth-rate-limits";
 import { consumeRateLimits } from "@/server/security/rate-limit";
 import {
-  requireActor,
   requireAdmin,
   requireApprovedCourier,
-  requireApprovedDeliveryCompany,
   requireApprovedVendor,
   requireCourier,
-  requireDeliveryCompany,
 } from "@/server/auth/guards";
 import { getDatabase } from "@/server/db/client";
 import { buildViewerContext } from "@/server/delivery/viewer";
@@ -27,7 +24,6 @@ import {
 } from "@/server/delivery/access";
 import {
   acceptAssignment,
-  assignCompanyAssignmentToDriver,
   declineAssignment,
   offerAssignment,
   reassignShipment,
@@ -45,18 +41,6 @@ import {
   setCourierAvailability,
   updateCourierProfile,
 } from "@/server/delivery/couriers";
-import {
-  createDeliveryCompany,
-  createCompanyVehicle,
-  inviteCompanyDriver,
-  setCompanyDriverAvailability,
-  setCompanyDriverStatus,
-  submitDeliveryCompanyApplication,
-  assignDriverToVehicle,
-  updateCompanyProfile,
-  updateCompanyVehicle,
-  reviewDeliveryCompany,
-} from "@/server/delivery/companies";
 import {
   activateDriverAccount,
   cancelManagedDriverAccount,
@@ -328,7 +312,6 @@ export async function restartMatchingAction(
 const offerSchema = z.object({
   shipmentId: uuid,
   courierId: uuid.optional(),
-  companyId: uuid.optional(),
   note: z.string().trim().max(500).optional(),
 });
 
@@ -343,7 +326,6 @@ export async function offerAssignmentAction(
   const parsed = offerSchema.safeParse({
     shipmentId: formData.get("shipmentId"),
     courierId: (formData.get("courierId") as string) || undefined,
-    companyId: (formData.get("companyId") as string) || undefined,
     note: (formData.get("note") as string) || undefined,
   });
   if (!parsed.success) return { status: "error", message: t("common.errors.invalidInput") };
@@ -358,7 +340,6 @@ export async function offerAssignmentAction(
   const result = await offerAssignment({
     shipmentId: parsed.data.shipmentId,
     courierId: parsed.data.courierId ?? null,
-    companyId: parsed.data.companyId ?? null,
     assignedById: viewer.userId,
     note: parsed.data.note,
     sellerInitiated: viewer.role === "VENDOR",
@@ -406,13 +387,11 @@ export async function adminReassignAction(
     .object({
       shipmentId: uuid,
       courierId: uuid.optional(),
-      companyId: uuid.optional(),
       note: z.string().trim().max(500).optional(),
     })
     .safeParse({
       shipmentId: formData.get("shipmentId"),
       courierId: (formData.get("courierId") as string) || undefined,
-      companyId: (formData.get("companyId") as string) || undefined,
       note: (formData.get("note") as string) || undefined,
     });
   if (!parsed.success) return { status: "error", message: t("common.errors.invalidInput") };
@@ -420,7 +399,6 @@ export async function adminReassignAction(
   const result = await reassignShipment(
     parsed.data.shipmentId,
     parsed.data.courierId ?? null,
-    parsed.data.companyId ?? null,
     actor.id,
     parsed.data.note,
   );
@@ -817,10 +795,7 @@ export async function verifyOtpAndCompleteAction(
       vendor: { select: { ownerId: true } },
       assignments: {
         where: { isActive: true },
-        select: {
-          courier: { select: { userId: true } },
-          company: { select: { userId: true } },
-        },
+        select: { courier: { select: { userId: true } } },
       },
     },
   });
@@ -828,8 +803,7 @@ export async function verifyOtpAndCompleteAction(
 
   const assignment = state.assignments[0] ?? null;
   const sellerMayComplete = state.providerType === "SELLER" && state.vendor.ownerId === actor.id;
-  const assignedToActor =
-    assignment?.courier?.userId === actor.id || assignment?.company?.userId === actor.id;
+  const assignedToActor = assignment?.courier?.userId === actor.id;
   if (!sellerMayComplete && !assignedToActor) {
     return { status: "error", message: message(t, "forbidden") };
   }
@@ -1399,294 +1373,6 @@ export async function setManagedCourierAvailabilityAction(
   return { status: "success", message: t("delivery.messages.availabilityUpdated") };
 }
 
-// ---------------------------------------------------------------- company
-
-const companyRegisterSchema = z.object({
-  name: z.string().trim().min(2).max(160),
-  registrationNumber: z.string().trim().min(2).max(80),
-  phone: z.string().trim().min(7).max(20),
-  email: z.string().trim().email().max(160),
-  addressLine1: z.string().trim().min(3).max(200),
-  addressLine2: z.string().trim().max(200).optional(),
-  city: z.string().trim().min(2).max(80),
-  region: z.string().trim().min(2).max(80),
-  district: z.string().trim().max(80).optional(),
-  countryCode: z.string().trim().length(2),
-  description: z.string().trim().max(2000).optional(),
-});
-
-export async function registerCompanyAction(
-  _previous: FormState,
-  formData: FormData,
-): Promise<FormState> {
-  const actor = await requireActor("/courier/company/register");
-  const { t } = await getServerI18n();
-
-  if (actor.role === "ADMIN" || actor.role === "VENDOR") {
-    return { status: "error", message: message(t, "forbidden") };
-  }
-
-  const parsed = companyRegisterSchema.safeParse({
-    name: formData.get("name"),
-    registrationNumber: formData.get("registrationNumber"),
-    phone: formData.get("phone"),
-    email: formData.get("email"),
-    addressLine1: formData.get("addressLine1"),
-    addressLine2: (formData.get("addressLine2") as string) || undefined,
-    city: formData.get("city"),
-    region: formData.get("region"),
-    district: (formData.get("district") as string) || undefined,
-    countryCode: formData.get("countryCode"),
-    description: (formData.get("description") as string) || undefined,
-  });
-  if (!parsed.success) return { status: "error", message: t("common.errors.invalidInput") };
-
-  const result = await createDeliveryCompany({ userId: actor.id, ...parsed.data });
-  if (!result.ok) return { status: "error", message: message(t, result.error) };
-
-  const db = getDatabase();
-  await db.user.update({ where: { id: actor.id }, data: { role: "DELIVERY_COMPANY" } });
-  await submitDeliveryCompanyApplication(result.companyId!, actor.id);
-
-  revalidateDelivery();
-  redirect("/courier/company");
-}
-
-export async function submitCompanyApplicationAction(
-  _previous: FormState,
-  formData: FormData,
-): Promise<FormState> {
-  const { actor, companyId } = await requireDeliveryCompany("/courier/company");
-  const { t } = await getServerI18n();
-  void formData;
-
-  const result = await submitDeliveryCompanyApplication(companyId, actor.id);
-  if (!result.ok) return { status: "error", message: message(t, result.error) };
-
-  revalidateDelivery();
-  return { status: "success", message: t("delivery.messages.companySubmitted") };
-}
-
-const companyProfileSchema = z.object({
-  name: z.string().trim().min(2).max(160),
-  phone: z.string().trim().min(7).max(20),
-  email: z.string().trim().email().max(160),
-  addressLine1: z.string().trim().min(3).max(200),
-  addressLine2: z.string().trim().max(200).optional(),
-  city: z.string().trim().min(2).max(80),
-  region: z.string().trim().min(2).max(80),
-  district: z.string().trim().max(80).optional(),
-  description: z.string().trim().max(2000).optional(),
-});
-
-export async function updateCompanyProfileAction(
-  _previous: FormState,
-  formData: FormData,
-): Promise<FormState> {
-  const { actor, companyId } = await requireApprovedDeliveryCompany("/courier/company");
-  const { t } = await getServerI18n();
-
-  const parsed = companyProfileSchema.safeParse({
-    name: formData.get("name"),
-    phone: formData.get("phone"),
-    email: formData.get("email"),
-    addressLine1: formData.get("addressLine1"),
-    addressLine2: (formData.get("addressLine2") as string) || undefined,
-    city: formData.get("city"),
-    region: formData.get("region"),
-    district: (formData.get("district") as string) || undefined,
-    description: (formData.get("description") as string) || undefined,
-  });
-  if (!parsed.success) return { status: "error", message: t("common.errors.invalidInput") };
-
-  const result = await updateCompanyProfile(companyId, actor.id, parsed.data);
-  if (!result.ok) return { status: "error", message: message(t, result.error) };
-
-  revalidateDelivery();
-  return { status: "success", message: t("delivery.messages.profileUpdated") };
-}
-
-export async function inviteDriverAction(
-  _previous: FormState,
-  formData: FormData,
-): Promise<FormState> {
-  const { actor, companyId } = await requireApprovedDeliveryCompany("/courier/company/drivers");
-  const { t } = await getServerI18n();
-
-  const parsed = z.object({ courierId: uuid }).safeParse({ courierId: formData.get("courierId") });
-  if (!parsed.success) return { status: "error", message: t("common.errors.invalidInput") };
-
-  const result = await inviteCompanyDriver(companyId, actor.id, parsed.data.courierId);
-  if (!result.ok) return { status: "error", message: message(t, result.error) };
-
-  revalidateDelivery();
-  return { status: "success", message: t("delivery.messages.driverInvited") };
-}
-
-export async function setDriverStatusAction(
-  _previous: FormState,
-  formData: FormData,
-): Promise<FormState> {
-  const { actor, companyId } = await requireApprovedDeliveryCompany("/courier/company/drivers");
-  const { t } = await getServerI18n();
-
-  const parsed = z
-    .object({
-      driverId: uuid,
-      status: z.enum(["INVITED", "ACTIVE", "SUSPENDED", "REMOVED"]),
-    })
-    .safeParse({ driverId: formData.get("driverId"), status: formData.get("status") });
-  if (!parsed.success) return { status: "error", message: t("common.errors.invalidInput") };
-
-  const result = await setCompanyDriverStatus(
-    companyId,
-    actor.id,
-    parsed.data.driverId,
-    parsed.data.status,
-  );
-  if (!result.ok) return { status: "error", message: message(t, result.error) };
-
-  revalidateDelivery();
-  return { status: "success", message: t("delivery.messages.driverUpdated") };
-}
-
-const vehicleSchema = z.object({
-  type: z.enum(["BICYCLE", "MOTORCYCLE", "CAR", "VAN", "TRUCK", "OTHER"]),
-  make: z.string().trim().max(80).optional(),
-  model: z.string().trim().max(80).optional(),
-  plateNumber: z.string().trim().max(24).optional(),
-  countryCode: z.string().trim().length(2),
-});
-
-export async function createVehicleAction(
-  _previous: FormState,
-  formData: FormData,
-): Promise<FormState> {
-  const { actor, companyId } = await requireApprovedDeliveryCompany("/courier/company/vehicles");
-  const { t } = await getServerI18n();
-
-  const parsed = vehicleSchema.safeParse({
-    type: formData.get("type"),
-    make: (formData.get("make") as string) || undefined,
-    model: (formData.get("model") as string) || undefined,
-    plateNumber: (formData.get("plateNumber") as string) || undefined,
-    countryCode: formData.get("countryCode"),
-  });
-  if (!parsed.success) return { status: "error", message: t("common.errors.invalidInput") };
-
-  const result = await createCompanyVehicle(companyId, actor.id, parsed.data);
-  if (!result.ok) return { status: "error", message: message(t, result.error) };
-
-  revalidateDelivery();
-  return { status: "success", message: t("delivery.messages.vehicleCreated") };
-}
-
-export async function updateVehicleAction(
-  _previous: FormState,
-  formData: FormData,
-): Promise<FormState> {
-  const { actor, companyId } = await requireApprovedDeliveryCompany("/courier/company/vehicles");
-  const { t } = await getServerI18n();
-
-  const parsed = z
-    .object({
-      vehicleId: uuid,
-      active: z.enum(["true", "false"]),
-    })
-    .safeParse({ vehicleId: formData.get("vehicleId"), active: formData.get("active") });
-  if (!parsed.success) return { status: "error", message: t("common.errors.invalidInput") };
-
-  const result = await updateCompanyVehicle(companyId, actor.id, parsed.data.vehicleId, {
-    active: parsed.data.active === "true",
-  });
-  if (!result.ok) return { status: "error", message: message(t, result.error) };
-
-  revalidateDelivery();
-  return { status: "success", message: t("delivery.messages.vehicleUpdated") };
-}
-
-export async function assignDriverVehicleAction(
-  _previous: FormState,
-  formData: FormData,
-): Promise<FormState> {
-  const { actor, companyId } = await requireApprovedDeliveryCompany("/courier/company/vehicles");
-  const { t } = await getServerI18n();
-
-  const parsed = z
-    .object({ vehicleId: uuid, courierId: z.union([uuid, z.literal("")]) })
-    .safeParse({
-      vehicleId: formData.get("vehicleId"),
-      courierId: formData.get("courierId") ?? "",
-    });
-  if (!parsed.success) return { status: "error", message: t("common.errors.invalidInput") };
-
-  const result = await assignDriverToVehicle(
-    companyId,
-    actor.id,
-    parsed.data.vehicleId,
-    parsed.data.courierId || null,
-  );
-  if (!result.ok) return { status: "error", message: message(t, result.error) };
-
-  revalidateDelivery();
-  return { status: "success", message: t("delivery.messages.vehicleAssigned") };
-}
-
-export async function setDriverAvailabilityAction(
-  _previous: FormState,
-  formData: FormData,
-): Promise<FormState> {
-  const { actor, companyId } = await requireApprovedDeliveryCompany("/courier/company/drivers");
-  const { t } = await getServerI18n();
-
-  const parsed = z
-    .object({
-      courierId: uuid,
-      availability: z.enum(["OFFLINE", "ONLINE", "ON_DELIVERY"]),
-    })
-    .safeParse({
-      courierId: formData.get("courierId"),
-      availability: formData.get("availability"),
-    });
-  if (!parsed.success) return { status: "error", message: t("common.errors.invalidInput") };
-
-  const result = await setCompanyDriverAvailability(
-    companyId,
-    actor.id,
-    parsed.data.courierId,
-    parsed.data.availability,
-  );
-  if (!result.ok) return { status: "error", message: message(t, result.error) };
-
-  revalidateDelivery();
-  return { status: "success", message: t("delivery.messages.availabilityUpdated") };
-}
-
-export async function assignCompanyAssignmentAction(
-  _previous: FormState,
-  formData: FormData,
-): Promise<FormState> {
-  const { actor, companyId } = await requireApprovedDeliveryCompany("/courier/company");
-  const { t } = await getServerI18n();
-
-  const parsed = z.object({ assignmentId: uuid, courierId: uuid }).safeParse({
-    assignmentId: formData.get("assignmentId"),
-    courierId: formData.get("courierId"),
-  });
-  if (!parsed.success) return { status: "error", message: t("common.errors.invalidInput") };
-
-  const result = await assignCompanyAssignmentToDriver(
-    companyId,
-    actor.id,
-    parsed.data.assignmentId,
-    parsed.data.courierId,
-  );
-  if (!result.ok) return { status: "error", message: message(t, result.error) };
-
-  revalidateDelivery();
-  return { status: "success", message: t("delivery.messages.driverAssigned") };
-}
-
 // ---------------------------------------------------------------- admin review
 
 export async function reviewCourierApplicationAction(
@@ -1757,38 +1443,6 @@ export async function reviewCourierApplicationAction(
             ? "delivery.messages.applicationReturnedToReview"
             : "delivery.messages.applicationChangesRequested";
   return { status: "success", message: t(successKey) };
-}
-
-export async function reviewCompanyApplicationAction(
-  _previous: FormState,
-  formData: FormData,
-): Promise<FormState> {
-  const actor = await requireAdmin();
-  const { t } = await getServerI18n();
-
-  const parsed = z
-    .object({
-      companyId: uuid,
-      decision: z.enum(["APPROVED", "REJECTED", "SUSPENDED", "DEACTIVATED"]),
-      note: z.string().trim().max(1000).optional(),
-    })
-    .safeParse({
-      companyId: formData.get("companyId"),
-      decision: formData.get("decision"),
-      note: (formData.get("note") as string) || undefined,
-    });
-  if (!parsed.success) return { status: "error", message: t("common.errors.invalidInput") };
-
-  const result = await reviewDeliveryCompany(
-    parsed.data.companyId,
-    actor.id,
-    parsed.data.decision,
-    parsed.data.note,
-  );
-  if (!result.ok) return { status: "error", message: message(t, result.error) };
-
-  revalidateDelivery();
-  return { status: "success", message: t("delivery.messages.applicationReviewed") };
 }
 
 export async function reviewDocumentAction(
@@ -1876,7 +1530,6 @@ export async function getAuthorizedDocumentUrlAction(
   const courier = doc.courierApplication?.courier ?? null;
   const allowed = canReadPrivateDocument(viewer, {
     courierUserId: courier?.userId ?? null,
-    companyUserId: doc.company?.userId ?? null,
     courierVendorIds: courier
       ? [courier.vendorId, ...courier.vendorLinks.map((link) => link.vendorId)].filter(
           (id): id is string => id !== null,
@@ -1904,9 +1557,6 @@ function revalidateDelivery(): void {
   revalidatePath("/courier/register");
   revalidatePath("/courier/register/review");
   revalidatePath("/courier/shipments/[shipmentId]", "page");
-  revalidatePath("/courier/company");
-  revalidatePath("/courier/company/drivers");
-  revalidatePath("/courier/company/vehicles");
   // Revalidate /admin's own layout so every delivery screen under it (including the dynamic
   // applicant detail page) refreshes in place without a manual reload.
   revalidatePath("/admin", "layout");

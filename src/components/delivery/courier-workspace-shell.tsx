@@ -1,4 +1,3 @@
-import { Bell } from "lucide-react";
 import Link from "next/link";
 import { Suspense } from "react";
 import type { ReactNode } from "react";
@@ -6,6 +5,10 @@ import type { ReactNode } from "react";
 import { SignOutButton } from "@/components/auth/sign-out-button";
 import { CourierBottomNav } from "@/components/delivery/courier-bottom-nav";
 import { CourierSidebarStatus } from "@/components/delivery/courier-sidebar-status";
+import {
+  CourierNotificationBell,
+  CourierNotificationBellSkeleton,
+} from "@/components/delivery/courier-notification-bell";
 import {
   CourierWorkspaceHeader,
   CourierWorkspaceHeaderSkeleton,
@@ -64,15 +67,12 @@ export async function CourierWorkspaceShell({
               </p>
             </div>
             <div className="ml-auto flex items-center justify-end gap-1.5">
-              <Link
-                href="/courier/notifications"
-                aria-label={t("delivery.nav.notifications")}
-                className="grid size-9 shrink-0 place-items-center rounded-lg border border-border/70 bg-surface-muted/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-              >
-                {/* The unread count belongs to the database, not this frame, so the phone shows the
-                    destination without a number it cannot verify here. */}
-                <Bell className="size-4" aria-hidden="true" />
-              </Link>
+              <Suspense fallback={<CourierNotificationBellSkeleton />}>
+                <CourierNotificationBell
+                  userId={actor.id}
+                  className="shrink-0 rounded-lg bg-surface-muted/60"
+                />
+              </Suspense>
               <LanguageSwitcher compact />
               <SignOutButton
                 label={t("account.signOut")}

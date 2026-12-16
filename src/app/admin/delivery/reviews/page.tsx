@@ -10,14 +10,13 @@ import { requireAdmin } from "@/server/auth/guards";
 import {
   listDocumentQueue,
   listIdentityReviews,
-  listPendingCompanyApplications,
   listPendingCourierApplications,
 } from "@/server/delivery/queries";
 import { getServerI18n } from "@/i18n/server";
 
 import { IdentityReviewRow } from "../_ui/documents";
 import { DeliveryNav, Empty, Section } from "../_ui/panels";
-import { CompanyReviewSection, DocumentReviewSection } from "../_ui/queues";
+import { DocumentReviewSection } from "../_ui/queues";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getServerI18n();
@@ -39,10 +38,9 @@ export default function AdminReviewsPage() {
 async function ReviewsContent() {
   const { t, formatDate } = await getServerI18n();
   await requireAdmin();
-  const [courierQueue, identityReviews, companyQueue, documents] = await Promise.all([
+  const [courierQueue, identityReviews, documents] = await Promise.all([
     listPendingCourierApplications(),
     listIdentityReviews(),
-    listPendingCompanyApplications(),
     listDocumentQueue(),
   ]);
 
@@ -125,8 +123,6 @@ async function ReviewsContent() {
             </ul>
           )}
         </Section>
-
-        <CompanyReviewSection companies={companyQueue} t={t} id="companies" />
 
         <DocumentReviewSection documents={documents} t={t} formatDate={formatDate} id="documents" />
       </div>

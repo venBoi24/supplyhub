@@ -174,7 +174,10 @@
       "genericBody": "打开订单或配送查看最新状态。",
       "unreadBadge": "新",
       "viewOrder": "查看订单",
-      "viewDelivery": "追踪 {number}"
+      "viewDelivery": "追踪 {number}",
+      "detailTitle": "Notification",
+      "back": "Back to notifications",
+      "receivedAt": "Received {date} at {time}"
     },
     "signedIn": "已登录",
     "studioWorkspace": "工作室工作台",
@@ -243,8 +246,7 @@
       "customer": "买家",
       "vendor": "卖家",
       "admin": "管理员",
-      "courier": "配送员",
-      "deliveryCompany": "配送公司"
+      "courier": "配送员"
     },
     "nav": {
       "overview": "总览",
@@ -694,6 +696,7 @@
     "errors": {
       "cartEmpty": "Cart Empty",
       "customerOnly": "Customer Only",
+      "failed": "We could not place your order. Please try again.",
       "orderGone": "Order Gone",
       "orderTransition": "Order Transition",
       "orderUpdateFailed": "Order Update Failed",
@@ -1959,6 +1962,43 @@
   },
   "admin": {
     "nav": "管理后台",
+    "notifications": {
+      "allRead": "All read",
+      "back": "Back to notifications",
+      "bell": "Notifications",
+      "bellUnread": "Notifications, {count} unread",
+      "detailTitle": "Notification",
+      "emptyBody": "Nothing needs a decision right now.",
+      "emptyTitle": "Nothing has arrived yet",
+      "filterAll": "Everything",
+      "filterEmptyBody": "Choose Everything to see the rest of the inbox.",
+      "filterEmptyTitle": "No notifications in this filter",
+      "filtersAria": "Filter notifications",
+      "groupUnread": "{count} unread",
+      "groups": {
+        "catalog": "Catalog",
+        "deliveries": "Deliveries",
+        "drivers": "Drivers",
+        "other": "Other",
+        "sellers": "Sellers"
+      },
+      "heading": "Recent",
+      "intro": "Seller applications, courier decisions, delivery problems and catalog reviews, newest first.",
+      "markAll": "Mark all as read",
+      "nav": "Notifications",
+      "newBadge": "New",
+      "noJump": "This notice has no admin page of its own. Open the vendor, delivery or catalog queue instead.",
+      "openAria": "Open notification",
+      "openCourier": "Open the driver application",
+      "openProduct": "Open the catalog review queue",
+      "openShipment": "Open the delivery",
+      "openVendor": "Open the seller",
+      "receivedAt": "Received {date} at {time}",
+      "title": "Notifications",
+      "unreadCount": "{count} unread",
+      "viewAll": "Open inbox",
+      "whereToGo": "Where to go"
+    },
     "navDescription": "SupplyHub 管理员版块。",
     "vendors": "卖家",
     "more": "更多",
@@ -2293,8 +2333,7 @@
       "customer": "买家",
       "vendor": "卖家",
       "admin": "管理员",
-      "courier": "配送员",
-      "deliveryCompany": "配送公司"
+      "courier": "配送员"
     },
     "delivery": "配送",
     "openApplication": "查看申请",
@@ -2587,9 +2626,6 @@
       "dashboard": "控制台",
       "documents": "证件",
       "profile": "个人资料",
-      "company": "公司",
-      "drivers": "司机",
-      "vehicles": "车辆",
       "courier": "配送员",
       "delivery": "配送",
       "signIn": "登录",
@@ -2621,7 +2657,6 @@
       "cancel": "取消运单",
       "city": "城市",
       "code": "配送验证码",
-      "companyName": "公司名称",
       "confirmDelivery": "确认送达",
       "countryCode": "国家代码",
       "countryCodeHint": "两位 ISO 代码",
@@ -2815,9 +2850,6 @@
       "failureAttempts": "失败 {count} 次",
       "failedRetryNote": "失败的包裹需要管理员重新分配后才能再次尝试。",
       "noEligibleCouriers": "该配送区域暂无可用配送员。",
-      "chooseCompany": "配送公司",
-      "chooseCompanyPlaceholder": "选择公司",
-      "assignCompany": "分配给公司",
       "assignmentHistoryTitle": "分配记录",
       "assignmentHistoryEmpty": "暂无配送员分配尝试。",
       "assignmentActive": "生效中",
@@ -2900,54 +2932,15 @@
       },
       "shelvesAria": "配送分组"
     },
-    "company": {
-      "title": "配送公司",
-      "intro": "管理司机、车辆以及派发给公司的运单。",
-      "pendingBody": "你的公司申请正在等待管理员审核。",
-      "notApprovedBody": "你的公司申请未获批准。请查看下方备注，准备好后重新提交。",
-      "resubmit": "提交审核",
-      "registerTitle": "注册配送公司",
-      "registerIntro": "公司由管理员批准，可服务多个卖家。",
-      "registerSubmit": "提交注册",
-      "statsDrivers": "在职司机",
-      "statsVehicles": "可用车辆",
-      "statsOffers": "待处理派单",
-      "statsActive": "进行中的配送",
-      "offersHeading": "派单（{count}）",
-      "noOffers": "没有待处理的派单。",
-      "assignDriver": "分配司机",
-      "chooseDriver": "司机",
-      "chooseDriverPlaceholder": "选择司机",
-      "noActiveDrivers": "分配运单前请先启用司机。",
-      "shipmentsHeading": "运单（{count}）",
-      "noShipments": "暂无运单。",
-      "driversTitle": "公司司机",
-      "driversIntro": "邀请已批准的独立配送员，并控制谁可以为公司配送。",
-      "inviteDriver": "邀请司机",
-      "inviteHint": "只能邀请已批准的独立配送员。",
-      "inviteSubmit": "发送邀请",
-      "noAvailableDrivers": "没有可邀请的独立配送员。",
-      "driverCount": "司机（{count}）",
-      "noDrivers": "暂无司机。",
-      "vehiclesTitle": "公司车辆",
-      "vehiclesIntro": "登记车辆并分配给在职司机。",
-      "addVehicle": "添加车辆",
-      "addVehicleSubmit": "添加车辆",
-      "vehicleCount": "车辆（{count}）",
-      "noVehicles": "尚未登记车辆。",
-      "noVehicleDriver": "未分配司机",
-      "unassignedDriver": "未分配"
-    },
     "admin": {
       "title": "配送运营",
-      "intro": "审核配送员和公司申请、验证证件，并监控每个运单。",
+      "intro": "审核配送员申请、验证证件，并监控每个运单。",
       "expireOffers": "使过期派单失效",
       "kpiActive": "进行中的运单",
       "kpiDelivered": "已送达",
       "kpiFailed": "失败或退回",
       "kpiPending": "待审核",
       "courierQueue": "配送员申请（{count}）",
-      "companyQueue": "公司申请（{count}）",
       "documentQueue": "证件审核（{count}）",
       "failedShipments": "失败运单（{count}）",
       "monitor": "运单监控（{count}）",
@@ -3054,7 +3047,6 @@
       "driversCount": "{count} 名司机",
       "verificationApplications": "验证与申请",
       "identityReviews": "身份审核",
-      "companyApplications": "公司申请",
       "documentReviews": "文件审核",
       "shipmentMonitoring": "运单监控",
       "inTransitActive": "运输中或进行中",
@@ -3297,12 +3289,6 @@
         "EXPIRED": "已过期",
         "SKIPPED": "已跳过"
       },
-      "driver": {
-        "INVITED": "已邀请",
-        "ACTIVE": "在职",
-        "SUSPENDED": "已暂停",
-        "REMOVED": "已移除"
-      },
       "availability": {
         "OFFLINE": "离线",
         "ONLINE": "在线",
@@ -3318,8 +3304,7 @@
       },
       "provider": {
         "SUPPLYHUB_COURIER": "SupplyHub 配送员",
-        "SELLER": "卖家的配送",
-        "EXTERNAL_COMPANY": "配送公司"
+        "SELLER": "卖家的配送"
       },
       "method": {
         "PICKUP": "自提",
@@ -3348,7 +3333,6 @@
         "BUYER": "买家",
         "SELLER": "卖家",
         "COURIER": "骑手",
-        "DELIVERY_COMPANY": "配送公司",
         "PLATFORM": "SupplyHub"
       }
     },
@@ -3363,8 +3347,6 @@
       "already_verified": "该验证码已被使用。",
       "approval_documents_not_approved": "批准已阻止：{details}。",
       "assign_failed": "无法保存分配。",
-      "company_not_approved": "配送公司未获批准。",
-      "company_not_found": "找不到该配送公司。",
       "courier_is_independent": "该配送员为独立配送员，卖家无法认领。",
       "courier_is_managed": "该配送员由卖家管理。",
       "courier_not_approved": "配送员未获批准。",
@@ -3378,7 +3360,7 @@
       "invalid_content_type": "不允许该文件类型。",
       "invalid_file_signature": "文件内容与类型不符。",
       "invalid_state": "当前状态无法执行该操作。",
-      "invalid_target": "请选择配送员或公司。",
+      "invalid_target": "请选择配送员。",
       "invalid_transition": "不允许该状态变更。",
       "mismatch": "记录不匹配。",
       "no_active_assignment": "没有有效分配。",
@@ -3444,7 +3426,6 @@
       "availabilityUpdated": "可接单状态已更新。",
       "courierUpdated": "配送员已更新。",
       "serviceAreaUpdated": "服务区域已更新。",
-      "companySubmitted": "公司已提交审核。",
       "driverInvited": "已邀请司机。",
       "driverUpdated": "司机已更新。",
       "vehicleCreated": "车辆已添加。",
@@ -3593,6 +3574,14 @@
       "matched": {
         "title": "司机已接受配送",
         "body": "司机已接受订单 {shipmentNumber} 的取件。"
+      },
+      "preparationRequired": {
+        "title": "需要备货的新配送",
+        "body": "订单 {orderNumber} 的货运 {shipmentNumber} 需要备货。"
+      },
+      "assignmentWithdrawn": {
+        "title": "任务已撤回",
+        "body": "{shipmentNumber} 的配送任务已从你处撤回。"
       },
       "noDriver": {
         "title": "未找到司机",
@@ -4420,7 +4409,11 @@
         "emptyTitle": "暂无通知",
         "emptyBody": "邀约、配送更新与账号决定会显示在这里。",
         "open": "打开",
-        "readOnlyNote": "配送员工作区暂不支持将通知标为已读，未读项会继续保持高亮。"
+        "detailTitle": "Notification",
+        "back": "Back to notifications",
+        "receivedAt": "Received {date} at {time}",
+        "continue": "Continue to {group}",
+        "whereToGo": "Where this goes"
       },
       "stages": {
         "aria": "配送阶段",

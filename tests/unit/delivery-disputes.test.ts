@@ -71,7 +71,7 @@ beforeEach(() => {
       shipmentNumber: "SHP-0001",
       order: { customerId: "user-buyer" },
       vendor: { ownerId: "user-seller" },
-      assignments: [{ courier: { userId: "user-courier" }, company: { userId: "user-company" } }],
+      assignments: [{ courier: { userId: "user-courier" } }],
     },
     existingOpen: null,
     createdId: "dispute-1",
@@ -98,7 +98,6 @@ describe("opening a dispute", () => {
       ["user-buyer", "BUYER"],
       ["user-seller", "SELLER"],
       ["user-courier", "COURIER"],
-      ["user-company", "DELIVERY_COMPANY"],
     ] as const) {
       const result = await openShipmentDispute({
         shipmentId: "shipment-1",

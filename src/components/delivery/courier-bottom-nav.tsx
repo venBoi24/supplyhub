@@ -11,8 +11,8 @@ import type { UserRole } from "@/generated/prisma/enums";
 /**
  * The courier dock. Delivery work used to be reachable only from the tab strip under the header, which a
  * phone scrolls away, so the role had no bottom bar at all. The destinations come from the same list the
- * desktop strip renders, selected by the signed-in actor's role: a courier never receives the company's
- * drivers and vehicles, and any other role receives no bar.
+ * desktop strip renders, selected by the signed-in actor's role: only a courier receives one, and any
+ * other role receives no bar.
  *
  * It follows the driver down the job list and clears the screen when they scroll back up to find one, on
  * the rule every dock in the app shares.
