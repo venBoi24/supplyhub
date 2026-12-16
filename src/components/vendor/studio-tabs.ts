@@ -8,7 +8,6 @@ import {
   Truck,
   UserRound,
   Users,
-  Wallet,
   type LucideIcon,
 } from "lucide-react";
 
@@ -36,7 +35,7 @@ export interface StudioTab {
   inDock?: boolean;
 }
 
-/** The eight operational destinations, in the order the floating rail lists them. */
+/** The seven operational destinations, in the order the floating rail lists them. */
 const destinations = {
   dashboard: {
     href: "/vendor",
@@ -72,12 +71,6 @@ const destinations = {
     labelKey: "studio.nav.drivers",
     icon: Users,
   },
-  earnings: {
-    href: "/vendor/earnings",
-    labelKey: "studio.nav.earnings",
-    icon: Wallet,
-    matches: ["/vendor/payouts"],
-  },
   receipts: {
     href: "/vendor/receipts",
     labelKey: "studio.nav.receipts",
@@ -98,7 +91,6 @@ export const studioSidebarTabs: readonly StudioTab[] = [
   destinations.orders,
   destinations.deliveries,
   destinations.drivers,
-  destinations.earnings,
   destinations.receipts,
   destinations.settings,
 ];
@@ -129,7 +121,6 @@ export const studioDockTabs: readonly StudioTab[] = [
  */
 export const studioMoreNavTabs: readonly StudioTab[] = [
   destinations.drivers,
-  destinations.earnings,
   destinations.receipts,
   destinations.settings,
 ];

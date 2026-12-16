@@ -60,7 +60,7 @@ function productShelfWhere(shelf: StudioProductShelf) {
 }
 
 /** The `in` list has to be mutable for Prisma, so it cannot be inline in an `as const` query. */
-const SALE_STATUSES: OrderStatus[] = ["PAID", "PROCESSING", "SHIPPED", "DELIVERED"];
+const SALE_STATUSES: OrderStatus[] = ["UNPAID", "PAID", "PROCESSING", "SHIPPED", "DELIVERED"];
 
 export interface StudioProductSales {
   units: number;

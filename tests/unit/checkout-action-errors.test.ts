@@ -4,7 +4,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const state = vi.hoisted(() => ({
   placeOrder: vi.fn(),
-  releaseExpiredReservations: vi.fn(),
   redirect: vi.fn((url: string) => {
     throw Object.assign(new Error("NEXT_REDIRECT"), { digest: `NEXT_REDIRECT;${url}` });
   }),
@@ -16,9 +15,6 @@ vi.mock("next/navigation", () => ({ redirect: state.redirect }));
 vi.mock("next/cache", () => ({ revalidatePath: state.revalidatePath }));
 vi.mock("@/lib/logging/logger", () => ({
   logger: { error: state.loggerError, info: vi.fn(), warn: vi.fn() },
-}));
-vi.mock("@/lib/config/env", () => ({
-  getServerEnv: () => ({ CHECKOUT_RESERVATION_MINUTES: 30 }),
 }));
 vi.mock("@/server/auth/session", () => ({
   getSessionActor: async () => ({
@@ -51,7 +47,6 @@ vi.mock("@/features/checkout/service", () => ({
     details: string[] = [];
   },
   placeOrder: state.placeOrder,
-  releaseExpiredReservations: state.releaseExpiredReservations,
 }));
 
 import { placeOrderAction } from "@/features/checkout/actions";
@@ -75,8 +70,6 @@ function filledForm() {
 
 beforeEach(() => {
   state.placeOrder.mockReset();
-  state.releaseExpiredReservations.mockReset();
-  state.releaseExpiredReservations.mockResolvedValue(undefined);
   state.redirect.mockClear();
   state.revalidatePath.mockClear();
   state.loggerError.mockClear();

@@ -4,11 +4,17 @@ import "dotenv/config";
 
 import { PrismaPg } from "@prisma/adapter-pg";
 import { randomUUID } from "node:crypto";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { PrismaClient, Prisma } from "@/generated/prisma/client";
 import { decimalToCents } from "@/features/catalog/money";
-import { CheckoutError, placeOrder, releaseExpiredReservations } from "@/features/checkout/service";
+const dbHolder = vi.hoisted(() => ({ current: null as PrismaClient | null }));
+
+// The post-commit seller notice writes on the root client. Point it at the same test database so the
+// notification assertion and teardown stay isolated from the application database.
+vi.mock("@/server/db/client", () => ({ getDatabase: () => dbHolder.current }));
+
+import { CheckoutError, placeOrder } from "@/features/checkout/service";
 import type { CheckoutAddressInput } from "@/features/checkout/validation";
 
 const connectionString = process.env.TEST_DATABASE_URL;
@@ -48,6 +54,7 @@ describe.runIf(Boolean(connectionString))("checkout against PostgreSQL", () => {
     adapter: new PrismaPg({ connectionString, max: 5 }),
     log: ["error"],
   });
+  dbHolder.current = database;
 
   const suffix = randomUUID().slice(0, 8);
   const userIds: string[] = [];
@@ -156,9 +163,20 @@ describe.runIf(Boolean(connectionString))("checkout against PostgreSQL", () => {
     });
     const orderIds = orders.map((order) => order.id);
 
-    await database.auditLog.deleteMany({
-      where: { OR: [{ targetId: { in: orderIds } }, { actorId: { in: userIds } }] },
+    const shipments = await database.shipment.findMany({
+      where: { orderId: { in: orderIds } },
+      select: { id: true },
     });
+    const shipmentIds = shipments.map((shipment) => shipment.id);
+
+    await database.notification.deleteMany({ where: { userId: { in: userIds } } });
+    await database.auditLog.deleteMany({
+      where: {
+        OR: [{ targetId: { in: [...orderIds, ...shipmentIds] } }, { actorId: { in: userIds } }],
+      },
+    });
+    await database.shipmentItem.deleteMany({ where: { shipmentId: { in: shipmentIds } } });
+    await database.shipment.deleteMany({ where: { id: { in: shipmentIds } } });
     await database.orderItem.deleteMany({ where: { orderId: { in: orderIds } } });
     await database.vendorOrder.deleteMany({ where: { orderId: { in: orderIds } } });
     await database.order.deleteMany({ where: { id: { in: orderIds } } });
@@ -181,7 +199,6 @@ describe.runIf(Boolean(connectionString))("checkout against PostgreSQL", () => {
       customerId: checkoutCustomer,
       cartId,
       address,
-      reservationMinutes: 15,
     });
 
     expect(placed.vendorCount).toBe(2);
@@ -193,11 +210,32 @@ describe.runIf(Boolean(connectionString))("checkout against PostgreSQL", () => {
       include: { vendorOrders: { include: { items: true } } },
     });
 
-    expect(order.status).toBe("AWAITING_PAYMENT");
+    expect(order.status).toBe("UNPAID");
     expect(decimalToCents(order.subtotal)).toBe(30800);
     expect(decimalToCents(order.total)).toBe(30800);
-    expect(order.reservationExpiresAt?.getTime()).toBe(placed.reservationExpiresAt.getTime());
     expect(order.vendorOrders).toHaveLength(2);
+    expect(order.vendorOrders.every((vendorOrder) => vendorOrder.status === "UNPAID")).toBe(true);
+
+    const shipments = await database.shipment.findMany({
+      where: { orderId: order.id },
+      orderBy: { createdAt: "asc" },
+    });
+    expect(shipments).toHaveLength(2);
+    expect(shipments.every((shipment) => shipment.status === "READY_FOR_PICKUP")).toBe(true);
+    expect(new Set(shipments.map((shipment) => shipment.vendorOrderId))).toEqual(
+      new Set(order.vendorOrders.map((vendorOrder) => vendorOrder.id)),
+    );
+
+    const ownerIds = await database.vendor.findMany({
+      where: { id: { in: vendorIds } },
+      select: { ownerId: true },
+    });
+    const notices = await database.notification.findMany({
+      where: { userId: { in: ownerIds.map((row) => row.ownerId) } },
+      select: { userId: true, type: true },
+    });
+    expect(notices).toHaveLength(2);
+    expect(notices.every((notice) => notice.type === "shipment.preparation_required")).toBe(true);
 
     const items = order.vendorOrders.flatMap((vendorOrder) => vendorOrder.items);
     const carafeItem = items.find((item) => item.productId === carafe);
@@ -242,7 +280,6 @@ describe.runIf(Boolean(connectionString))("checkout against PostgreSQL", () => {
           customerLatitude: -6.8,
           customerLongitude: 39.21,
         },
-        reservationMinutes: 15,
       });
 
       const order = await database.order.findUniqueOrThrow({ where: { id: placed.id } });
@@ -272,7 +309,6 @@ describe.runIf(Boolean(connectionString))("checkout against PostgreSQL", () => {
       customerId: checkoutCustomer,
       cartId,
       address,
-      reservationMinutes: 15,
       priceCents: 1,
       unitPriceCents: 1,
       totalCents: 1,
@@ -299,7 +335,6 @@ describe.runIf(Boolean(connectionString))("checkout against PostgreSQL", () => {
         customerId: checkoutCustomer,
         cartId,
         address,
-        reservationMinutes: 15,
       }),
     ).rejects.toMatchObject({ code: "unavailable-items" });
 
@@ -316,13 +351,11 @@ describe.runIf(Boolean(connectionString))("checkout against PostgreSQL", () => {
         customerId: checkoutCustomer,
         cartId,
         address,
-        reservationMinutes: 15,
       }),
       placeOrder(database, {
         customerId: checkoutCustomer,
         cartId,
         address,
-        reservationMinutes: 15,
       }),
     ]);
 
@@ -357,7 +390,6 @@ describe.runIf(Boolean(connectionString))("checkout against PostgreSQL", () => {
         customerId: checkoutCustomer,
         cartId,
         address,
-        reservationMinutes: 15,
       }),
     ).rejects.toThrow("simulated audit failure");
 
@@ -366,52 +398,37 @@ describe.runIf(Boolean(connectionString))("checkout against PostgreSQL", () => {
     expect(await database.cartItem.count({ where: { cartId } })).toBe(1);
   });
 
-  it("expires and releases an abandoned reservation exactly once", async () => {
-    const cartId = await createCart([{ productId: carafe, quantity: 2 }]);
-
-    const placed = await placeOrder(database, {
-      customerId: checkoutCustomer,
-      cartId,
-      address,
-      reservationMinutes: 15,
+  it("creates a courier shipment for an independent-delivery order without any payment step", async () => {
+    const cartId = await createCart([{ productId: carafe, quantity: 1 }]);
+    await database.vendor.update({
+      where: { id: vendorIds[0] },
+      data: { latitude: "-6.7924", longitude: "39.2083" },
     });
 
-    expect((await database.product.findUniqueOrThrow({ where: { id: carafe } })).stock).toBe(3);
+    try {
+      const placed = await placeOrder(database, {
+        customerId: checkoutCustomer,
+        cartId,
+        address: {
+          ...address,
+          deliveryMethod: "DELIVERY",
+          customerLatitude: -6.8,
+          customerLongitude: 39.21,
+        },
+      });
 
-    await database.order.update({
-      where: { id: placed.id },
-      data: { reservationExpiresAt: new Date(Date.now() - 60_000) },
-    });
-
-    const released = await Promise.all([
-      releaseExpiredReservations(database, new Date()),
-      releaseExpiredReservations(database, new Date()),
-    ]);
-
-    // The sweep is global, so other expired orders in a shared database may be released too.
-    // Exactly-once for this reservation is asserted against its own stock and movement below.
-    expect(released[0] + released[1]).toBeGreaterThanOrEqual(1);
-
-    const order = await database.order.findUniqueOrThrow({
-      where: { id: placed.id },
-      include: { vendorOrders: true },
-    });
-
-    expect(order.status).toBe("EXPIRED");
-    expect(order.vendorOrders.every((vendorOrder) => vendorOrder.status === "EXPIRED")).toBe(true);
-    expect((await database.product.findUniqueOrThrow({ where: { id: carafe } })).stock).toBe(5);
-    expect(
-      await database.inventoryMovement.count({
-        where: { productId: carafe, reason: "RELEASE" },
-      }),
-    ).toBe(1);
-
-    await releaseExpiredReservations(database, new Date());
-    expect((await database.product.findUniqueOrThrow({ where: { id: carafe } })).stock).toBe(5);
-    expect(
-      await database.inventoryMovement.count({
-        where: { productId: carafe, reason: "RELEASE" },
-      }),
-    ).toBe(1);
+      const shipments = await database.shipment.findMany({
+        where: { orderId: placed.id },
+        select: { id: true, status: true, providerType: true },
+      });
+      expect(shipments).toHaveLength(1);
+      // The shipment waits for the courier offer pipeline; nothing about payment gates matching.
+      expect(shipments[0]).toMatchObject({ status: "PENDING", providerType: "SUPPLYHUB_COURIER" });
+    } finally {
+      await database.vendor.update({
+        where: { id: vendorIds[0] },
+        data: { latitude: null, longitude: null },
+      });
+    }
   });
 });

@@ -3,16 +3,7 @@ import Link from "next/link";
 
 import { PageShell } from "@/components/storefront/page-shell";
 import { Button } from "@/components/ui/button";
-import {
-  Banknote,
-  Bell,
-  ClipboardList,
-  CreditCard,
-  FolderTree,
-  Package,
-  Settings,
-  Truck,
-} from "lucide-react";
+import { Bell, ClipboardList, FolderTree, Package, Settings, Truck } from "lucide-react";
 import { getServerI18n } from "@/i18n/server";
 import { requireAdmin } from "@/server/auth/guards";
 
@@ -33,8 +24,6 @@ export default async function AdminMorePage() {
     { href: "/admin/posts", labelKey: "admin.posts", icon: Package },
     { href: "/admin/categories", labelKey: "admin.departments", icon: FolderTree },
     { href: "/admin/delivery", labelKey: "admin.delivery", icon: Truck },
-    { href: "/admin/payments", labelKey: "admin.payments", icon: CreditCard },
-    { href: "/admin/payouts", labelKey: "admin.payouts", icon: Banknote },
     { href: "/admin/reports", labelKey: "admin.reports", icon: ClipboardList },
     { href: "/admin/audit", labelKey: "admin.audit", icon: ClipboardList },
     { href: "/admin/settings", labelKey: "admin.settings", icon: Settings },

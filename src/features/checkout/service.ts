@@ -4,6 +4,11 @@ import type { PrismaClient } from "@/generated/prisma/client";
 import { Prisma } from "@/generated/prisma/client";
 import { centsToDecimalString, decimalToCents } from "@/features/catalog/money";
 import { recordAuditEvent } from "@/server/audit/audit-log";
+import {
+  createShipmentsForOrder,
+  notifyShipmentPreparation,
+  type CreatedShipment,
+} from "@/server/delivery/shipment-creation";
 import { logger } from "@/lib/logging/logger";
 
 import { MAX_CART_QUANTITY } from "@/features/cart/constants";
@@ -41,7 +46,6 @@ export interface PlaceOrderInput {
   customerId: string;
   cartId: string;
   address: CheckoutAddressInput;
-  reservationMinutes: number;
 }
 
 const checkoutCartInclude = {
@@ -84,21 +88,32 @@ function isOrderNumberCollision(error: unknown): boolean {
 }
 
 /**
- * Creates the parent order, one vendor order per studio, and immutable item snapshots in a
- * single transaction. Stock is decremented with a conditional update so concurrent checkouts
- * cannot oversell; any failure rolls the whole order back.
+ * Creates the parent order, one vendor order per studio, immutable item snapshots and the
+ * matching shipments in a single transaction. Stock is decremented with a conditional update so
+ * concurrent checkouts cannot oversell; any failure rolls the whole order back. The order stays
+ * UNPAID: there is no online payment step, and nothing here records a payment.
  */
 export async function placeOrder(
   database: PrismaClient,
   input: PlaceOrderInput,
 ): Promise<PlacedOrder> {
-  if (!Number.isInteger(input.reservationMinutes) || input.reservationMinutes <= 0) {
-    throw new CheckoutError("invalid-request", "The reservation window is not configured.");
-  }
-
   for (let attempt = 0; attempt < 3; attempt += 1) {
     try {
-      return await runCheckout(database, input);
+      const { placed, createdShipments } = await runCheckout(database, input);
+
+      // Notify after the commit so a rolled-back order never tells a seller to prepare a parcel.
+      if (createdShipments.length > 0) {
+        try {
+          await notifyShipmentPreparation(createdShipments);
+        } catch (error) {
+          logger.error("shipment.preparation_notify_failed", {
+            orderNumber: placed.orderNumber,
+            error,
+          });
+        }
+      }
+
+      return placed;
     } catch (error) {
       if (attempt < 2 && isOrderNumberCollision(error)) {
         continue;
@@ -111,9 +126,11 @@ export async function placeOrder(
   throw new CheckoutError("invalid-request", "The order could not be placed. Try again.");
 }
 
-async function runCheckout(database: PrismaClient, input: PlaceOrderInput): Promise<PlacedOrder> {
+async function runCheckout(
+  database: PrismaClient,
+  input: PlaceOrderInput,
+): Promise<{ placed: PlacedOrder; createdShipments: CreatedShipment[] }> {
   const now = new Date();
-  const reservationExpiresAt = new Date(now.getTime() + input.reservationMinutes * 60_000);
 
   return database.$transaction(async (transaction) => {
     // Lock the cart row so two concurrent submissions cannot both consume the same lines.
@@ -299,14 +316,14 @@ async function runCheckout(database: PrismaClient, input: PlaceOrderInput): Prom
     }
 
     // The delivery fee is collected by the assigned courier from the buyer, so it is
-    // recorded on the order but never charged through LynxPay or settled to the seller.
+    // recorded on the order but never charged online or settled to the seller.
     const totalCents = subtotalCents;
 
     const order = await transaction.order.create({
       data: {
         orderNumber,
         customerId: input.customerId,
-        status: "AWAITING_PAYMENT",
+        status: "UNPAID",
         currency,
         subtotal: centsToDecimalString(subtotalCents),
         shippingTotal: centsToDecimalString(shippingCents),
@@ -332,7 +349,6 @@ async function runCheckout(database: PrismaClient, input: PlaceOrderInput): Prom
           input.address.customerLongitude === undefined
             ? null
             : input.address.customerLongitude.toFixed(7),
-        reservationExpiresAt,
       },
       select: { id: true },
     });
@@ -342,7 +358,7 @@ async function runCheckout(database: PrismaClient, input: PlaceOrderInput): Prom
         data: {
           orderId: order.id,
           vendorId: group.vendorId,
-          status: "AWAITING_PAYMENT",
+          status: "UNPAID",
           currency,
           subtotal: centsToDecimalString(group.subtotalCents),
         },
@@ -397,12 +413,14 @@ async function runCheckout(database: PrismaClient, input: PlaceOrderInput): Prom
           delta: -item.quantity,
           reason: "SALE",
           resultingStock: current?.stock ?? 0,
-          note: `Reserved by order ${orderNumber}.`,
+          note: `Sold on order ${orderNumber}.`,
         },
       });
     }
 
     await transaction.cartItem.deleteMany({ where: { cartId: cart.id } });
+
+    const shipmentResult = await createShipmentsForOrder(transaction, order.id);
 
     await recordAuditEvent(transaction, {
       actorId: input.customerId,
@@ -420,101 +438,15 @@ async function runCheckout(database: PrismaClient, input: PlaceOrderInput): Prom
     });
 
     return {
-      id: order.id,
-      orderNumber,
-      currency,
-      totalCents: subtotalCents,
-      itemCount,
-      vendorCount: groups.size,
-      reservationExpiresAt,
+      placed: {
+        id: order.id,
+        orderNumber,
+        currency,
+        totalCents: subtotalCents,
+        itemCount,
+        vendorCount: groups.size,
+      },
+      createdShipments: shipmentResult.createdShipments,
     };
   });
-}
-
-/**
- * Releases stock held by unpaid orders whose reservation window has passed. Each order is
- * claimed with a conditional update before stock is returned, so concurrent sweeps cannot
- * release the same reservation twice.
- */
-export async function releaseExpiredReservations(
-  database: PrismaClient,
-  now = new Date(),
-): Promise<number> {
-  const due = await database.order.findMany({
-    where: {
-      status: "AWAITING_PAYMENT",
-      reservationExpiresAt: { lte: now },
-    },
-    orderBy: { reservationExpiresAt: "asc" },
-    take: 50,
-    select: {
-      id: true,
-      orderNumber: true,
-      items: { select: { productId: true, quantity: true } },
-    },
-  });
-
-  let released = 0;
-
-  for (const order of due) {
-    const didRelease = await database.$transaction(async (transaction) => {
-      const claimed = await transaction.order.updateMany({
-        where: {
-          id: order.id,
-          status: "AWAITING_PAYMENT",
-          reservationExpiresAt: { lte: now },
-        },
-        data: { status: "EXPIRED", cancelledAt: now },
-      });
-
-      if (claimed.count !== 1) {
-        return false;
-      }
-
-      await transaction.vendorOrder.updateMany({
-        where: { orderId: order.id },
-        data: { status: "EXPIRED" },
-      });
-
-      for (const item of order.items) {
-        if (!item.productId) {
-          continue;
-        }
-
-        const product = await transaction.product.update({
-          where: { id: item.productId },
-          data: { stock: { increment: item.quantity } },
-          select: { stock: true },
-        });
-
-        await transaction.inventoryMovement.create({
-          data: {
-            productId: item.productId,
-            actorId: null,
-            delta: item.quantity,
-            reason: "RELEASE",
-            resultingStock: product.stock,
-            note: `Reservation expired for order ${order.orderNumber}.`,
-          },
-        });
-      }
-
-      await recordAuditEvent(transaction, {
-        actorId: null,
-        action: "ORDER_EXPIRED",
-        targetType: "order",
-        targetId: order.id,
-        metadata: { orderNumber: order.orderNumber },
-      });
-
-      return true;
-    });
-
-    if (didRelease) {
-      released += 1;
-      logger.info("order.reservation_expired", { orderNumber: order.orderNumber });
-    }
-  }
-
-  return released;
 }

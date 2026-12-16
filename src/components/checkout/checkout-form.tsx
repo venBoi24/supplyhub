@@ -37,7 +37,6 @@ export interface CheckoutFormProps {
   defaultName: string;
   defaultEmail: string;
   defaultPhone: string;
-  reservationMinutes: number;
   currency: string;
   vendors: CheckoutVendor[];
   /** The server's live fee rule, so the estimate on screen is the fee the order will carry. */
@@ -58,7 +57,6 @@ export function CheckoutForm({
   defaultName,
   defaultEmail,
   defaultPhone,
-  reservationMinutes,
   currency,
   vendors,
   feeRules,
@@ -482,12 +480,13 @@ export function CheckoutForm({
       <FormMessage state={state} />
 
       <div className="border-t border-border pt-6">
-        <SubmitButton pendingLabel={t("checkout.reserving")} size="lg" disabled={deliveryBlocked}>
+        <SubmitButton
+          pendingLabel={t("checkout.placingOrder")}
+          size="lg"
+          disabled={deliveryBlocked}
+        >
           {t("checkout.placeOrder")}
         </SubmitButton>
-        <p className="mt-3 text-xs leading-5 text-muted-foreground">
-          {t("checkout.paymentNote", { minutes: reservationMinutes })}
-        </p>
       </div>
 
       {showDeliveryDialog ? (

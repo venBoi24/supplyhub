@@ -19,11 +19,17 @@ import type { TrendRow } from "./overview";
  * plain integer cents so nothing downstream does currency maths.
  */
 
-/** Money is genuinely coming in only from a paid-or-onward order: the admin chart's own set. */
-const SALE_STATUSES: readonly OrderStatus[] = ["PAID", "PROCESSING", "SHIPPED", "DELIVERED"];
+/** Orders that count as a sale, including legacy paid rows and new unpaid orders. */
+const SALE_STATUSES: readonly OrderStatus[] = [
+  "UNPAID",
+  "PAID",
+  "PROCESSING",
+  "SHIPPED",
+  "DELIVERED",
+];
 
 /** Anything a seller still has to work on: not delivered, not cancelled, not expired. */
-const OPEN_STATUSES: readonly OrderStatus[] = ["AWAITING_PAYMENT", "PAID", "PROCESSING", "SHIPPED"];
+const OPEN_STATUSES: readonly OrderStatus[] = ["UNPAID", "PAID", "PROCESSING", "SHIPPED"];
 
 export interface VendorOverviewSeries {
   /** The currency the series is reported in — the window's dominant order currency. */
@@ -52,7 +58,7 @@ export async function getVendorOverviewSeries(
 
   // A shop may in principle bill more than one currency, and adding `12 USD` to `20 000 TZS`
   // would be a fabrication. Money is therefore reported in the window's dominant currency — the
-  // same single-currency assumption `payments/vendor-queries.getVendorEarnings` already makes —
+  // same single-currency assumption the rest of the studio already makes —
   // and every line that falls outside it is counted but excluded from the totals, then surfaced
   // to the page as `otherCurrencyLines` so the chart can say so.
   const currencyCount = new Map<string, number>();
@@ -90,10 +96,8 @@ export async function getVendorOverviewSeries(
 /**
  * How many of the shop's orders sit in each state, for the dashboard's delivery-and-orders strip.
  *
- * `PAID` is what a seller reads as "new": the money is confirmed and nobody has touched the parcel
- * yet. `AWAITING_PAYMENT` is deliberately not counted as new work — an unpaid order is the buyer's
- * task, not the shop's, and putting it in the same tile would send a seller chasing an order that may
- * never happen.
+ * `UNPAID` is what a seller reads as "new": the order has been placed and nobody has touched the
+ * parcel yet. Historical `PAID` rows are counted alongside it.
  */
 export async function countVendorOrdersByStatus(vendorId: string) {
   await connection();
@@ -110,7 +114,7 @@ export async function countVendorOrdersByStatus(vendorId: string) {
   return {
     byStatus: counts,
     total: groups.reduce((sum, group) => sum + group._count._all, 0),
-    newOrders: counts.PAID ?? 0,
+    newOrders: (counts.UNPAID ?? 0) + (counts.PAID ?? 0),
     processing: counts.PROCESSING ?? 0,
     shipped: counts.SHIPPED ?? 0,
     delivered: counts.DELIVERED ?? 0,

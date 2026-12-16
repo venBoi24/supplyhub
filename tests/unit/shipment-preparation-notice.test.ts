@@ -20,7 +20,7 @@ import {
 } from "@/server/delivery/shipment-creation";
 
 /**
- * A paid order is the moment a shop learns it has a delivery to prepare. The notice is written from the
+ * A placed order is the moment a shop learns it has a delivery to prepare. The notice is written from the
  * rows `createShipmentsForOrder` reports, so the two halves of the rule are pinned here: the creator hands
  * back only what it actually wrote, and the notifier addresses each shipment to the owner of the shop that
  * has to pack it.
@@ -35,7 +35,7 @@ function makeDb(existingVendorOrderIds: string[] = []) {
       findUnique: async () => ({
         id: "order-1",
         orderNumber: "ORD-0001",
-        status: "PAID",
+        status: "UNPAID",
         currency: "TZS",
         shippingTotal: "1000.00",
         recipientName: "Amina Juma",
@@ -125,7 +125,7 @@ describe("createShipmentsForOrder", () => {
     );
   });
 
-  it("reports nothing on a replayed webhook, because the shipments already exist", async () => {
+  it("reports nothing on a replay, because the shipments already exist", async () => {
     // The unique `vendor_order_id` is what makes creation idempotent; the same property has to leave the
     // seller with one notice, so a replay must hand back an empty list rather than re-counting rows.
     const result = await createShipmentsForOrder(makeDb(["vo-1", "vo-2"]), "order-1");

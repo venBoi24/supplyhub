@@ -189,16 +189,6 @@ async function EarningsContent() {
               </Button>
             </div>
           </CourierPanel>
-
-          <CourierPanel className="overflow-hidden">
-            <CourierPanelHeading
-              icon={Wallet}
-              title={t("delivery.courierApp.earnings.payoutTitle")}
-            />
-            <p className="px-4 py-4 text-xs leading-5 text-muted-foreground sm:px-5">
-              {t("delivery.courierApp.earnings.payoutEmpty")}
-            </p>
-          </CourierPanel>
         </div>
       </div>
     </>

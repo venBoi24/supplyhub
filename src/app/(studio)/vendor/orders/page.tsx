@@ -30,7 +30,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 /** The queue a seller works through, in the order the work arrives. */
 const ORDER_TABS = [
-  { status: "PAID", icon: ShoppingBag },
+  { status: "UNPAID", icon: ShoppingBag },
   { status: "PROCESSING", icon: LoaderCircle },
   { status: "SHIPPED", icon: Truck },
   { status: "DELIVERED", icon: PackageCheck },
@@ -56,12 +56,18 @@ async function VendorOrdersContent({
     searchParams,
   ]);
 
-  // Only the statuses a seller acts on are offered; an unpaid or expired basket is not order work, and a
-  // query string naming anything else simply lands on the unfiltered list.
+  // Only the statuses a seller acts on are offered; an expired or legacy awaiting-payment basket is not
+  // order work, and a query string naming anything else simply lands on the unfiltered list.
   const requested = Array.isArray(params.status) ? params.status[0] : params.status;
   const active = ORDER_TABS.find((tab) => tab.status === requested);
+  // Legacy paid rows share the new-orders tab so historical orders stay reachable.
+  const activeStatuses = active
+    ? active.status === "UNPAID"
+      ? (["UNPAID", "PAID"] as const)
+      : [active.status]
+    : undefined;
   const [orders, counts] = await Promise.all([
-    listVendorOrders(vendorId, active ? { statuses: [active.status] } : {}),
+    listVendorOrders(vendorId, activeStatuses ? { statuses: activeStatuses } : {}),
     countVendorOrdersByStatus(vendorId),
   ]);
 
@@ -92,9 +98,14 @@ async function VendorOrdersContent({
             key: tab.status,
             href: `/vendor/orders?status=${tab.status}`,
             label: t(
-              tab.status === "PAID" ? "studio.desk.newOrders" : ORDER_STATUS_LABEL_KEYS[tab.status],
+              tab.status === "UNPAID"
+                ? "studio.desk.newOrders"
+                : ORDER_STATUS_LABEL_KEYS[tab.status],
             ),
-            count: counts.byStatus[tab.status] ?? 0,
+            count:
+              tab.status === "UNPAID"
+                ? (counts.byStatus.UNPAID ?? 0) + (counts.byStatus.PAID ?? 0)
+                : (counts.byStatus[tab.status] ?? 0),
             icon: tab.icon,
           })),
         ]}

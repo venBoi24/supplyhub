@@ -28,7 +28,7 @@ describe("adminNotificationGroup", () => {
   });
 
   it("keeps a type it has never seen readable instead of dropping it", () => {
-    expect(adminNotificationGroup("payout_reversed")).toBe("other");
+    expect(adminNotificationGroup("mystery_event")).toBe("other");
   });
 });
 
@@ -39,7 +39,7 @@ describe("groupAdminNotifications", () => {
       row("shipment.picked_up", true),
       row("vendor_verification_approved"),
       row("shipment.delivered"),
-      row("payout_reversed"),
+      row("mystery_event"),
     ]);
 
     expect(sections.map((section) => section.group)).toEqual([
@@ -68,7 +68,7 @@ describe("normalizeAdminInboxFilter", () => {
     expect(normalizeAdminInboxFilter("sellers")).toBe("sellers");
     expect(normalizeAdminInboxFilter("all")).toBe("all");
     expect(normalizeAdminInboxFilter(["deliveries"])).toBe("all");
-    expect(normalizeAdminInboxFilter("payments")).toBe("all");
+    expect(normalizeAdminInboxFilter("unknown")).toBe("all");
     expect(normalizeAdminInboxFilter(undefined)).toBe("all");
   });
 

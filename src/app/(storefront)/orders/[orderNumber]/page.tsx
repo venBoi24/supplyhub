@@ -1,33 +1,19 @@
 import type { Metadata } from "next";
-import { ArrowLeft, Box, CreditCard, MapPin, Navigation } from "lucide-react";
+import { ArrowLeft, Box, MapPin, Navigation } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 
 import { OrderStatusPill } from "@/components/vendor/order-status-pill";
-import { PaymentPanel } from "@/components/payments/payment-panel";
 import { ShipmentStatusBadge } from "@/components/delivery/shipment-status-badge";
 import { PageShell } from "@/components/storefront/page-shell";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatMoney } from "@/features/catalog/money";
 import { getOrderForViewer } from "@/features/checkout/queries";
-import { paymentMethodLabel } from "@/features/payments/methods";
-import {
-  getOrderPaymentView,
-  type CustomerPaymentView,
-  type CustomerRefundView,
-  type OrderPaymentView,
-} from "@/features/payments/queries";
-import {
-  PAYMENT_STATUS_LABELS,
-  PAYMENT_STATUS_TONES,
-  REFUND_STATUS_LABELS,
-} from "@/features/payments/status";
-import { getServerI18n, type ServerI18n } from "@/i18n/server";
+import { getServerI18n } from "@/i18n/server";
 import { requireActor } from "@/server/auth/guards";
 import { listBuyerOrderShipments } from "@/server/delivery/queries";
 
@@ -65,10 +51,7 @@ async function OrderContent({
     searchParams,
   ]);
   const actor = await requireActor(`/orders/${orderNumber}`);
-  const [order, paymentView] = await Promise.all([
-    getOrderForViewer(actor, orderNumber),
-    getOrderPaymentView(actor, orderNumber),
-  ]);
+  const order = await getOrderForViewer(actor, orderNumber);
 
   if (!order) {
     notFound();
@@ -82,8 +65,6 @@ async function OrderContent({
   );
 
   const placed = searchParamValue(query.placed) === "1";
-  const paymentReturned = searchParamValue(query.payment) === "return";
-  const latestPayment = paymentView?.latestPayment ?? null;
 
   return (
     <PageShell className="pt-10 sm:pt-14">
@@ -122,33 +103,9 @@ async function OrderContent({
       </div>
 
       <div className="mt-6 space-y-3">
-        {placed ? (
-          <Notice tone="success">
-            {order.reservationExpiresAt
-              ? t("orders.noticePlacedWithExpiry", {
-                  until: formatDate(order.reservationExpiresAt, {
-                    dateStyle: "medium",
-                    timeStyle: "short",
-                  }),
-                })
-              : t("orders.noticePlaced")}
-          </Notice>
-        ) : null}
-        {order.status === "AWAITING_PAYMENT" && paymentView && !paymentView.canPay ? (
-          <Notice tone="warning">{t("orders.noticePaymentUnavailable")}</Notice>
-        ) : null}
-        {order.status === "PAID" ? (
-          <Notice tone="success">
-            {latestPayment?.completedAt
-              ? t("orders.noticePaidWithTime", {
-                  time: formatDate(latestPayment.completedAt, {
-                    dateStyle: "medium",
-                    timeStyle: "short",
-                  }),
-                })
-              : t("orders.noticePaid")}
-          </Notice>
-        ) : null}
+        {placed ? <Notice tone="success">{t("orders.noticePlaced")}</Notice> : null}
+        {order.status === "UNPAID" ? <Notice tone="info">{t("orders.noticeUnpaid")}</Notice> : null}
+        {order.status === "PAID" ? <Notice tone="success">{t("orders.noticePaid")}</Notice> : null}
         {order.status === "EXPIRED" ? (
           <Notice tone="warning">{t("orders.noticeExpired")}</Notice>
         ) : null}
@@ -156,21 +113,6 @@ async function OrderContent({
           <Notice tone="danger">{t("orders.noticeCancelled")}</Notice>
         ) : null}
       </div>
-
-      {order.status === "AWAITING_PAYMENT" && paymentView ? (
-        <div className="mt-8">
-          <PaymentPanel
-            orderNumber={order.orderNumber}
-            totalCents={order.totalCents}
-            currency={order.currency}
-            latestPayment={latestPayment}
-            canPay={paymentView.canPay}
-            defaultPhone={order.address.contactPhone}
-            reservationExpiresAt={order.reservationExpiresAt}
-            paymentReturned={paymentReturned}
-          />
-        </div>
-      ) : null}
 
       <div className="mt-8 grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_22rem] lg:gap-12">
         <div className="space-y-6">
@@ -269,14 +211,6 @@ async function OrderContent({
         </div>
 
         <aside className="space-y-6">
-          {latestPayment && order.status !== "AWAITING_PAYMENT" ? (
-            <PaymentSummary
-              latestPayment={latestPayment}
-              paymentView={paymentView}
-              i18n={{ t, formatDate }}
-            />
-          ) : null}
-
           <section className="rounded-xl border border-border bg-surface p-6">
             <div className="flex items-center gap-2">
               <MapPin className="size-4 text-muted-foreground" aria-hidden="true" />
@@ -371,100 +305,6 @@ async function OrderContent({
   );
 }
 
-async function PaymentSummary({
-  latestPayment,
-  paymentView,
-  i18n,
-}: {
-  latestPayment: CustomerPaymentView;
-  paymentView: OrderPaymentView | null;
-  i18n: Pick<ServerI18n, "t" | "formatDate">;
-}) {
-  const { t, formatDate } = i18n;
-
-  return (
-    <section className="rounded-xl border border-border bg-surface p-6">
-      <div className="flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
-          <CreditCard className="size-4 text-muted-foreground" aria-hidden="true" />
-          <h2 className="font-display text-lg font-medium tracking-[-0.02em]">
-            {t("orders.paymentHeading")}
-          </h2>
-        </div>
-        <Badge tone={PAYMENT_STATUS_TONES[latestPayment.status]}>
-          {PAYMENT_STATUS_LABELS[latestPayment.status]}
-        </Badge>
-      </div>
-      <dl className="mt-4 space-y-3 text-sm">
-        <div className="flex items-baseline justify-between gap-4">
-          <dt className="text-muted-foreground">{t("orders.methodLabel")}</dt>
-          <dd>{paymentMethodLabel(latestPayment.method)}</dd>
-        </div>
-        {latestPayment.completedAt ? (
-          <div className="flex items-baseline justify-between gap-4">
-            <dt className="text-muted-foreground">{t("orders.confirmedLabel")}</dt>
-            <dd>
-              {formatDate(latestPayment.completedAt, { dateStyle: "medium", timeStyle: "short" })}
-            </dd>
-          </div>
-        ) : null}
-        <div className="flex items-baseline justify-between gap-4">
-          <dt className="text-muted-foreground">{t("orders.merchantTotalLabel")}</dt>
-          <dd className="tabular-nums">
-            {formatMoney(latestPayment.netCents, latestPayment.currency)}
-          </dd>
-        </div>
-        {latestPayment.feeCents > 0 ? (
-          <div className="flex items-baseline justify-between gap-4">
-            <dt className="text-muted-foreground">{t("orders.customerFeeLabel")}</dt>
-            <dd className="tabular-nums">
-              {formatMoney(latestPayment.feeCents, latestPayment.currency)}
-            </dd>
-          </div>
-        ) : null}
-        {latestPayment.providerReference ? (
-          <div className="border-t border-border pt-3">
-            <dt className="eyebrow text-muted-foreground">{t("orders.providerReferenceLabel")}</dt>
-            <dd className="mt-1 font-mono text-xs break-all">{latestPayment.providerReference}</dd>
-          </div>
-        ) : null}
-      </dl>
-
-      {paymentView && paymentView.refundedCents > 0 ? (
-        <p className="mt-4 border-t border-border pt-3 text-sm">
-          <span className="text-muted-foreground">{t("orders.refundedLabel")}</span>
-          <span className="font-medium tabular-nums">
-            {formatMoney(paymentView.refundedCents, latestPayment.currency)}
-          </span>
-        </p>
-      ) : null}
-
-      {paymentView && paymentView.refunds.length > 0 ? (
-        <div className="mt-4 border-t border-border pt-3">
-          <p className="eyebrow text-muted-foreground">{t("orders.refundHistoryLabel")}</p>
-          <ul className="mt-2 space-y-2 text-xs leading-5">
-            {paymentView.refunds.map((refund) => (
-              <RefundRow
-                key={refund.id}
-                refund={refund}
-                currency={latestPayment.currency}
-                formatDate={formatDate}
-              />
-            ))}
-          </ul>
-        </div>
-      ) : null}
-
-      {latestPayment.failureMessage &&
-      (latestPayment.status === "DISPUTED" || latestPayment.status === "FAILED") ? (
-        <Notice tone="danger" className="mt-4">
-          {latestPayment.failureMessage}
-        </Notice>
-      ) : null}
-    </section>
-  );
-}
-
 async function OrderSkeleton() {
   const { t } = await getServerI18n();
   return (
@@ -487,25 +327,6 @@ async function OrderSkeleton() {
       </div>
       <span className="sr-only">{t("common.loading")}</span>
     </PageShell>
-  );
-}
-
-function RefundRow({
-  refund,
-  currency,
-  formatDate,
-}: {
-  refund: CustomerRefundView;
-  currency: string;
-  formatDate: ServerI18n["formatDate"];
-}) {
-  return (
-    <li className="flex items-baseline justify-between gap-3">
-      <span className="min-w-0 text-muted-foreground">
-        {refund.reason} · {REFUND_STATUS_LABELS[refund.status]} · {formatDate(refund.createdAt)}
-      </span>
-      <span className="shrink-0 tabular-nums">{formatMoney(refund.amountCents, currency)}</span>
-    </li>
   );
 }
 

@@ -1,10 +1,8 @@
 ﻿"use client";
 
 import {
-  Banknote,
   Bell,
   ClipboardList,
-  CreditCard,
   FolderTree,
   LayoutDashboard,
   Package,
@@ -68,18 +66,6 @@ const links = [
     labelKey: "admin.delivery",
     icon: Truck,
     active: (p: string) => p.startsWith("/admin/delivery"),
-  },
-  {
-    href: "/admin/payments",
-    labelKey: "admin.payments",
-    icon: CreditCard,
-    active: (p: string) => p.startsWith("/admin/payments"),
-  },
-  {
-    href: "/admin/payouts",
-    labelKey: "admin.payouts",
-    icon: Banknote,
-    active: (p: string) => p.startsWith("/admin/payouts"),
   },
   {
     href: "/admin/reports",

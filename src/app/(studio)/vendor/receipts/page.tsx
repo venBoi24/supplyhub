@@ -31,8 +31,15 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export const instant = false;
 
-/** The states a sale is worth receipting. An unpaid basket is not a sale. */
-const STATUS_FILTERS = ["PAID", "PROCESSING", "SHIPPED", "DELIVERED", "CANCELLED"] as const;
+/** Every order state a shop has a record for, including unpaid orders awaiting fulfilment. */
+const STATUS_FILTERS = [
+  "UNPAID",
+  "PAID",
+  "PROCESSING",
+  "SHIPPED",
+  "DELIVERED",
+  "CANCELLED",
+] as const;
 
 const dateParam = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 
@@ -206,16 +213,11 @@ async function ReceiptsContent({
           <dl className="mb-4 flex flex-wrap gap-x-6 gap-y-3 rounded-xl border border-border bg-surface px-4 py-3">
             <SummaryTerm
               label={t("studio.receipts.summaryPaid")}
-              value={formatNumber(summary.paidCount)}
+              value={formatNumber(summary.count)}
             />
             <SummaryTerm
               label={t("studio.receipts.summaryGross")}
               value={money(summary.grossCents)}
-            />
-            <SummaryTerm
-              label={t("studio.receipts.summaryCredited")}
-              value={money(summary.creditedCents)}
-              tone={summary.creditedCents > 0 ? "text-danger" : undefined}
             />
           </dl>
 
@@ -252,8 +254,6 @@ function ReceiptRow({
   t: Translator;
   money: (cents: number) => string;
 }) {
-  const credited = receipt.creditNotes.some((note) => note.status === "SUCCEEDED");
-
   return (
     <li className="border-b border-border last:border-b-0">
       <Link
@@ -266,11 +266,6 @@ function ReceiptRow({
               {receipt.receiptNumber}
             </span>
             <OrderStatusPill status={receipt.status} />
-            {credited ? (
-              <span className="rounded-full bg-clay/15 px-1.5 py-0.5 text-[0.5625rem] font-semibold tracking-wide text-clay uppercase">
-                {t("studio.receipts.creditedBadge")}
-              </span>
-            ) : null}
           </span>
           <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[0.6875rem] text-muted-foreground">
             <span className="tabular-nums">{formatDate(receipt.saleDate)}</span>

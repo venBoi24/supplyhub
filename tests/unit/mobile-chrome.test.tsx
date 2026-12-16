@@ -419,7 +419,6 @@ describe("the seller's bars", () => {
       "/vendor/orders",
       "/vendor/deliveries",
       "/vendor/couriers",
-      "/vendor/earnings",
       "/vendor/receipts",
       "/vendor/settings",
       "/vendor/shop",

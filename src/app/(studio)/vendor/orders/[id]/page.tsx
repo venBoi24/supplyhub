@@ -221,12 +221,6 @@ async function DetailContent({ params }: { params: PageProps<"/vendor/orders/[id
                 <dd className="mt-1">{formatDate(order.order.placedAt)}</dd>
               </div>
               <div>
-                <dt className="eyebrow text-muted-foreground">{t("orders.paidAt")}</dt>
-                <dd className="mt-1">
-                  {order.order.paidAt ? formatDate(order.order.paidAt) : "—"}
-                </dd>
-              </div>
-              <div>
                 <dt className="eyebrow text-muted-foreground">{t("studio.updatedLabel")}</dt>
                 <dd className="mt-1">{formatDate(order.updatedAt)}</dd>
               </div>

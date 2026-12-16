@@ -12,13 +12,14 @@ describe("admin exports", () => {
 });
 
 describe("vendor fulfillment transitions", () => {
-  it("moves paid orders through the allowed sequence", () => {
+  it("moves unpaid and legacy paid orders through the allowed sequence", () => {
+    expect(nextVendorOrderStatus("UNPAID")).toBe("PROCESSING");
     expect(nextVendorOrderStatus("PAID")).toBe("PROCESSING");
     expect(nextVendorOrderStatus("PROCESSING")).toBe("SHIPPED");
     expect(nextVendorOrderStatus("SHIPPED")).toBe("DELIVERED");
   });
 
-  it("does not allow unpaid, cancelled, expired, or delivered orders to advance", () => {
+  it("does not allow awaiting-payment, cancelled, expired, or delivered orders to advance", () => {
     expect(nextVendorOrderStatus("AWAITING_PAYMENT")).toBeNull();
     expect(nextVendorOrderStatus("CANCELLED")).toBeNull();
     expect(nextVendorOrderStatus("EXPIRED")).toBeNull();

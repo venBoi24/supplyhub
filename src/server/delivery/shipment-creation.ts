@@ -27,7 +27,7 @@ export interface ShipmentCreationResult {
   created: number;
   skipped: number;
   /**
-   * Only the rows created by this call. A replayed webhook gets an empty list, so a caller that notifies
+   * Only the rows created by this call. A replay gets an empty list, so a caller that notifies
    * from this field can never repeat a notice for a shipment that already existed.
    */
   createdShipments: CreatedShipment[];
@@ -86,7 +86,7 @@ export function initialShipmentStatus(method: DeliveryMethod): ShipmentStatus {
 }
 
 /**
- * Create exactly one shipment per vendor order for a paid order. Idempotent: an
+ * Create exactly one shipment per vendor order for an unpaid or fulfilled order. Idempotent: an
  * existing shipment for a vendor order is skipped, and the unique constraint on
  * `vendor_order_id` protects against concurrent creation.
  */
@@ -139,7 +139,12 @@ export async function createShipmentsForOrder(
   });
 
   if (!order) return { created: 0, skipped: 0, createdShipments: [] };
-  if (order.status !== "PAID" && order.status !== "PROCESSING" && order.status !== "SHIPPED") {
+  if (
+    order.status !== "UNPAID" &&
+    order.status !== "PAID" &&
+    order.status !== "PROCESSING" &&
+    order.status !== "SHIPPED"
+  ) {
     return { created: 0, skipped: 0, createdShipments: [] };
   }
 
@@ -252,9 +257,9 @@ export async function createShipmentsForOrder(
  * Tell each shop that a shipment it now has to prepare exists.
  *
  * This is a post-commit step, so it is handed the rows `createShipmentsForOrder` reported rather than
- * reading them back: `notifyUser` writes on the root client, and a notice issued inside the payment
+ * reading them back: `notifyUser` writes on the root client, and a notice issued inside the order
  * transaction would either abort that transaction on a bad insert or escape it and describe work that a
- * rollback could still undo. A replayed success webhook creates nothing, so it notifies nothing; the
+ * rollback could still undo. A replay creates nothing, so it notifies nothing; the
  * dedupe key covers the case where a retry reaches the same shipment from a different caller.
  */
 export async function notifyShipmentPreparation(

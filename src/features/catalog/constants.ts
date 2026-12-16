@@ -1,14 +1,13 @@
 /**
  * Currency is a configurable default, not settled business policy. docs/01-product-vision.md
- * still lists marketplace currency, tax, and commission as unresolved. The demo catalog trades in
- * Tanzanian shillings so it can settle through LynxPay, which is TZS-only.
+ * still lists marketplace currency and tax as unresolved. The demo catalog trades in
+ * Tanzanian shillings.
  */
 export const DEFAULT_CURRENCY = "TZS";
 
 export const MAX_PRODUCT_IMAGES = 6;
 
-export const DEMO_CATALOG_NOTICE =
-  "Preview catalog — demo products, studios, and orders. LynxPay sandbox payments.";
+export const DEMO_CATALOG_NOTICE = "Preview catalog — demo products, studios, and orders.";
 
 export const HERO_IMAGE = {
   src: "/images/demo/hero.jpg",

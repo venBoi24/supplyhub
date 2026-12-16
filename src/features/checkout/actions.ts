@@ -5,7 +5,6 @@ import { redirect } from "next/navigation";
 
 import { firstFieldErrors, submittedValues, type FormState } from "@/features/identity/form-state";
 import { getServerI18n } from "@/i18n/server";
-import { getServerEnv } from "@/lib/config/env";
 import { logger } from "@/lib/logging/logger";
 import { canCheckout } from "@/server/auth/policies";
 import { getSessionActor } from "@/server/auth/session";
@@ -13,7 +12,7 @@ import { getDatabase } from "@/server/db/client";
 import { AUTH_RATE_LIMITS } from "@/server/security/auth-rate-limits";
 import { consumeRateLimit } from "@/server/security/rate-limit";
 
-import { CheckoutError, placeOrder, releaseExpiredReservations } from "./service";
+import { CheckoutError, placeOrder } from "./service";
 import { CHECKOUT_PRESERVED_FIELDS, createCheckoutAddressSchema } from "./validation";
 
 export async function placeOrderAction(
@@ -64,13 +63,10 @@ export async function placeOrderAction(
   let vendorCount: number;
 
   try {
-    await releaseExpiredReservations(database);
-
     const placed = await placeOrder(database, {
       customerId: actor.id,
       cartId: cart.id,
       address: parsed.data,
-      reservationMinutes: getServerEnv().CHECKOUT_RESERVATION_MINUTES,
     });
     placedOrderNumber = placed.orderNumber;
     vendorCount = placed.vendorCount;

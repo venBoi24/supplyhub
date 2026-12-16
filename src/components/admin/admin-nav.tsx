@@ -1,15 +1,6 @@
 "use client";
 
-import {
-  Banknote,
-  ClipboardList,
-  FolderTree,
-  ShieldCheck,
-  ShoppingBag,
-  Store,
-  Users,
-  Wallet,
-} from "lucide-react";
+import { ClipboardList, FolderTree, ShieldCheck, ShoppingBag, Store, Users } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
@@ -23,8 +14,6 @@ const links = [
   { href: "/admin/audit", labelKey: "admin.audit", icon: ClipboardList },
   { href: "/admin/products", labelKey: "admin.catalog", icon: ShieldCheck },
   { href: "/admin/categories", labelKey: "admin.departments", icon: FolderTree },
-  { href: "/admin/payments", labelKey: "admin.payments", icon: Wallet },
-  { href: "/admin/payouts", labelKey: "admin.payouts", icon: Banknote },
 ];
 
 export function AdminNav() {

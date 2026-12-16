@@ -33,8 +33,8 @@ export async function listVendorOrders(
 
 /**
  * One vendor's slice of an order, read-only. A seller sees the lines they supply and the
- * delivery address they need to hand the parcel to; they never see the buyer's payment record,
- * the other vendors' lines, or the order's internal identifiers.
+ * delivery address they need to hand the parcel to; they never see another studio's lines or the
+ * order's internal identifiers.
  */
 export async function getVendorOrderDetail(vendorId: string, vendorOrderId: string) {
   await connection();
@@ -65,7 +65,6 @@ export async function getVendorOrderDetail(vendorId: string, vendorOrderId: stri
           orderNumber: true,
           status: true,
           placedAt: true,
-          paidAt: true,
           recipientName: true,
           contactPhone: true,
           addressLine1: true,

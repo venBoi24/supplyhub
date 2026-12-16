@@ -38,8 +38,6 @@ const NAV_LABELS = [
   "Departments",
   "Orders",
   "Delivery",
-  "Payments",
-  "Payouts",
   "Reports",
   "Audit log",
   "Settings",
@@ -98,8 +96,6 @@ describe("admin desktop sidebar shell", () => {
       "/admin/categories",
       "/admin/orders",
       "/admin/delivery",
-      "/admin/payments",
-      "/admin/payouts",
       "/admin/reports",
       "/admin/audit",
       "/admin/settings",
@@ -412,7 +408,6 @@ describe("admin mobile bottom bar", () => {
       "/admin/users": "2",
       "/admin/orders": "3",
       "/admin/orders/order_1": "3",
-      "/admin/payments": "4",
       "/admin/settings": "4",
       "/admin/more": "4",
     };
@@ -460,7 +455,7 @@ describe("admin mobile bottom bar", () => {
   });
 
   it("reads as active for a section that lives in the sheet, not on the bar", () => {
-    route.path = "/admin/payments";
+    route.path = "/admin/reports";
     const { container } = dock();
 
     const more = screen.getByRole("button", { name: "More" });

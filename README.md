@@ -9,9 +9,10 @@ Live demo: <https://supplyhub-store.vercel.app>
 
 The core marketplace is implemented through Phase 8. Guests and signed-in customers keep a
 server-owned cart, checkout re-checks prices and stock, and placing an order creates one parent
-order with a vendor order per studio plus immutable item snapshots. Orders are paid through the
-LynxPay sandbox in Tanzanian shillings, stock reservations are released when payment never
-arrives, and administrators reconcile payments, refunds, commission, and manual vendor payouts.
+order with a vendor order per studio plus immutable item snapshots. Checkout places the order
+without any online payment step: the order starts `UNPAID`, stock is committed, a shipment is
+created per studio, and the seller is notified to prepare it. Online payment, commission, and
+payout functionality are removed; no payment provider is configured.
 Seller onboarding is a four-step sequence that ends in document verification, a studio listing
 waits in `PENDING_REVIEW` until an administrator approves it, the studio workspace reports gross
 order value and open work from real rows, the home page surfaces new arrivals by day / week /
@@ -22,7 +23,7 @@ release items are listed under [Decisions and deviations](#decisions-and-deviati
 
 Delivery is implemented across the eight approved phases of
 [SupplyHub_Delivery_Management_8_Phase_Master_Plan.md](SupplyHub_Delivery_Management_8_Phase_Master_Plan.md):
-a paid vendor order creates one shipment per studio, distance-based delivery fees are quoted before
+placing an order creates one shipment per studio, distance-based delivery fees are quoted before
 checkout and collected by the courier on arrival, independent couriers are matched server-side with
 20-second offers, pickup is a two-party handover, completion uses a buyer-bound one-time code, the
 courier reports real GPS fixes to a buyer tracking page, and administrators work shipment decisions
@@ -40,11 +41,8 @@ pending or rejected applications, and order access across vendors. The Phase 4 g
 vendor product isolation, generated storage keys, image type and size validation, search query
 parsing, and inventory constraints. The Phase 5 gate adds unit tests and PostgreSQL integration
 tests for mixed-vendor carts, tampered client prices, unavailable stock, concurrent checkout, and
-transaction rollback. The Phase 6 gate adds tests for webhook signature verification and replay
-windows, provider amount mapping, commission and refund ledger arithmetic, payment validation, and
-PostgreSQL integration tests proving that a browser redirect alone never marks an order paid,
-duplicate and out-of-order webhooks resolve safely, and payment, refund, and payout totals
-reconcile. The integration suites run when `TEST_DATABASE_URL` is set.
+transaction rollback, order and shipment creation without payment, and seller preparation notices.
+The integration suites run when `TEST_DATABASE_URL` is set.
 
 ## Cart and checkout (Phase 5)
 
@@ -62,55 +60,36 @@ reconcile. The integration suites run when `TEST_DATABASE_URL` is set.
 - A successful transaction writes the parent order, one vendor order per studio, item snapshots,
   `SALE` inventory movements, and an audit entry, then clears the cart. Any failure rolls back the
   whole transaction.
-- Orders start as `AWAITING_PAYMENT` and reserve stock for `CHECKOUT_RESERVATION_MINUTES`
-  (default 15). Expired reservations are released lazily on order reads and before checkout,
-  incrementing stock once and recording a `RELEASE` movement. Every order status is visible at
-  `/orders/[orderNumber]`, with history at `/account/orders`.
+- Orders start as `UNPAID`. There is no online payment step, no reservation expiry sweep, and no
+  gateway callback. Placing an order commits stock, writes `SALE` inventory movements, creates one
+  shipment per studio in the same transaction, and notifies each seller that the order needs
+  preparing. Every order status is visible at `/orders/[orderNumber]`, with history at
+  `/account/orders`.
 - Only the customer who placed an order and administrators can read the parent order. A studio opens
   its own vendor order at `/vendor/orders/[id]` — its lines, the delivery address needed to hand the
-  parcel over, and the status timeline — never the buyer's payment record or another studio's lines.
-- An unpaid order keeps its reservation until payment completes or the reservation expires.
-  Shipping and tax remain uncalculated configurable placeholders.
+  parcel over, and the status timeline — never another studio's lines or internal identifiers.
+- Shipping and tax remain uncalculated configurable placeholders; the quoted delivery fee is paid
+  directly to the delivery person on arrival.
 
-## Payments and reconciliation (Phase 6)
+## Orders (Phase 6)
 
-- **Provider.** Payments run through [LynxPay](https://lynxpay.africa/) using the sandbox API. The
-  adapter interface in `src/server/payments/gateway.ts` keeps provider details behind one boundary;
-  `src/server/payments/lynxpay/` holds the client, request schemas, amount mapping, and signature
-  verification. A `manual` gateway is available for local development without provider keys.
-- **Currency.** The demo catalogue and checkout use TZS because LynxPay settles in Tanzanian
-  shillings. Amounts are stored as `numeric` and converted to integer cents before arithmetic;
+- **No online payment system.** The previous gateway integration was removed in full: no provider
+  client, payment initiation, webhook route, status sync, refund workflow, or `/admin/payments`
+  screen is installed, and no payment provider is configured. Legacy payment tables, columns,
+  and enums were dropped from the database. Checkout creates the order as `UNPAID`; sellers can
+  prepare it immediately, and live shipment/delivery flow does not wait for a payment confirmation.
+- **Order lifecycle.** New orders and vendor orders start `UNPAID`. Seller transitions move
+  `UNPAID` (or a historical `PAID` row) to `PROCESSING`, then `SHIPPED`, then `DELIVERED`. Legacy
+  `AWAITING_PAYMENT`, `PAID`, and `EXPIRED` rows remain readable for history; no code path marks an
+  order `PAID` or invents a payment confirmation.
+- **Currency.** Amounts are stored as `numeric` and converted to integer cents before arithmetic;
   nothing financial uses floating point.
-- **Initiation.** `POST /v1/payments` receives the merchant net amount. LynxPay charges its fee on
-  top, so the customer pays the gross amount while the merchant ledger credits the order total. The
-  UI states this explicitly before payment starts.
-- **No payment from a redirect.** A return from the hosted card page only refreshes status. An order
-  becomes `PAID` only after a signed webhook or a server-to-server status check reports
-  `completed`. A failed or abandoned payment leaves the order awaiting payment until its
-  reservation expires.
-- **Webhooks.** `POST /api/webhooks/lynxpay` verifies `hex(HMAC-SHA256(secret, timestamp + "." +
-rawBody))` before parsing, enforces the timestamp tolerance, accepts the previous secret inside
-  its rotation window, caps the body size, and rejects non-JSON payloads. Deliveries are recorded
-  once by provider delivery ID, so duplicates and out-of-order events cannot double-apply a
-  transition; a late failure event cannot reverse a successful payment. Unknown or invalid requests
-  are logged without payment or personal data.
-- **State and ledger.** Attempts are idempotent per order attempt, and every accepted event is
-  persisted before the payment state changes. A successful payment writes an immutable
-  `CommissionLedger` entry per vendor order: gross sale, platform commission at the configured
-  basis points, and the vendor earning. The default is 1000 bps (10%) under rule version
-  `configurable-default-v1`; both values are configuration, not business policy.
-- **Refunds.** Administrators can refund a payment in full or in part. Refund amounts are validated
-  against the remaining balance, split across vendor orders by largest remainder, and written as
-  negative ledger reversals so commission and vendor balances fall proportionally. Payment, order,
-  and refund statuses are updated in one transaction.
-- **Payouts.** Vendor earnings are reserved as administrators create payout records for a period,
-  marked paid when funds leave manually, and reconciled to close the record. Balances separate
-  earned, reserved (still held), paid out, and available amounts, so a payout cannot exceed what the
-  ledger supports and settling a transfer moves the amount out of the reserved bucket.
-- **Reconciliation.** `/admin/payments` lists every attempt with order, method, gross, fee, net,
-  refunded, and ledger-net columns, flags any row whose totals do not reconcile, and shows refund
-  history. `/admin/payouts` shows studio balances and payout records. These screens are read-only
-  summaries over the ledger, so they cannot disagree with it by construction.
+- **No payout or commission workflow.** The old finance modules, `/admin/payouts` and
+  `/vendor/earnings` screens, commission ledger and payout tables, and commission configuration
+  were removed with the legacy payment system. Studio gross order value and sales receipts read
+  directly from order rows; no other SupplyHub workflow depended on them. Historical
+  payment/payout audit rows stay in `audit_logs`, with their `AuditAction` labels retained as
+  audit history.
 
 ## Catalog and inventory (Phase 4)
 
@@ -248,7 +227,7 @@ rawBody))` before parsing, enforces the timestamp tolerance, accepts the previou
 - The catalogue was prototyped as an isolated demo layer and moved to PostgreSQL in Phase 4. The
   surfaces, prices, and photography carried over; catalog reads now come from the seeded database.
 - Every surface still labels the catalogue as a preview. "Add to cart" opens a real server cart,
-  checkout records a real order, and payment opens in the LynxPay sandbox.
+  and checkout records a real order without online payment.
 - Typography pairs Bricolage Grotesque (display), Geist (body), and Geist Mono (labels). The maker
   label is the signature element and travels from product cards to detail pages.
 - Motion uses only gentle reveals and does not hide content without JavaScript hydration.
@@ -266,15 +245,17 @@ rawBody))` before parsing, enforces the timestamp tolerance, accepts the previou
   storefront until an administrator approves it in `/admin/products`. The studio shows how many
   objects are waiting and the reviewer's note. See
   [Catalog and inventory](#catalog-and-inventory-phase-4).
-- **Seller overview.** `/vendor` opens with four figures — gross order value, paid orders, listings,
-  and listings awaiting review — each compared with the previous window, then a 7/30/90-day
-  sales-and-orders chart drawn with plain flexbox, the pending-work queue, the shop-status card, and
-  quick links derived from the same `studioTabs` source the navigation uses. Unpaid and cancelled
-  orders are excluded, only gross value is shown, and a window containing another currency says so
-  instead of hiding the difference. The arithmetic lives in `src/features/vendors/overview.ts`.
+- **Seller overview.** `/vendor` opens with four figures — gross order value, active orders,
+  listings, and listings awaiting review — each compared with the previous window, then a
+  7/30/90-day sales-and-orders chart drawn with plain flexbox, the pending-work queue, the
+  shop-status card, and quick links derived from the same `studioTabs` source the navigation uses.
+  Placed orders (`UNPAID`, legacy `PAID`, `PROCESSING`, `SHIPPED`, `DELIVERED`) count as sales;
+  cancelled and expired orders are excluded, only gross value is shown, and a window containing
+  another currency says so instead of hiding the difference. The arithmetic lives in
+  `src/features/vendors/overview.ts`.
 - **Studio workspace.** The studio is its own workspace rather than a settings page. One navigation
   table in `src/components/vendor/studio-tabs.ts` feeds three views: the desktop floating rail
-  (Dashboard, Products, Orders, Deliveries, My Drivers, Earnings, Sales Receipts, Settings), the
+  (Dashboard, Products, Orders, Deliveries, My Drivers, Sales Receipts, Settings), the
   phone dock (Home / Products / Orders / Deliveries / More), and the More sheet. The rail and header
   use the courier workspace's dark navy glass, the phone active state is violet, and this palette is
   scoped to the studio's own elements so the storefront, account, courier, and admin bars keep the
@@ -283,7 +264,7 @@ rawBody))` before parsing, enforces the timestamp tolerance, accepts the previou
   shop.
 - **Studio pages.** Sales receipts at `/vendor/receipts` print to PDF and are never presented as an
   official TRA fiscal document. The notification inbox lives at `/vendor/notifications`, the shop
-  profile at `/vendor/shop`, and the overview links to deliveries, drivers, orders, and earnings
+  profile at `/vendor/shop`, and the overview links to deliveries, drivers, and orders
   from the same navigation table. Seller onboarding drafts are saved server-side through
   `/api/vendor/onboarding/draft`, and sign-up sends `?accountType=SELLER` and `COURIER` links into
   their own one-URL-per-step flows.
@@ -327,11 +308,11 @@ rawBody))` before parsing, enforces the timestamp tolerance, accepts the previou
   `DELIVERY_MIN_FEE_CENTS` (default 50000, i.e. TZS 500). The server re-derives the distance and
   fee during checkout; the client quote is never trusted. The sum is stored as
   `orders.shippingTotal`, but the fee is paid to the courier on arrival, so it is not part of the
-  LynxPay charge, the vendor subtotal, commission, or seller settlement. `computeQuote()` also
+  product total, the vendor subtotal, commission, or seller settlement. `computeQuote()` also
   implements `FLAT`, `ZONE`, `FREE`, and `SELLER_SPECIFIC` for quoting; weight pricing, persisted
   zone/pricing-rule tables, and `SELLER_DELIVERY`/`STORE_PICKUP` checkout options are not built.
-- **Shipment per studio.** An order that reaches `PAID` creates one shipment per vendor order,
-  proportional to those lines, idempotent on the unique `vendor_order_id`. Status changes run
+- **Shipment per studio.** Placing an order creates one shipment per vendor order, proportional to
+  those lines, idempotent on the unique `vendor_order_id`. Status changes run
   through the state machine in `src/server/delivery/transitions.ts`, which stamps timestamps and
   records `ShipmentStatusHistory`.
 - **Independent-courier matching.** A `SUPPLYHUB_COURIER` shipment at `READY_FOR_PICKUP` is matched
@@ -438,18 +419,7 @@ npm run db:seed
 npm run dev
 ```
 
-Payments read provider configuration from the same validated environment:
-
-```dotenv
-PAYMENT_PROVIDER="lynxpay"
-LYNXPAY_API_KEY="lynx_test_sk_..."
-LYNXPAY_SIGNING_SECRET="..."
-LYNXPAY_WEBHOOK_SECRET="..."
-LYNXPAY_WEBHOOK_SECRET_PREVIOUS=""
-LYNXPAY_BASE_URL="https://api.lynxpay.africa"
-PLATFORM_COMMISSION_BPS="1000"
-COMMISSION_RULE_VERSION="configurable-default-v1"
-```
+No online payment provider credentials are read or required.
 
 Google sign-in is optional and stays hidden until both values exist:
 
@@ -461,20 +431,6 @@ AUTH_GOOGLE_CLIENT_SECRET="..."
 Its confirmation code and the account verification and reset mails all travel through the same SMTP
 path, so a Google-only deployment still needs the `SMTP_*` variables or reads the development
 outbox.
-
-Use sandbox keys only; live credentials belong in a deployment secret store. The deployment scope is
-read from `VERCEL_ENV`, not guessed from `NODE_ENV` (Vercel builds Preview with `NODE_ENV=production`
-too): Preview accepts only a `lynx_test_sk_` key, Production accepts only a `lynx_live_sk_` key, and
-the published sandbox demo pair is reserved for a local machine. The outbound `LYNXPAY_SIGNING_SECRET`
-and inbound `LYNXPAY_WEBHOOK_SECRET` are separate credentials and neither substitutes for the other;
-the previous webhook secret stays valid for 24 hours during rotation. In development, leaving
-`LYNXPAY_API_KEY` and `LYNXPAY_SIGNING_SECRET` unset falls back to LynxPay's published sandbox
-credentials, which only reach the simulation environment. Without valid credentials the storefront,
-accounts, and orders still work, but starting a payment or refund fails with a configuration error.
-The `LYNXPAY_WEBHOOK_SECRET` has no default: without it the webhook endpoint returns 503 and orders
-can only advance through a server-side status check. Register
-`https://<your-host>/api/webhooks/lynxpay` in the LynxPay dashboard and use the same signing secret
-in `LYNXPAY_WEBHOOK_SECRET`.
 
 Delivery pricing and matching read these optional variables at runtime:
 
@@ -510,7 +466,8 @@ To run the PostgreSQL integration gates, point `TEST_DATABASE_URL` at a migrated
 `npm run test`. CI starts a PostgreSQL 17 service and applies migrations before running the suite.
 The local `prisma dev` server holds a single database session, so run the integration files
 sequentially against it (`npx vitest run tests/integration --no-file-parallelism`); a normal
-PostgreSQL instance has no such limit. LynxPay tests use a fake gateway and never call the network.
+PostgreSQL instance has no such limit. Integration tests that need a database skip when
+`TEST_DATABASE_URL` is unset.
 
 ### Demo accounts
 
@@ -525,7 +482,7 @@ The seed is idempotent and safe to re-run. All demo accounts use the password `S
 | `studio@loom-house.test`     | Studio owner — Loom House               |
 
 Seeded products, studios, and orders are demo content. The storefront banner and footer label the
-catalogue as a preview, and payments run against the LynxPay sandbox in TZS.
+catalogue as a preview, and orders are placed without online payment.
 
 ## Deployment (Vercel + Supabase)
 
@@ -572,14 +529,12 @@ deploy && next build`, and the Prisma config resolves the session pooler key on 
   publishing a URL no phone can open.
 
 Set these Vercel environment variables (Production and Preview): the three Supabase keys,
-`AUTH_SECRET`, `NEXT_PUBLIC_SITE_URL` (the deployed origin), and the environment-scoped LynxPay keys
-(sandbox on Preview, live on Production). On serverless deployments also set `DELIVERY_CRON_SECRET`
-(16+ chars) and schedule `GET /api/delivery/matching/cron` with it so offer expiry and re-offers
-advance without an open dashboard; optionally set `DELIVERY_RATE_PER_KM_CENTS` and
-`DELIVERY_MIN_FEE_CENTS`. For account verification and password recovery, add `SMTP_HOST`,
-`SMTP_USER`, `SMTP_PASSWORD`, and optionally `SMTP_PORT`, `SMTP_SECURE`, and `EMAIL_FROM`. Payment
-credentials are validated when a payment starts, not at build time, so a deployment without them
-still serves the marketplace. `AUTH_URL` is optional on Vercel because Auth.js trusts the platform
+`AUTH_SECRET`, and `NEXT_PUBLIC_SITE_URL` (the deployed origin). On serverless deployments also set
+`DELIVERY_CRON_SECRET` (16+ chars) and schedule `GET /api/delivery/matching/cron` with it so offer
+expiry and re-offers advance without an open dashboard; optionally set
+`DELIVERY_RATE_PER_KM_CENTS` and `DELIVERY_MIN_FEE_CENTS`. For account verification and password
+recovery, add `SMTP_HOST`, `SMTP_USER`, `SMTP_PASSWORD`, and optionally `SMTP_PORT`, `SMTP_SECURE`,
+and `EMAIL_FROM`. `AUTH_URL` is optional on Vercel because Auth.js trusts the platform
 host there; set it to the canonical origin if you serve the app from a custom domain through
 another proxy. Local `DATABASE_URL`, `TEST_DATABASE_URL`, and the local `prisma dev` server are not
 used in production.
@@ -616,9 +571,9 @@ served through `/media` return 404.
 ```text
 src/
   app/                 App Router routes and route groups — (storefront), (studio), (courier),
-                       (auth), admin, /media, and the payment, seller, and courier document routes
+                       (auth), admin, /media, and the seller and courier document routes
   components/          ui primitives plus storefront, studio (vendor/), courier, delivery, account,
-                       admin, auth, cart, checkout, legal, payments, wishlist, and mobile surfaces.
+                       admin, auth, cart, checkout, legal, wishlist, and mobile surfaces.
                        vendor/ holds the studio's own panels; vendors/ holds vendor-domain pieces
                        shared with admin and the buyer account page (status badge, department
                        picker, review actions); legal/ renders legal documents; delivery/ holds the
@@ -629,12 +584,11 @@ src/
   features/admin/      Administrator list, export, and settings actions
   features/cart/       Guest and account carts, pricing summary, and cart actions
   features/catalog/    Catalog queries, search, new arrivals, money, validation, and studio/admin actions
-  features/checkout/   Order placement, reservation release, order queries, and checkout UI
+  features/checkout/   Order placement, shipment creation, order queries, and checkout UI
   features/delivery/   Courier onboarding, matching policy, status stages, performance, capture
                        surface, validation, and the delivery server actions
   features/identity/   Sign-up, sign-in, recovery, verification, and account queries
   features/legal/      Legal acceptance controls and actions
-  features/payments/   Payment lifecycle, ledger, refunds, payouts, webhook handling, and actions
   features/vendors/    Onboarding steps and actions, admin review and appeals, studio queries, and the
                        overview figures
   features/wishlist/   Saved objects store
@@ -646,7 +600,7 @@ src/
   lib/security/        Redirect sanitizing and token format checks
   server/auth/         Auth.js configuration, social providers, sign-in codes, session helpers,
                        guards, and policies
-  server/audit/        Vendor, product, department, payment, and delivery audit entries
+  server/audit/        Vendor, product, department, and delivery audit entries
   server/db/           Prisma client with the PostgreSQL driver adapter
   server/delivery/     Shipment state machine, server-side matching and background sweeper,
                        assignments, two-party pickup, completion OTP proofs, fee records, live
@@ -655,15 +609,14 @@ src/
   server/email/        Account email templates and the development outbox
   server/export/       CSV writers behind the admin and studio export routes
   server/legal/        Legal acceptance writer, role resolver, and document requirements
-  server/payments/     Payment gateway boundary, LynxPay client, amounts, and signatures
   server/security/     Request-origin resolution, fixed-window rate limiting
   server/storage/      Object storage adapters, generated keys, and image validation
   server/vendors/      Private seller verification document storage and review decisions
   instrumentation.ts   Startup environment validation and in-process delivery matching sweeper
 prisma/
-  schema.prisma        Users, vendors, catalog, carts, orders, payments, ledger, payouts, shipments,
-                       couriers, pickup confirmations, location pings, disputes, notifications,
-                       documents, and legal acceptances
+  schema.prisma        Users, vendors, catalog, carts, orders, shipments, couriers, pickup
+                       confirmations, location pings, disputes, notifications, documents, and legal
+                       acceptances
   migrations/          Committed migration history
 scripts/               Database seed and administrator bootstrap scripts
 public/images/demo/    Source photography copied into storage by the seed
@@ -716,26 +669,14 @@ docs/                  Product, architecture, security, legal, and phase specifi
   deliberate act. Tighter review belongs in this action, not in the storefront query.
 - **Checkout is customer-only.** Vendor and administrator accounts keep operational roles and
   cannot place orders in this phase. Relax `canCheckout` when purchase policy is specified.
-- **LynxPay is the only payment provider in this phase.** The catalogue moved from USD to TZS
-  because LynxPay settles in Tanzanian shillings. The `PaymentGateway` interface keeps the provider
-  behind one boundary, so a second provider needs an adapter plus status and amount mapping, not
-  changes to checkout or the ledger.
-- **The provider fee is charged on top of the order total.** LynxPay's request takes the merchant
-  net and returns the gross customer charge plus fee. The customer pays the gross amount; the
-  merchant ledger credits the order total, so vendor balances are not reduced by collection fees.
-- **Commission is a configurable default, not business policy.** The platform keeps 1000 basis
-  points under rule version `configurable-default-v1`. Arithmetic runs on integer cents with
-  half-up rounding, and refunds allocate reversals by largest remainder. Both values are environment
-  configuration until commission policy is decided.
-- **Payment state advances only from verified provider evidence.** A hosted-page redirect, a
-  client-supplied status, or an unsigned webhook never marks an order paid. Only a signature-verified
-  webhook or an authenticated server-to-server status check does.
-- **Payouts are manual records.** Administrators create, mark paid, and reconcile payouts in the
-  dashboard; no disbursement API is integrated. Automated payouts can replace the manual step once
-  transfer policy, KYC, and settlement timing are specified.
-- **Reservations are released lazily.** Unpaid orders release their stock when an order page or
-  checkout sweep runs. A production deployment should add a scheduled worker so abandoned
-  reservations release even without traffic.
+- **No online payment provider is configured.** The legacy payment integration was removed;
+  orders start `UNPAID` and proceed directly to seller preparation, shipment creation, and
+  delivery. Legacy payment tables, payment columns, and finance tables and enums were removed
+  from the schema, and any new payment design is a separate future task.
+- **Payouts and commission are removed.** No payout or commission workflow, configuration, table,
+  or screen remains; the studio shows gross order value and sales receipts from order rows.
+  Historical payment/payout audit rows and their `AuditAction` labels are retained as audit
+  history.
 - **Guest carts are device-scoped and expire.** The database stores only a SHA-256 hash of the
   cart token; clearing cookies abandons the guest cart after its 30-day expiry.
 - **The local Prisma dev server holds one database session.** Development therefore caps the
@@ -749,11 +690,9 @@ docs/                  Product, architecture, security, legal, and phase specifi
   realm, so a per-instance context leaves the provider and its consumers holding different objects and
   `useI18n`/`useToast`/`useWishlist`/`useDelivery` throw during server rendering. The registry keeps one
   identity per realm; the guard hooks still throw when a provider is genuinely missing.
-- **The studio overview reports gross order value only.** Commission, net revenue, and payout figures
-  are unresolved business policy, so the dashboard shows what the order rows actually contain,
-  excludes unpaid and cancelled orders from both the totals and the chart, names a mixed-currency
-  window instead of dropping the lines silently, and links to Earnings for anything that needs a
-  policy decision.
+- **The studio overview reports gross order value only.** The dashboard shows what the order rows
+  actually contain, excludes cancelled and expired orders from the sales series and chart, names a
+  mixed-currency window instead of dropping the lines silently, and links sales to sales receipts.
 - **Next.js Cache Components** are enabled, matching the Next 16 scaffold. Route handlers remain
   request-time unless explicitly cached.
 - **The Content Security Policy is report-only.** A nonce-based enforced policy is a Phase 9
@@ -766,9 +705,9 @@ docs/                  Product, architecture, security, legal, and phase specifi
   that is not `PUBLISHED`, and the forms receive no acceptance controls until publication. Counsel
   completing the framework review is what makes a document effective, not a deployment.
 - **The delivery fee is paid directly to the courier.** Checkout stores the quoted fee as
-  `orders.shippingTotal`, but `orders.total` is only the product subtotal charged through LynxPay.
-  The courier collects the fee on arrival and records it in `delivery_fee_records`; SupplyHub never
-  settles it, so the fee is excluded from commission, vendor settlement, and the payment ledger.
+  `orders.shippingTotal`, but `orders.total` is product money only. The courier collects the fee on
+  arrival and records it in `delivery_fee_records`; SupplyHub never settles it, so the fee stays
+  out of `orders.total` and vendor subtotals.
 - **Distance-based delivery pricing is a configurable default.** The quote is a server-side
   great-circle distance from the buyer's shared coordinates to each studio's stored coordinates,
   multiplied by `DELIVERY_RATE_PER_KM_CENTS` (default TZS 200/km) with a `DELIVERY_MIN_FEE_CENTS`
@@ -792,11 +731,10 @@ docs/                  Product, architecture, security, legal, and phase specifi
   keeping the documents on file and preserving the earlier decision in the audit entry.
 - **Studio sales receipts are a seller record, not a fiscal document.** `/vendor/receipts` prints
   to PDF from the order and ledger rows and never presents itself as an official TRA fiscal receipt.
-- **Open Phase 9 release items.** The Content Security Policy is report-only; auth and payment rate
-  limits are in process memory (a shared store is needed for multiple instances); expired stock
-  reservations release lazily without a scheduled worker; Vercel needs an S3-compatible bucket
-  because `.local/uploads` is ephemeral; and migration-history drift against the live Supabase
-  project must be reconciled before applying new migrations.
+- **Open Phase 9 release items.** The Content Security Policy is report-only; auth rate limits are
+  in process memory (a shared store is needed for multiple instances); Vercel needs an
+  S3-compatible bucket because `.local/uploads` is ephemeral; and migration-history drift against
+  the live Supabase project must be reconciled before applying new migrations.
 
 ## Security baseline
 
@@ -824,18 +762,10 @@ docs/                  Product, architecture, security, legal, and phase specifi
 - Cart and checkout are server-authoritative: the browser sends only product IDs, quantities, and a
   delivery address. Prices, stock, currency, and totals are re-read from PostgreSQL in a locked
   transaction, and conditional stock updates prevent overselling under concurrency.
-- Payment amounts are re-derived from the stored order and vendor orders, never from the request.
-  Every attempt has a unique idempotency key, every provider payment ID and webhook delivery is
-  unique, and state changes run inside a transaction that re-checks the current status.
-- The LynxPay webhook verifies an HMAC over the raw body and timestamp before parsing, enforces a
-  bounded replay window, accepts a previous secret only during rotation, caps the request size, and
-  records deliveries so replays cannot double-apply. Rejected requests return a status code without
-  echoing provider or personal data.
-- Provider API keys and webhook secrets are read only through `getServerEnv()`; the hosted checkout
-  URL is rejected unless it is HTTPS on `lynxpay.africa`. Payment initiation and status polling are
-  rate limited per customer.
-- Commission, refund, and payout amounts are computed on the server from integer money and written
-  as append-only ledger entries. Administrators reconcile against the ledger, and the dashboards
-  flag rows whose customer charge, provider fee, refunds, and ledger net do not add up.
+- Order totals and stock are re-derived from PostgreSQL inside a locked checkout transaction; the
+  browser never supplies prices, status, or totals. Shipment creation and seller preparation
+  notices run from the committed order rows, not from client input.
+- Legacy payment and finance tables were dropped; no payment route, service, webhook, or active
+  payout/commission workflow remains.
 - Redirect targets from `next` parameters pass through `safeNextPath`, and forms use server actions
   with Auth.js cookie protections.

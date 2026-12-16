@@ -15,7 +15,6 @@ import type { CartLine } from "@/features/cart/types";
 import { formatMoney } from "@/features/catalog/money";
 import { getDeliveryFeeRules } from "@/features/checkout/service";
 import { getServerI18n } from "@/i18n/server";
-import { getServerEnv } from "@/lib/config/env";
 import { requireCustomer } from "@/server/auth/guards";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -75,7 +74,6 @@ async function CheckoutContent() {
     groups.set(line.vendorName, group);
   }
 
-  const reservationMinutes = getServerEnv().CHECKOUT_RESERVATION_MINUTES;
   const feeRules = getDeliveryFeeRules();
 
   return (
@@ -116,7 +114,6 @@ async function CheckoutContent() {
               defaultName={actor.name}
               defaultEmail={actor.email}
               defaultPhone={profile?.phone ?? ""}
-              reservationMinutes={reservationMinutes}
               currency={view.currency}
               feeRules={feeRules}
               vendors={[
@@ -184,11 +181,6 @@ async function CheckoutContent() {
 
           <p className="mt-4 text-xs leading-5 text-muted-foreground">
             {t("checkout.summaryFeeNote")}
-          </p>
-
-          <p className="mt-5 flex items-start gap-2 text-xs leading-5 text-muted-foreground">
-            <Lock className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
-            {t("checkout.sandboxNote")}
           </p>
         </aside>
       </div>

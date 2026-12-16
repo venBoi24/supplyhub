@@ -43,11 +43,6 @@ const optionalInteger = (fallback: number, max: number) =>
     z.coerce.number().int().min(1).max(max).default(fallback),
   );
 
-const basisPoints = z.preprocess(
-  (value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
-  z.coerce.number().int().min(0).max(10_000).default(1_000),
-);
-
 const smtpPort = z.preprocess(
   (value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
   z.coerce.number().int().min(1).max(65_535).default(587),
@@ -56,11 +51,8 @@ const smtpPort = z.preprocess(
 const serverEnvSchema = z
   .object({
     NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
-    // Platform-provided deployment signals. Next.js compiles a Vercel Preview build with
-    // NODE_ENV=production exactly as it compiles Production, so VERCEL_ENV is the only value that
-    // can tell the two apart. Payments rely on that to keep sandbox and live credentials apart.
+    // Platform-provided deployment signal used to skip in-process background sweeps on serverless.
     VERCEL: optionalText,
-    VERCEL_ENV: z.enum(["production", "preview", "development"]).optional(),
     DATABASE_URL: postgresUrl,
     NEXT_PUBLIC_SITE_URL: httpUrl.default("http://localhost:3000"),
     AUTH_SECRET: z.string().min(32, "must be at least 32 characters"),
@@ -82,23 +74,6 @@ const serverEnvSchema = z
     S3_ACCESS_KEY_ID: optionalText,
     S3_SECRET_ACCESS_KEY: optionalText,
     S3_FORCE_PATH_STYLE: booleanFlag,
-    // Configurable default: docs/01-product-vision.md leaves reservation policy unresolved.
-    CHECKOUT_RESERVATION_MINUTES: optionalInteger(15, 120),
-    PAYMENT_PROVIDER: z.enum(["lynxpay"]).default("lynxpay"),
-    LYNXPAY_API_KEY: optionalText,
-    LYNXPAY_SIGNING_SECRET: optionalText,
-    LYNXPAY_WEBHOOK_SECRET: optionalText,
-    LYNXPAY_WEBHOOK_SECRET_PREVIOUS: optionalText,
-    LYNXPAY_BASE_URL: optionalHttpUrl,
-    // Existing lower-case names kept as aliases for local configuration.
-    lynxpay_webhook_api_key: optionalText,
-    lynpay_api_key: optionalText,
-    // Configurable default: commission policy is unresolved in docs/01-product-vision.md.
-    PLATFORM_COMMISSION_BPS: basisPoints,
-    COMMISSION_RULE_VERSION: z
-      .string()
-      .regex(/^[a-z0-9][a-z0-9-]{1,63}$/, "must be a lowercase rule version")
-      .default("configurable-default-v1"),
     // Background driver for automatic courier matching. "auto" runs an in-process
     // sweep on any long-lived Node server and skips serverless platforms, where the
     // secret-guarded cron route drives the same sweep instead.

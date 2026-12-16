@@ -166,7 +166,7 @@ transaction pooler (6543) is incompatible with advisory-lock migrations.
 # Isolated clone — never the production pooler
 DATABASE_URL="postgresql://postgres:<local-password>@127.0.0.1:5432/supplyhub_delivery_test?schema=public"
 
-# Integration suites (checkout/payments/legal-acceptance skip when unset)
+# Integration suites (checkout/legal-acceptance skip when unset)
 TEST_DATABASE_URL="postgresql://postgres:<local-password>@127.0.0.1:5432/supplyhub_delivery_test?schema=public"
 
 # Local mail catcher so completion codes and notifications never leave the machine
@@ -181,9 +181,8 @@ DELIVERY_CRON_SECRET="local-test-secret-at-least-16-chars"
 DELIVERY_MATCHING_SCHEDULER="auto"
 ```
 
-Keep `AUTH_SECRET` as-is (local only). Do **not** point `LYNXPAY_*` at live keys for the clone; Phase 8
-scenario A uses a seeded `PAID` order (fixture) rather than a live payment, and payment integration suites
-already skip without `TEST_DATABASE_URL`.
+Keep `AUTH_SECRET` as-is (local only). No payment-provider credentials are used: the payment
+integration was removed, and Phase 8 scenario A uses an order placed without online payment.
 
 Loopback URLs are passed through untransformed (`isLoopbackDatabaseUrl`), so no `sslmode` is injected and
 no Supabase rewriting happens locally.
@@ -276,8 +275,8 @@ production host, as `legal-acceptance.test.ts` does):
 
 ### 5.3 Playwright E2E (isolated clone + Mailpit + geolocation grant)
 
-- **A. Successful independent delivery** — mapped step-for-step to master plan Phase 8 A; payment step uses
-  a seeded `PAID` order. OTP read from Mailpit, not logs.
+- **A. Successful independent delivery** — mapped step-for-step to master plan Phase 8 A; checkout
+  places the order without online payment. OTP read from Mailpit, not logs.
 - **B. Decline/timeout** — first offer declined (and a second run left to expire); next eligible driver is
   offered; only one assignment exists.
 - **C. No courier accepts** — with George offline (clone only), buyer/seller show truthful

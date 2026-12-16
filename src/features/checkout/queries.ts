@@ -4,14 +4,12 @@ import { connection } from "next/server";
 
 import type { Prisma } from "@/generated/prisma/client";
 import { decimalToCents } from "@/features/catalog/money";
-import { logger } from "@/lib/logging/logger";
 import type { Actor } from "@/server/auth/actor";
 import { canViewCustomerOrder } from "@/server/auth/policies";
 import { getDatabase } from "@/server/db/client";
 import { mediaUrlForKey } from "@/server/storage/keys";
 
 import { ORDER_NUMBER_PATTERN } from "./order-number";
-import { releaseExpiredReservations } from "./service";
 import type {
   CustomerOrderDetail,
   CustomerOrderSummary,
@@ -68,7 +66,6 @@ function mapDetail(row: OrderDetailRow): CustomerOrderDetail {
     discountTotalCents: decimalToCents(row.discountTotal),
     totalCents: decimalToCents(row.total),
     placedAt: row.placedAt,
-    reservationExpiresAt: row.reservationExpiresAt,
     address: {
       recipientName: row.recipientName,
       contactEmail: row.contactEmail,
@@ -84,17 +81,8 @@ function mapDetail(row: OrderDetailRow): CustomerOrderDetail {
   };
 }
 
-async function sweepExpiredReservations(): Promise<void> {
-  try {
-    await releaseExpiredReservations(getDatabase());
-  } catch (error) {
-    logger.warn("order.reservation_sweep_failed", { error });
-  }
-}
-
 export async function listCustomerOrders(customerId: string): Promise<CustomerOrderSummary[]> {
   await connection();
-  await sweepExpiredReservations();
 
   const rows = await getDatabase().order.findMany({
     where: { customerId },
@@ -131,7 +119,6 @@ export async function getOrderForViewer(
   }
 
   await connection();
-  await sweepExpiredReservations();
 
   const row = await getDatabase().order.findUnique({
     where: { orderNumber },

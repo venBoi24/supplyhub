@@ -59,7 +59,6 @@ describe("StudioBottomNav", () => {
     const nav = screen.getByRole("navigation", { name: "Studio sections" });
     for (const name of [
       "My drivers",
-      "Earnings",
       "Sales receipts",
       "Settings",
       "Shop profile",

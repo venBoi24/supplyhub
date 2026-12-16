@@ -1634,7 +1634,7 @@ is **not** built, regardless of what earlier sections describe as a requirement.
 
 | Module | Responsibility |
 | --- | --- |
-| `shipment-creation.ts` | One shipment per vendor order after payment, proportional shipping split in integer cents, idempotent on the unique key |
+| `shipment-creation.ts` | One shipment per vendor order when the order is placed, proportional shipping split in integer cents, idempotent on the unique key |
 | `transitions.ts` | Shipment state machine, timestamp stamping, `FAILED` recovery, retry on the same shipment |
 | `assignments.ts` | Offer/accept/decline/expire/reassign/company dispatch, region+district eligibility, service-area checks, conditional writes for concurrency |
 | `proofs.ts` | OTP generation/verification: crypto RNG, salted SHA-256 hash, 10-minute TTL, 5 attempts, 5 generations/hour, replay-safe conditional write |
@@ -1658,8 +1658,8 @@ is **not** built, regardless of what earlier sections describe as a requirement.
   `/courier/company/vehicles`.
 - Admin: `/admin/delivery` (KPIs, courier/company/document review queues, failed-shipment
   reassignment, monitor, audit), linked from the admin sidebar, `/admin/more` and the studio nav.
-- Payment hook: `createShipmentsForOrder` runs after an order reaches `PAID` in
-  `src/features/payments/service.ts`.
+- Shipment creation: `createShipmentsForOrder` runs inside the checkout transaction in
+  `src/features/checkout/service.ts`; there is no payment gate.
 - The fake `/delivery-live` GPS demo was removed; links in the account hub, order detail and site
   footer now point at the real buyer delivery pages.
 
@@ -1718,9 +1718,9 @@ the latest change in commit `df58dd0` and follow-ups `77eca0e`, `1f256d6`, `3b2c
   re-derives each studio's great-circle distance from the buyer's shared coordinates to the
   studio's stored coordinates and quotes `max(DELIVERY_MIN_FEE_CENTS, round(km *
   DELIVERY_RATE_PER_KM_CENTS))` per studio (defaults 50000 and 20000 cents). The sum is stored as
-  `orders.shippingTotal`; `orders.total` remains the product subtotal charged through LynxPay. The
-  courier collects the fee from the buyer on arrival; commission and vendor settlement never
-  include it.
+  `orders.shippingTotal`; `orders.total` is product money only, with no online payment provider
+  configured. The courier collects the fee from the buyer on arrival; commission and vendor
+  settlement never include it.
 - **Server-side matching.** `src/server/delivery/matching.ts` offers a `SUPPLYHUB_COURIER` shipment
   at `READY_FOR_PICKUP` to approved, online, service-area-eligible independent drivers
   (`vendorId: null`) one at a time, ranked by distance through the ring ladder in

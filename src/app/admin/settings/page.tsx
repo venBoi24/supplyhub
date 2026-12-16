@@ -39,18 +39,6 @@ export default async function AdminSettingsPage() {
           <dd className="mt-2 font-medium">{env.STORAGE_DRIVER}</dd>
         </div>
         <div className="rounded-xl border border-border bg-surface p-5">
-          <dt className="eyebrow text-muted-foreground">Payment provider</dt>
-          <dd className="mt-2 font-medium">{env.PAYMENT_PROVIDER}</dd>
-        </div>
-        <div className="rounded-xl border border-border bg-surface p-5">
-          <dt className="eyebrow text-muted-foreground">Commission basis points</dt>
-          <dd className="mt-2 font-medium">{env.PLATFORM_COMMISSION_BPS}</dd>
-        </div>
-        <div className="rounded-xl border border-border bg-surface p-5">
-          <dt className="eyebrow text-muted-foreground">Reservation minutes</dt>
-          <dd className="mt-2 font-medium">{env.CHECKOUT_RESERVATION_MINUTES}</dd>
-        </div>
-        <div className="rounded-xl border border-border bg-surface p-5">
           <dt className="eyebrow text-muted-foreground">Site URL</dt>
           <dd className="mt-2 font-medium break-all">{env.NEXT_PUBLIC_SITE_URL}</dd>
         </div>

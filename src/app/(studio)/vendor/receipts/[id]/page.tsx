@@ -8,7 +8,7 @@ import { OrderStatusPill } from "@/components/vendor/order-status-pill";
 import { ReceiptPrintControls } from "@/components/vendor/receipt-print-controls";
 import { getVendorReceipt } from "@/features/vendors/receipts";
 import { getServerI18n } from "@/i18n/server";
-import { formatDate, formatDateTime } from "@/lib/utils/format-date";
+import { formatDateTime } from "@/lib/utils/format-date";
 import { requireVendorStudioRead } from "@/server/auth/guards";
 import { cn } from "@/lib/utils/cn";
 
@@ -55,10 +55,6 @@ export default async function StudioReceiptDetailPage({
 
   const money = (cents: number) => formatCurrency(cents, receipt.currency);
   const units = receipt.lines.reduce((total, line) => total + line.quantity, 0);
-  const completedNotes = receipt.creditNotes.filter((note) => note.status === "SUCCEEDED");
-  const pendingNotes = receipt.creditNotes.filter((note) => note.status === "PENDING");
-  const creditedCents = completedNotes.reduce((total, note) => total + note.amountCents, 0);
-  const netCents = receipt.subtotalCents - creditedCents;
 
   return (
     <>
@@ -123,19 +119,9 @@ export default async function StudioReceiptDetailPage({
               label={t("studio.receipts.fieldSaleDate")}
               value={formatDateTime(receipt.saleDate)}
             />
-            <Meta
-              label={t("studio.receipts.fieldPaidAt")}
-              value={receipt.paidAt ? formatDateTime(receipt.paidAt) : t("studio.receipts.unpaid")}
-            />
             <Meta label={t("studio.receipts.fieldOrder")} value={receipt.orderNumber} mono />
             <Meta label={t("studio.receipts.fieldBuyer")} value={receipt.buyerName} />
             <Meta label={t("studio.receipts.fieldCurrency")} value={receipt.currency} mono />
-            <Meta
-              label={t("studio.receipts.fieldPayment")}
-              value={
-                receipt.paidAt ? t("studio.receipts.paid") : t("studio.receipts.awaitingPayment")
-              }
-            />
           </dl>
 
           <table className="mt-5 w-full border-collapse text-left text-[0.8125rem]">
@@ -189,60 +175,19 @@ export default async function StudioReceiptDetailPage({
               value=""
               quiet
             />
-            <Total label={t("studio.receipts.totalShop")} value={money(receipt.subtotalCents)} />
-            {creditedCents > 0 ? (
-              <Total
-                label={t("studio.receipts.totalCredited")}
-                value={`−${money(creditedCents)}`}
-                tone="text-danger"
-              />
-            ) : null}
             <div className="receipt-rule flex items-baseline justify-between gap-4 pt-3">
               <dt className="font-display text-[0.9375rem] font-semibold">
-                {t("studio.receipts.totalNet")}
+                {t("studio.receipts.totalShop")}
               </dt>
-              <dd className="font-display text-[1.125rem] font-semibold">{money(netCents)}</dd>
+              <dd className="font-display text-[1.125rem] font-semibold">
+                {money(receipt.subtotalCents)}
+              </dd>
             </div>
           </dl>
-
-          {receipt.creditNotes.length > 0 ? (
-            <section className="mt-6">
-              <h2 className="receipt-stamp text-[0.5625rem] text-muted-foreground">
-                {t("studio.receipts.creditNotesHeading")}
-              </h2>
-              <ul className="mt-2 space-y-2">
-                {receipt.creditNotes.map((note) => (
-                  <li
-                    key={note.id}
-                    className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 rounded-md border border-border bg-background/60 px-3 py-2"
-                  >
-                    <span className="min-w-0 text-[0.75rem]">
-                      <span className="font-medium">{note.reason}</span>
-                      <span className="mt-0.5 block text-[0.625rem] text-muted-foreground">
-                        {formatDate(note.createdAt)} ·{" "}
-                        {note.status === "SUCCEEDED"
-                          ? t("studio.receipts.creditSettled")
-                          : t("studio.receipts.creditPending")}
-                      </span>
-                    </span>
-                    <span className="font-mono text-[0.8125rem]">
-                      {formatCurrency(note.amountCents, note.currency)}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-              <p className="mt-2 text-[0.625rem] leading-4 text-muted-foreground">
-                {receipt.sharedOrder
-                  ? t("studio.receipts.creditNoteSharedOrder")
-                  : t("studio.receipts.creditNoteWholeOrder")}
-              </p>
-            </section>
-          ) : null}
 
           <footer className="mt-7 space-y-1.5 border-t border-border pt-4 text-[0.625rem] leading-4 text-muted-foreground">
             <p>{t("studio.receipts.fiscalNote")}</p>
             <p>{t("studio.receipts.scopeNote")}</p>
-            {pendingNotes.length > 0 ? <p>{t("studio.receipts.pendingCreditNote")}</p> : null}
           </footer>
         </div>
 

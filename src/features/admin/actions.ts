@@ -269,8 +269,6 @@ export async function deleteAdminUserAction(
         await transaction.cartItem.deleteMany({
           where: { product: { vendorId } },
         });
-        await transaction.commissionLedger.deleteMany({ where: { vendorId } });
-        await transaction.payout.deleteMany({ where: { vendorId } });
         await transaction.vendorOrder.deleteMany({ where: { vendorId } });
         await transaction.product.deleteMany({ where: { vendorId } });
         await transaction.vendorDepartment.deleteMany({ where: { vendorId } });
@@ -286,9 +284,6 @@ export async function deleteAdminUserAction(
       if (orderIds.length > 0) {
         await transaction.orderItem.deleteMany({ where: { orderId: { in: orderIds } } });
         await transaction.vendorOrder.deleteMany({ where: { orderId: { in: orderIds } } });
-        await transaction.commissionLedger.deleteMany({ where: { orderId: { in: orderIds } } });
-        await transaction.refund.deleteMany({ where: { orderId: { in: orderIds } } });
-        await transaction.payment.deleteMany({ where: { orderId: { in: orderIds } } });
         await transaction.order.deleteMany({ where: { id: { in: orderIds } } });
       }
 

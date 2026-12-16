@@ -69,7 +69,7 @@ for (const target of [...LIVE, ...captured]) {
  * bottom bar below `lg` and the desktop tab rail at or above it. Both at once would eat a third of
  * a phone screen, and a bottom bar with nothing reserved beneath it hides the last card on the page.
  */
-for (const name of ["vendor-overview", "vendor-products", "vendor-orders", "vendor-earnings"]) {
+for (const name of ["vendor-overview", "vendor-products", "vendor-orders"]) {
   test(`${name} carries exactly one navigation and clears it`, async ({ page, baseURL }) => {
     test.slow();
     const target = captured.find((entry) => entry.name === name);

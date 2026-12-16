@@ -1,6 +1,7 @@
 import type { OrderStatus } from "@/generated/prisma/enums";
 
 export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
+  UNPAID: "Unpaid",
   AWAITING_PAYMENT: "Awaiting payment",
   PAID: "Paid",
   PROCESSING: "Processing",
@@ -16,6 +17,7 @@ export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
  * visitor's locale instead.
  */
 export const ORDER_STATUS_LABEL_KEYS: Record<OrderStatus, string> = {
+  UNPAID: "checkout.status.unpaid",
   AWAITING_PAYMENT: "checkout.status.awaitingPayment",
   PAID: "checkout.status.paid",
   PROCESSING: "checkout.status.processing",
@@ -26,6 +28,7 @@ export const ORDER_STATUS_LABEL_KEYS: Record<OrderStatus, string> = {
 };
 
 export const NEXT_VENDOR_ORDER_STATUS = {
+  UNPAID: "PROCESSING",
   PAID: "PROCESSING",
   PROCESSING: "SHIPPED",
   SHIPPED: "DELIVERED",
@@ -39,6 +42,7 @@ export const ORDER_STATUS_TONES: Record<
   OrderStatus,
   "neutral" | "accent" | "clay" | "success" | "danger"
 > = {
+  UNPAID: "clay",
   AWAITING_PAYMENT: "clay",
   PAID: "success",
   PROCESSING: "accent",

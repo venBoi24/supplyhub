@@ -42,7 +42,6 @@ const PROPS = {
   defaultName: "Amina Juma",
   defaultEmail: "buyer@example.test",
   defaultPhone: "+255700000001",
-  reservationMinutes: 30,
   currency: "TZS",
   vendors: [{ id: "vendor-1", name: "Nyota Studio", latitude: -6.8, longitude: 39.2 }],
   feeRules: { baseCents: 3000, perKmCents: 500, freeAboveCents: null } as any,

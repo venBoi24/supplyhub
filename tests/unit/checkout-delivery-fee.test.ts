@@ -1,7 +1,9 @@
 // @vitest-environment node
 /* eslint-disable @typescript-eslint/no-explicit-any -- Fake Prisma facade for unit tests; no database is touched. */
 
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("@/server/delivery/notifications", () => ({ notifyMany: async () => {} }));
 
 import { CheckoutError, placeOrder } from "@/features/checkout/service";
 import type { CheckoutAddressInput } from "@/features/checkout/validation";
@@ -65,6 +67,30 @@ function makeDb() {
         createdOrders.push(args.data);
         return { id: `order-${createdOrders.length}` };
       },
+      findUnique: async () => ({
+        id: "order-1",
+        orderNumber: "ORD-1",
+        status: "UNPAID",
+        currency: "USD",
+        shippingTotal: "0.00",
+        recipientName: "Amina Saleh",
+        contactPhone: null,
+        contactEmail: "amina@example.com",
+        addressLine1: "12 Market Road",
+        addressLine2: null,
+        city: "Dar es Salaam",
+        region: "Dar es Salaam",
+        postalCode: "14101",
+        countryCode: "TZ",
+        customerLatitude: null,
+        customerLongitude: null,
+        deliveryMethod: "PICKUP",
+        vendorOrders: [],
+      }),
+    },
+    shipment: {
+      findUnique: async () => null,
+      create: async () => ({ id: "shipment-1", shipmentNumber: "SHP-1" }),
     },
     vendorOrder: {
       create: async () => ({ id: "vendor-order-1" }),
@@ -142,7 +168,6 @@ describe("checkout delivery fee", () => {
         customerLatitude: -6.7924,
         customerLongitude: 39.2083,
       }),
-      reservationMinutes: 15,
     });
 
     expect(placed.totalCents).toBe(6800 + 24000);
@@ -162,7 +187,6 @@ describe("checkout delivery fee", () => {
       customerId: "customer-1",
       cartId: "cart-1",
       address: addressWith({ deliveryMethod: "PICKUP" }),
-      reservationMinutes: 15,
     });
 
     const order = createdOrders[0];
@@ -179,7 +203,6 @@ describe("checkout delivery fee", () => {
         customerId: "customer-1",
         cartId: "cart-1",
         address: addressWith({ deliveryMethod: "DELIVERY" }),
-        reservationMinutes: 15,
       }),
     ).rejects.toMatchObject({ code: "invalid-request" });
 
@@ -200,7 +223,6 @@ describe("checkout delivery fee", () => {
         customerLatitude: -6.7924,
         customerLongitude: 39.2083,
       }),
-      reservationMinutes: 15,
     });
 
     await expect(attempt).rejects.toBeInstanceOf(CheckoutError);
@@ -217,7 +239,6 @@ describe("checkout delivery fee", () => {
         customerId: "someone-else",
         cartId: "cart-1",
         address: addressWith({ deliveryMethod: "PICKUP" }),
-        reservationMinutes: 15,
       }),
     ).rejects.toMatchObject({ code: "cart-empty" });
 

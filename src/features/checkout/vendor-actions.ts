@@ -72,7 +72,7 @@ export async function updateVendorOrderStatusAction(
         });
         if (
           parent &&
-          ["PAID", "PROCESSING", "SHIPPED", "DELIVERED"].includes(parent.status) &&
+          ["UNPAID", "PAID", "PROCESSING", "SHIPPED", "DELIVERED"].includes(parent.status) &&
           parent.status !== aggregate
         ) {
           await transaction.order.update({

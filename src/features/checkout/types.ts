@@ -7,7 +7,6 @@ export interface PlacedOrder {
   totalCents: number;
   itemCount: number;
   vendorCount: number;
-  reservationExpiresAt: Date;
 }
 
 export interface OrderItemView {
@@ -64,7 +63,6 @@ export interface CustomerOrderDetail {
   discountTotalCents: number;
   totalCents: number;
   placedAt: Date;
-  reservationExpiresAt: Date | null;
   address: CustomerOrderAddress;
   vendorOrders: VendorOrderView[];
 }

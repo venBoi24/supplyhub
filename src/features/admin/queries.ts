@@ -105,18 +105,17 @@ export async function listAdminUsers(input: {
 export async function getAdminDashboardMetrics() {
   await connection();
   const database = getDatabase();
-  const [users, vendors, products, orders, paidOrders, pendingApplications, salesAggregate] =
+  const SALE_STATUSES: OrderStatus[] = ["UNPAID", "PAID", "PROCESSING", "SHIPPED", "DELIVERED"];
+  const [users, vendors, products, orders, activeOrders, pendingApplications, salesAggregate] =
     await Promise.all([
       database.user.count(),
       database.vendor.count({ where: { status: "APPROVED" } }),
       database.product.count({ where: { status: "PUBLISHED" } }),
       database.order.count(),
-      database.order.count({
-        where: { status: { in: ["PAID", "PROCESSING", "SHIPPED", "DELIVERED"] } },
-      }),
+      database.order.count({ where: { status: { in: SALE_STATUSES } } }),
       database.vendor.count({ where: { status: "PENDING" } }),
       database.order.aggregate({
-        where: { status: { in: ["PAID", "PROCESSING", "SHIPPED", "DELIVERED"] } },
+        where: { status: { in: SALE_STATUSES } },
         _sum: { total: true },
       }),
     ]);
@@ -125,9 +124,9 @@ export async function getAdminDashboardMetrics() {
     vendors,
     products,
     orders,
-    paidOrders,
+    activeOrders,
     pendingApplications,
-    totalSalesCents: salesAggregate._sum.total ? decimalToCents(salesAggregate._sum.total) : 0,
+    totalSalesCents: salesAggregate._sum?.total ? decimalToCents(salesAggregate._sum.total) : 0,
   };
 }
 
@@ -140,6 +139,7 @@ export async function getAdminOrderStatusCounts() {
     _sum: { total: true },
   });
   const statuses = [
+    "UNPAID",
     "AWAITING_PAYMENT",
     "PAID",
     "PROCESSING",
@@ -165,7 +165,7 @@ export async function getAdminRecentRevenue(days = 7) {
   const orders = await database.order.findMany({
     where: {
       placedAt: { gte: since },
-      status: { in: ["PAID", "PROCESSING", "SHIPPED", "DELIVERED"] },
+      status: { in: ["UNPAID", "PAID", "PROCESSING", "SHIPPED", "DELIVERED"] },
     },
     select: { placedAt: true, total: true },
   });

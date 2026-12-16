@@ -90,8 +90,9 @@ export default async function AdminIndexPage() {
   const maxRevenue = Math.max(...revenue.map((day) => day.cents), 1);
   const maxStatusCount = Math.max(...statusCounts.map((entry) => entry.count), 1);
   const averageOrderValue =
-    metrics.paidOrders > 0 ? Math.round(metrics.totalSalesCents / metrics.paidOrders) : 0;
-  const paidRate = metrics.orders > 0 ? Math.round((metrics.paidOrders / metrics.orders) * 100) : 0;
+    metrics.activeOrders > 0 ? Math.round(metrics.totalSalesCents / metrics.activeOrders) : 0;
+  const activeRate =
+    metrics.orders > 0 ? Math.round((metrics.activeOrders / metrics.orders) * 100) : 0;
 
   const cards = [
     { label: t("admin.customerAccounts"), value: metrics.users, href: "/admin/users" },
@@ -100,8 +101,8 @@ export default async function AdminIndexPage() {
     { label: t("admin.orders"), value: metrics.orders, href: "/admin/orders" },
     {
       label: t("admin.paidOrFulfilling"),
-      value: metrics.paidOrders,
-      href: "/admin/orders?status=PAID",
+      value: metrics.activeOrders,
+      href: "/admin/orders?status=UNPAID",
     },
     {
       label: t("admin.applicationsToReview"),
@@ -168,9 +169,9 @@ export default async function AdminIndexPage() {
             {t("admin.salesOverview")}
           </h2>
           <p className="mt-2 text-sm text-muted-foreground">
-            {t("admin.paidOrFulfilling")}: {formatNumber(metrics.paidOrders)} ·{" "}
+            {t("admin.paidOrFulfilling")}: {formatNumber(metrics.activeOrders)} ·{" "}
             {t("admin.averageOrderValue")}: {money(averageOrderValue, "TZS")} ·{" "}
-            {t("admin.paidRate")}: {paidRate}%
+            {t("admin.paidRate")}: {activeRate}%
           </p>
           <div className="mt-6 flex h-40 items-end gap-2">
             {revenue.map((day) => (

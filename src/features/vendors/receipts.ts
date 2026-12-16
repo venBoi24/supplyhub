@@ -4,7 +4,7 @@ import { connection } from "next/server";
 
 import { decimalToCents } from "@/features/catalog/money";
 import { getDatabase } from "@/server/db/client";
-import type { OrderStatus, RefundStatus } from "@/generated/prisma/enums";
+import type { OrderStatus } from "@/generated/prisma/enums";
 
 /**
  * Sales receipts, read out of the records that already exist.
@@ -29,21 +29,11 @@ export interface ReceiptLine {
   readonly currency: string;
 }
 
-export interface ReceiptCreditNote {
-  readonly id: string;
-  readonly amountCents: number;
-  readonly currency: string;
-  readonly reason: string;
-  readonly status: RefundStatus;
-  readonly createdAt: Date;
-}
-
 export interface Receipt {
   readonly vendorOrderId: string;
   readonly receiptNumber: string;
   readonly orderNumber: string;
   readonly saleDate: Date;
-  readonly paidAt: Date | null;
   readonly status: OrderStatus;
   readonly currency: string;
   readonly subtotalCents: number;
@@ -51,12 +41,10 @@ export interface Receipt {
   readonly buyerName: string;
   readonly shopName: string;
   readonly shopSlug: string | null;
-  readonly creditNotes: readonly ReceiptCreditNote[];
-  /** More than one shop sold on this order, which changes what an order-level credit note means. */
-  readonly sharedOrder: boolean;
 }
 
 const RECEIPT_STATUSES: readonly OrderStatus[] = [
+  "UNPAID",
   "PAID",
   "PROCESSING",
   "SHIPPED",
@@ -84,30 +72,13 @@ export function deriveReceiptNumber(input: {
   return `${input.orderNumber}-${code}`;
 }
 
-/** Prisma wants a mutable enum array here; `as const` on the include would make it readonly. */
-const REFUND_LEDGER_STATUSES: RefundStatus[] = ["PENDING", "SUCCEEDED"];
-
 const receiptInclude = {
   vendor: { select: { name: true, slug: true } },
   order: {
     select: {
       orderNumber: true,
       recipientName: true,
-      paidAt: true,
       placedAt: true,
-      _count: { select: { vendorOrders: true } },
-      refunds: {
-        where: { status: { in: REFUND_LEDGER_STATUSES } },
-        orderBy: { createdAt: "desc" as const },
-        select: {
-          id: true,
-          amount: true,
-          currency: true,
-          reason: true,
-          status: true,
-          createdAt: true,
-        },
-      },
     },
   },
   items: {
@@ -145,7 +116,6 @@ function toReceipt(row: ReceiptRow): Receipt | null {
     orderNumber: row.order.orderNumber,
     // The slice is created when the buyer checks out; that is the date of the sale.
     saleDate: row.createdAt,
-    paidAt: row.order.paidAt,
     status: row.status,
     currency: row.currency,
     subtotalCents: decimalToCents(row.subtotal),
@@ -160,15 +130,6 @@ function toReceipt(row: ReceiptRow): Receipt | null {
     buyerName: row.order.recipientName,
     shopName: row.vendor.name,
     shopSlug: row.vendor.slug,
-    creditNotes: row.order.refunds.map((refund) => ({
-      id: refund.id,
-      amountCents: decimalToCents(refund.amount),
-      currency: refund.currency,
-      reason: refund.reason,
-      status: refund.status,
-      createdAt: refund.createdAt,
-    })),
-    sharedOrder: row.order._count.vendorOrders > 1,
   };
 }
 
@@ -250,21 +211,9 @@ export async function getVendorReceipt(vendorId: string, vendorOrderId: string) 
 
 /** Totals for the ledger header, from the same rows the list shows. */
 export function summarizeReceipts(receipts: readonly Receipt[]) {
-  const issued = receipts.filter((receipt) => receipt.paidAt !== null);
-  const credited = receipts.reduce(
-    (total, receipt) =>
-      total +
-      receipt.creditNotes
-        .filter((note) => note.status === "SUCCEEDED")
-        .reduce((sum, note) => sum + note.amountCents, 0),
-    0,
-  );
-
   return {
     count: receipts.length,
-    paidCount: issued.length,
-    grossCents: issued.reduce((total, receipt) => total + receipt.subtotalCents, 0),
-    creditedCents: credited,
+    grossCents: receipts.reduce((total, receipt) => total + receipt.subtotalCents, 0),
     currencies: [...new Set(receipts.map((receipt) => receipt.currency))],
   };
 }

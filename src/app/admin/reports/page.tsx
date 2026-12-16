@@ -6,7 +6,6 @@ import { PageShell } from "@/components/storefront/page-shell";
 import { getAdminProductCounts, listAdminCategories } from "@/features/catalog/admin-queries";
 import { getAdminDashboardMetrics } from "@/features/admin/queries";
 import { getServerI18n } from "@/i18n/server";
-import { getServerEnv } from "@/lib/config/env";
 import { requireAdmin } from "@/server/auth/guards";
 import type { AdminCategorySummary } from "@/features/catalog/admin-queries";
 
@@ -62,7 +61,7 @@ export default async function AdminReportsPage() {
         <div className="rounded-xl border border-border bg-surface p-6">
           <dt className="eyebrow text-muted-foreground">{t("admin.paidOrFulfilling")}</dt>
           <dd className="mt-3 font-display text-4xl font-medium">
-            {formatNumber(metrics.paidOrders)}
+            {formatNumber(metrics.activeOrders)}
           </dd>
         </div>
         <div className="rounded-xl border border-border bg-surface p-6">

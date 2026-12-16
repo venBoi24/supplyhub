@@ -350,7 +350,7 @@ async function VendorDashboard({
       key: "newOrders",
       labelKey: "studio.desk.newOrders",
       count: orderCounts.newOrders,
-      href: "/vendor/orders?status=PAID",
+      href: "/vendor/orders?status=UNPAID",
       icon: ShoppingBag,
       tone: "attention",
     },
@@ -505,7 +505,7 @@ async function VendorDashboard({
                 ]
               : undefined
           }
-          href="/vendor/earnings"
+          href="/vendor/receipts"
         />
         <StudioKpiTile
           label={t("studio.kpi.orders")}
