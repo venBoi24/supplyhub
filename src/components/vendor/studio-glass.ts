@@ -1,4 +1,5 @@
 import { cn } from "@/lib/utils/cn";
+import { CONSOLE_GLASS, CONSOLE_GLASS_HIGHLIGHT } from "@/components/console/console-glass";
 
 /**
  * The one glass language of the seller workspace, exported so the rail, the header and the mobile row are
@@ -19,20 +20,9 @@ export const STUDIO_NAV_GLASS = cn(
  * The dark chrome: the courier rail's arithmetic painted on the palette scoped to `[data-studio-chrome="rail"]`
  * and `="header"` in `globals.css`. The shadow is heavier than the adaptive panel's because a dark box has to
  * cast more than a light one to look lifted off a light page.
+ *
+ * The panel itself is the shared console glass — the buyer account rail paints the same one, so the two
+ * workspaces cannot drift apart.
  */
-export const STUDIO_CHROME_GLASS = cn(
-  "rounded-[24px] border border-border/70",
-  "bg-surface/95 supports-[backdrop-filter]:bg-surface/92 backdrop-blur-xl",
-  "shadow-[0_24px_60px_-36px_rgb(2_6_23/0.5),0_2px_10px_-6px_rgb(2_6_23/0.22)]",
-);
-
-/**
- * Light enters the top edge, which is what makes the panel read as glass rather than as paint. This chrome is
- * dark whatever the operating system prefers, so its sheen cannot reuse the `dark:` variants the adaptive panel
- * switches on — those follow the media query, not the scoped palette, and a 55% white wash on navy reads as fog.
- */
-export const STUDIO_CHROME_GLASS_HIGHLIGHT = cn(
-  "pointer-events-none absolute inset-0 rounded-[inherit]",
-  "bg-[linear-gradient(152deg,rgb(255_255_255/0.1),rgb(255_255_255/0.04)_28%,transparent_58%)]",
-  "shadow-[inset_0_1px_0_rgb(255_255_255/0.1)]",
-);
+export const STUDIO_CHROME_GLASS = CONSOLE_GLASS;
+export const STUDIO_CHROME_GLASS_HIGHLIGHT = CONSOLE_GLASS_HIGHLIGHT;

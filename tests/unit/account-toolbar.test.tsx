@@ -25,11 +25,12 @@ vi.mock("@/i18n/server", () => ({
 }));
 
 import { AccountToolbar } from "@/components/account/account-toolbar";
+import { I18nProvider } from "@/i18n/client";
 
 const profile = { name: "Amina Mkwava", email: "amina@example.com" };
 
 async function renderToolbar(unreadCount: number) {
-  return render(await AccountToolbar({ profile, unreadCount }));
+  return render(<I18nProvider>{await AccountToolbar({ profile, unreadCount })}</I18nProvider>);
 }
 
 describe("AccountToolbar", () => {

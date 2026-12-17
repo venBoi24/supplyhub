@@ -191,13 +191,15 @@
 }
 
 /* The seller rail and the desktop header wear the courier workspace's dark navy glass, so the studio's whole
-   chrome reads as one console. The scope is those two elements and nothing else: the mobile header and dock,
+   chrome reads as one console. The buyer account rail wears the same glass, so the two workspaces look like
+   one product. The scope is those elements and nothing else: the mobile header and dock,
    the pages, the storefront and the admin keep the site's adaptive tokens, and the seller keeps every
    destination and control they already had.
    `--surface` is opaque rather than translucent because, unlike the courier app, these panels sit on a light
    page — navy at courier's 0.74 alpha washes to grey over #f4f6f9. */
 [data-studio-chrome="rail"],
-[data-studio-chrome="header"] {
+[data-studio-chrome="header"],
+[data-account-chrome="rail"] {
   color-scheme: dark;
   --background: #070b1a;
   --foreground: #eef2ff;
@@ -226,9 +228,12 @@
    decision at every width. The shared dock already paints that state from `--accent` and `--accent-soft`, so
    scoping those tokens recolours the studio bar without touching the component, its tests, or the storefront,
    account, courier and admin docks. The navy surface itself comes from `.mobile-chrome-panel` and is left
-   alone. */
+   alone. The buyer account row and dock take the same violet: the account is a workspace, and the
+   workspace accent is the same wherever it is worn. */
 [data-studio-chrome="mobile-header"],
-[data-mobile-dock="studio"] {
+[data-mobile-dock="studio"],
+[data-account-chrome="mobile-header"],
+[data-mobile-dock="account"] {
   --accent: #8b5cf6;
   --accent-soft: rgb(139 92 246 / 0.2);
   --ring: #a78bfa;

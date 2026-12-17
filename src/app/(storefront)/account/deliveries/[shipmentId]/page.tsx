@@ -4,6 +4,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 
+import { AccountPageHead } from "@/components/account/account-page-head";
 import { ActionForm } from "@/components/delivery/action-form";
 import { BuyerCourierCard } from "@/components/delivery/buyer-courier-card";
 import { RefreshTrackingButton } from "@/components/delivery/refresh-tracking-button";
@@ -147,30 +148,30 @@ async function ShipmentContent({
         {t("delivery.buyer.title")}
       </Link>
 
-      <div className="mt-6 flex flex-wrap items-end justify-between gap-4 border-b border-border pb-8">
-        <div className="min-w-0">
-          <p className="eyebrow text-muted-foreground">{t("delivery.buyer.detailEyebrow")}</p>
-          <h1 className="mt-3 font-mono text-2xl font-semibold tracking-[-0.01em] break-all tabular-nums sm:text-3xl">
-            {shipment.shipmentNumber}
-          </h1>
-          <p className="mt-3 text-sm text-muted-foreground">
-            {t("delivery.buyer.lineSummary", {
-              vendor: shipment.vendor.name,
-              order: shipment.order.orderNumber,
-              date: formatDate(shipment.createdAt),
-            })}
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <ShipmentStatusBadge status={shipment.status} t={t} />
-          {shipment.trackingNumber ? <Badge tone="neutral">{shipment.trackingNumber}</Badge> : null}
-          <RefreshTrackingButton />
-        </div>
+      <div className="mt-4">
+        <AccountPageHead
+          title={shipment.shipmentNumber}
+          titleClassName="font-mono tabular-nums"
+          description={t("delivery.buyer.lineSummary", {
+            vendor: shipment.vendor.name,
+            order: shipment.order.orderNumber,
+            date: formatDate(shipment.createdAt),
+          })}
+          action={
+            <>
+              <ShipmentStatusBadge status={shipment.status} t={t} />
+              {shipment.trackingNumber ? (
+                <Badge tone="neutral">{shipment.trackingNumber}</Badge>
+              ) : null}
+              <RefreshTrackingButton />
+            </>
+          }
+        />
       </div>
 
       <TrackingAutoRefresh active={ACTIVE.includes(shipment.status)} />
 
-      <div className="mt-6 space-y-3">
+      <div className="space-y-3">
         {matchingOpen ? (
           <Notice tone="info">
             <span className="font-medium">{t("delivery.buyer.matchingTitle")}</span>
@@ -209,11 +210,11 @@ async function ShipmentContent({
         ) : null}
       </div>
 
-      <div className="mt-6 grid items-start gap-6 xl:grid-cols-[1.15fr_0.85fr] xl:gap-10">
-        <div className="space-y-6">
+      <div className="mt-3 grid items-start gap-3 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]">
+        <div className="space-y-3">
           <section
             aria-labelledby="tracking-heading"
-            className="rounded-xl border border-border bg-surface p-6 sm:p-8"
+            className="rounded-xl border border-border bg-surface px-4 py-4 sm:px-5"
           >
             <h2 id="tracking-heading" className="eyebrow text-muted-foreground">
               {t("delivery.common.timeline")}
@@ -230,7 +231,7 @@ async function ShipmentContent({
 
           <section
             aria-labelledby="items-heading"
-            className="rounded-xl border border-border bg-surface p-6 sm:p-8"
+            className="rounded-xl border border-border bg-surface px-4 py-4 sm:px-5"
           >
             <div className="flex items-center gap-2">
               <Package className="size-4 text-muted-foreground" aria-hidden="true" />
@@ -263,11 +264,11 @@ async function ShipmentContent({
           </section>
         </div>
 
-        <div className="space-y-6">
+        <div className="space-y-3">
           {!isStorePickup && shipment.status !== "DELIVERED" ? (
             <section
               aria-labelledby="eta-heading"
-              className="rounded-xl border border-border bg-surface p-6 sm:p-8"
+              className="rounded-xl border border-border bg-surface px-4 py-4 sm:px-5"
             >
               <div className="flex items-center gap-2">
                 <Clock3 className="size-4 text-muted-foreground" aria-hidden="true" />
@@ -298,7 +299,7 @@ async function ShipmentContent({
           {isStorePickup ? (
             <section
               aria-labelledby="store-heading"
-              className="rounded-xl border border-border bg-surface p-6 sm:p-8"
+              className="rounded-xl border border-border bg-surface px-4 py-4 sm:px-5"
             >
               <div className="flex items-center gap-2">
                 <Package className="size-4 text-muted-foreground" aria-hidden="true" />
@@ -338,7 +339,7 @@ async function ShipmentContent({
           {showHandover ? (
             <section
               aria-labelledby="handover-heading"
-              className="rounded-xl border border-border bg-surface p-6 sm:p-8"
+              className="rounded-xl border border-border bg-surface px-4 py-4 sm:px-5"
             >
               <h2 id="handover-heading" className="eyebrow text-muted-foreground">
                 {t("delivery.buyer.handoverTitle")}
@@ -369,7 +370,7 @@ async function ShipmentContent({
 
           <section
             aria-labelledby="pickup-heading"
-            className="rounded-xl border border-border bg-surface p-6 sm:p-8"
+            className="rounded-xl border border-border bg-surface px-4 py-4 sm:px-5"
           >
             <div className="flex items-center gap-2">
               <Package className="size-4 text-muted-foreground" aria-hidden="true" />
@@ -407,7 +408,7 @@ async function ShipmentContent({
 
           <section
             aria-labelledby="dropoff-heading"
-            className="rounded-xl border border-border bg-surface p-6 sm:p-8"
+            className="rounded-xl border border-border bg-surface px-4 py-4 sm:px-5"
           >
             <div className="flex items-center gap-2">
               <MapPin className="size-4 text-muted-foreground" aria-hidden="true" />
@@ -433,7 +434,7 @@ async function ShipmentContent({
           {feeView ? (
             <section
               aria-labelledby="fee-heading"
-              className="rounded-xl border border-border bg-surface p-6 sm:p-8"
+              className="rounded-xl border border-border bg-surface px-4 py-4 sm:px-5"
             >
               <div className="flex items-center gap-2">
                 <Banknote className="size-4 text-muted-foreground" aria-hidden="true" />
@@ -490,7 +491,7 @@ async function ShipmentContent({
             completionProof) ? (
             <section
               aria-labelledby="completion-code-heading"
-              className="rounded-xl border border-border bg-surface p-6 sm:p-8"
+              className="rounded-xl border border-border bg-surface px-4 py-4 sm:px-5"
             >
               <div className="flex items-center gap-2">
                 <KeyRound className="size-4 text-muted-foreground" aria-hidden="true" />
@@ -520,7 +521,7 @@ async function ShipmentContent({
           ) : null}
 
           {shipment.failureReason ? (
-            <section className="rounded-xl border border-danger/30 bg-danger/5 p-6 text-sm">
+            <section className="rounded-xl border border-danger/30 bg-danger/5 px-4 py-4 text-sm">
               <p className="font-medium text-danger">{t("delivery.common.failure")}</p>
               <p className="mt-1 text-muted-foreground">
                 {t(`delivery.reasons.${shipment.failureReason}`)}
@@ -534,7 +535,7 @@ async function ShipmentContent({
           {showDisputes ? (
             <section
               aria-labelledby="disputes-heading"
-              className="rounded-xl border border-border bg-surface p-6 sm:p-8"
+              className="rounded-xl border border-border bg-surface px-4 py-4 sm:px-5"
             >
               <div className="flex items-center gap-2">
                 <Flag className="size-4 text-muted-foreground" aria-hidden="true" />
@@ -597,7 +598,7 @@ async function ShipmentContent({
           ) : null}
 
           {canCancel ? (
-            <section className="rounded-xl border border-border bg-surface p-6 sm:p-8">
+            <section className="rounded-xl border border-border bg-surface px-4 py-4 sm:px-5">
               <h2 className="eyebrow text-muted-foreground">{t("delivery.common.cancel")}</h2>
               <p className="mt-2 text-sm leading-6 text-muted-foreground">
                 {t("delivery.buyer.cancelHint")}
@@ -627,9 +628,11 @@ async function ShipmentSkeleton() {
   return (
     <div>
       <div role="status" aria-label={t("common.loading")}>
-        <Skeleton className="h-3 w-24" />
-        <Skeleton className="mt-4 h-10 w-80 max-w-full" />
-        <div className="mt-6 grid gap-6 xl:grid-cols-[1.15fr_0.85fr]">
+        <div className="mb-5">
+          <Skeleton className="h-7 w-56" />
+          <Skeleton className="mt-2 h-3.5 w-80 max-w-full" />
+        </div>
+        <div className="grid gap-3 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]">
           <Skeleton className="h-72 w-full rounded-xl" />
           <Skeleton className="h-72 w-full rounded-xl" />
         </div>

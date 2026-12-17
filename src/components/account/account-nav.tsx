@@ -35,9 +35,12 @@ interface AccountNavItem {
   bottomBar?: boolean;
 }
 
-/** One row, so the rail, the phone bar and the role links all look the same. */
+/** One row, so the rail, the phone bar and the role links all look the same.
+ *
+ *  The shape is the seller studio's rail item: a roomy rounded target, a hairline ring in the accent
+ *  colour when it is the destination you are standing in, and a bar of that colour down its edge. */
 export const ACCOUNT_NAV_ITEM_CLASS =
-  "inline-flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none";
+  "relative flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-medium transition-colors duration-200 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none";
 
 /**
  * One list, two shapes: a vertical rail inside the desktop sidebar and a fixed bar above
@@ -127,11 +130,20 @@ export function AccountNav({
             className={cn(
               ACCOUNT_NAV_ITEM_CLASS,
               active
-                ? "bg-accent-soft text-accent"
+                ? "bg-accent-soft text-foreground shadow-[inset_0_0_0_1px_color-mix(in_oklab,var(--accent)_32%,transparent)]"
                 : "text-muted-foreground hover:bg-surface-muted hover:text-foreground",
             )}
           >
-            <Icon className="size-4 shrink-0" aria-hidden="true" />
+            {active ? (
+              <span
+                aria-hidden="true"
+                className="absolute inset-y-2 start-0 w-[3px] rounded-full bg-accent"
+              />
+            ) : null}
+            <Icon
+              className={cn("size-4.5 shrink-0", active ? "text-accent" : "opacity-80")}
+              aria-hidden="true"
+            />
             <span className="min-w-0 truncate">{t(item.labelKey)}</span>
             {badge > 0 ? (
               <span className="ms-auto rounded-full bg-accent px-1.5 py-0.5 font-mono text-[0.625rem] leading-none text-accent-foreground tabular-nums">

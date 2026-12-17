@@ -69,7 +69,7 @@ export function WishlistBoard() {
               >
                 {item.name}
               </Link>
-              <p className="mt-1 text-sm text-muted-foreground tabular-nums">
+              <p className="mt-1 font-mono text-sm font-medium tabular-nums">
                 {formatMoney(item.priceCents, item.currency, locale)}
               </p>
               <div className="mt-3 flex flex-wrap items-center gap-2">

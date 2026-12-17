@@ -4,6 +4,7 @@ import Link from "next/link";
 import { ArrowLeft, ArrowRight, Bell } from "lucide-react";
 import { z } from "zod";
 
+import { AccountPageHead } from "@/components/account/account-page-head";
 import {
   getAccountNotification,
   markAccountNotificationRead,
@@ -67,38 +68,33 @@ export default async function AccountNotificationDetailPage({
     <div>
       <Link
         href="/account/notifications"
-        className="inline-flex min-h-9 items-center gap-1.5 rounded-md text-xs font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+        className="inline-flex items-center gap-1.5 rounded-sm text-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none"
       >
-        <ArrowLeft className="size-3.5" aria-hidden="true" />
+        <ArrowLeft className="size-4" aria-hidden="true" />
         {t("account.notifications.back")}
       </Link>
 
-      <header className="mt-4 border-b border-border pb-6">
-        <p className="eyebrow text-muted-foreground">{t("account.notifications.eyebrow")}</p>
-        <div className="mt-3 flex flex-wrap items-center gap-2">
-          <span
-            aria-hidden="true"
-            className="grid size-9 shrink-0 place-items-center rounded-lg bg-accent-soft text-accent"
-          >
-            <Bell className="size-4" />
-          </span>
-          <h1 className="min-w-0 font-display text-2xl leading-none font-medium tracking-[-0.04em] sm:text-3xl">
-            {message.title}
-          </h1>
-        </div>
-        <p className="mt-3 max-w-xl text-sm leading-6 text-muted-foreground">
-          {message.body ?? t("account.notifications.genericBody")}
-        </p>
-        <p className="mt-3 text-xs text-muted-foreground tabular-nums">
-          {t("account.notifications.receivedAt", {
+      <div className="mt-4">
+        <AccountPageHead
+          title={message.title}
+          description={message.body ?? t("account.notifications.genericBody")}
+          note={t("account.notifications.receivedAt", {
             date: formatDate(row.createdAt),
             time: formatTime(row.createdAt),
           })}
-        </p>
-      </header>
+          action={
+            <span
+              aria-hidden="true"
+              className="grid size-9 shrink-0 place-items-center rounded-xl bg-accent-soft text-accent"
+            >
+              <Bell className="size-4" />
+            </span>
+          }
+        />
+      </div>
 
       {links.orderNumber || links.shipmentNumber ? (
-        <div className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-2">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           {links.orderNumber ? (
             <Link
               href={`/orders/${links.orderNumber}`}

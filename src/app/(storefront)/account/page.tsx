@@ -13,8 +13,10 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { unstable_rethrow } from "next/navigation";
-import { Suspense, type ReactNode } from "react";
+import { Suspense } from "react";
 
+import { AccountPanel } from "@/components/account/account-panel";
+import { AccountPageHead } from "@/components/account/account-page-head";
 import { ShipmentStatusBadge } from "@/components/delivery/shipment-status-badge";
 import { StatTile } from "@/components/account/stat-tile";
 import { WishlistStatTile, WishlistSummary } from "@/components/account/wishlist-summary";
@@ -148,51 +150,54 @@ async function Dashboard({
   const denied = searchParamValue(params.denied);
   const passwordChanged = searchParamValue(params.password) === "changed";
 
+  const hasNotice =
+    verified ||
+    passwordChanged ||
+    verification === "sent" ||
+    verification === "slow-down" ||
+    verification === "invalid" ||
+    Boolean(denied && DENIED_NOTICE_KEYS[denied]);
+
   return (
     <div>
-      <section className="border-b border-border pb-6">
-        <p className="eyebrow text-muted-foreground">{t("account.eyebrow")}</p>
-        <div className="mt-3 flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
-          <div className="min-w-0">
-            <h1 className="font-display text-3xl leading-none font-medium tracking-[-0.04em] text-balance sm:text-4xl">
-              {t("account.greeting", { name: firstName })}
-            </h1>
-            <p className="mt-3 max-w-xl text-sm leading-6 text-muted-foreground">
-              {studio ? t("account.subtitleWithStudio") : t("account.subtitle")}
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
+      <AccountPageHead
+        title={t("account.greeting", { name: firstName })}
+        description={studio ? t("account.subtitleWithStudio") : t("account.subtitle")}
+        action={
+          <>
             <Button asChild variant="secondary" size="sm">
               <Link href="/products">{t("common.browseCatalog")}</Link>
             </Button>
             <Button asChild size="sm">
               <Link href="/cart">{t("account.openYourCart")}</Link>
             </Button>
-          </div>
-        </div>
-      </section>
+          </>
+        }
+      />
 
-      <div className="mt-6 space-y-3">
-        {verified ? <Notice tone="success">{t("account.noticeVerifiedEmail")}</Notice> : null}
-        {passwordChanged ? (
-          <Notice tone="success">{t("account.settings.passwordChangedNotice")}</Notice>
-        ) : null}
-        {verification === "sent" ? (
-          <Notice tone="success">{t("account.noticeEmailSent")}</Notice>
-        ) : null}
-        {verification === "slow-down" ? (
-          <Notice tone="warning">{t("account.noticeTooManyEmails")}</Notice>
-        ) : null}
-        {verification === "invalid" ? (
-          <Notice tone="warning">{t("account.noticeLinkInvalid")}</Notice>
-        ) : null}
-        {denied && DENIED_NOTICE_KEYS[denied] ? (
-          <Notice tone="warning">{t(DENIED_NOTICE_KEYS[denied])}</Notice>
-        ) : null}
-      </div>
+      {hasNotice ? (
+        <div className="mb-4 space-y-3">
+          {verified ? <Notice tone="success">{t("account.noticeVerifiedEmail")}</Notice> : null}
+          {passwordChanged ? (
+            <Notice tone="success">{t("account.settings.passwordChangedNotice")}</Notice>
+          ) : null}
+          {verification === "sent" ? (
+            <Notice tone="success">{t("account.noticeEmailSent")}</Notice>
+          ) : null}
+          {verification === "slow-down" ? (
+            <Notice tone="warning">{t("account.noticeTooManyEmails")}</Notice>
+          ) : null}
+          {verification === "invalid" ? (
+            <Notice tone="warning">{t("account.noticeLinkInvalid")}</Notice>
+          ) : null}
+          {denied && DENIED_NOTICE_KEYS[denied] ? (
+            <Notice tone="warning">{t(DENIED_NOTICE_KEYS[denied])}</Notice>
+          ) : null}
+        </div>
+      ) : null}
 
       {isBuyer ? (
-        <dl className="mt-8 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
           <StatTile
             href="/account/orders"
             icon={PackageSearch}
@@ -222,11 +227,11 @@ async function Dashboard({
             unavailableLabel={t("account.statUnavailable")}
           />
           <WishlistStatTile />
-        </dl>
+        </div>
       ) : null}
 
-      <div className="mt-8 grid items-start gap-6 lg:grid-cols-[1.35fr_1fr] lg:gap-8">
-        <div className="space-y-6">
+      <div className="mt-3 grid items-start gap-3 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
+        <div className="flex min-w-0 flex-col gap-3">
           {isBuyer ? (
             <ActiveDeliveryPanel
               shipments={openShipments}
@@ -237,47 +242,43 @@ async function Dashboard({
           ) : null}
 
           {isBuyer ? (
-            <section
-              aria-labelledby="account-recent-orders"
-              className="overflow-hidden rounded-xl border border-border bg-surface"
+            <AccountPanel
+              id="account-recent-orders"
+              title={t("account.recentOrdersHeading")}
+              bodyClassName="p-0"
+              action={
+                <Link
+                  href="/account/orders"
+                  className="rounded-sm text-xs font-medium text-muted-foreground underline-offset-4 transition-colors hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                >
+                  {t("account.viewAllOrders")}
+                </Link>
+              }
             >
-              <PanelHeader
-                id="account-recent-orders"
-                title={t("account.recentOrdersHeading")}
-                action={
-                  <Button asChild variant="ghost" size="sm">
-                    <Link href="/account/orders">
-                      {t("account.viewAllOrders")}
-                      <ArrowRight className="size-4" aria-hidden="true" />
-                    </Link>
-                  </Button>
-                }
-              />
-
               {ordersResult.ok ? (
                 recentOrders.length > 0 ? (
-                  <ul className="divide-y divide-border border-t border-border">
+                  <ul className="divide-y divide-border">
                     {recentOrders.map((order) => (
                       <li key={order.orderNumber}>
                         <Link
                           href={`/orders/${order.orderNumber}`}
-                          className="flex flex-wrap items-center gap-x-6 gap-y-2 px-5 py-4 transition-colors hover:bg-surface-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-surface focus-visible:outline-none"
+                          className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3.5 transition-colors hover:bg-surface-muted/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset sm:px-5"
                         >
                           <div className="min-w-0 flex-1">
                             <div className="flex flex-wrap items-center gap-2">
-                              <p className="text-sm font-medium tabular-nums">
+                              <p className="font-mono text-xs font-medium tabular-nums">
                                 {order.orderNumber}
                               </p>
                               <Badge tone={ORDER_STATUS_TONES[order.status]}>
                                 {t(ORDER_STATUS_LABEL_KEYS[order.status])}
                               </Badge>
                             </div>
-                            <p className="mt-1 truncate text-xs text-muted-foreground">
+                            <p className="mt-1 truncate text-[0.6875rem] text-muted-foreground">
                               {formatDate(order.placedAt)} ·{" "}
                               {order.vendorNames.slice(0, 2).join(", ")}
                             </p>
                           </div>
-                          <p className="text-sm font-medium tabular-nums">
+                          <p className="font-mono text-sm font-medium tabular-nums">
                             {formatMoney(order.totalCents, order.currency)}
                           </p>
                         </Link>
@@ -285,7 +286,7 @@ async function Dashboard({
                     ))}
                   </ul>
                 ) : (
-                  <div className="border-t border-border px-5 py-5">
+                  <div className="px-4 py-5 sm:px-5">
                     <EmptyState
                       className="border-none bg-transparent px-0 py-2"
                       icon={<PackageSearch className="size-5" aria-hidden="true" />}
@@ -301,16 +302,11 @@ async function Dashboard({
               ) : (
                 <UnavailableRow label={t("account.panelUnavailable")} />
               )}
-            </section>
+            </AccountPanel>
           ) : null}
 
-          <section
-            aria-labelledby="account-health"
-            className="overflow-hidden rounded-xl border border-border bg-surface"
-          >
-            <PanelHeader id="account-health" title={t("account.healthHeading")} />
-
-            <dl className="space-y-3 border-t border-border px-5 py-4 text-sm">
+          <AccountPanel id="account-health" title={t("account.healthHeading")}>
+            <dl className="space-y-3 text-sm">
               <div className="flex items-baseline justify-between gap-4">
                 <dt className="text-muted-foreground">{t("account.emailStatusLabel")}</dt>
                 <dd className="text-right font-medium">
@@ -330,7 +326,7 @@ async function Dashboard({
             </dl>
 
             {!profile.emailVerifiedAt ? (
-              <div className="space-y-3 border-t border-border px-5 py-4">
+              <div className="mt-4 space-y-3 border-t border-border pt-4">
                 <Notice tone="warning">{t("account.unverifiedNotice")}</Notice>
                 {/* Sending the verification mail is a setting, so it lives in settings. */}
                 <Button asChild variant="secondary" size="sm" className="w-fit">
@@ -338,25 +334,21 @@ async function Dashboard({
                 </Button>
               </div>
             ) : null}
-          </section>
+          </AccountPanel>
         </div>
 
-        <div className="space-y-6">
+        <div className="flex min-w-0 flex-col gap-3">
           {isBuyer ? (
-            <section
-              aria-labelledby="account-cart"
-              className="overflow-hidden rounded-xl border border-border bg-surface"
-            >
-              <PanelHeader id="account-cart" title={t("account.cartHeading")} icon={ShoppingCart} />
+            <AccountPanel id="account-cart" title={t("account.cartHeading")} icon={ShoppingCart}>
               {cartResult.ok && cart ? (
                 cart.itemCount > 0 ? (
-                  <div className="space-y-2 border-t border-border px-5 py-4">
+                  <div className="space-y-2">
                     <p className="text-sm text-muted-foreground">
                       {t("account.cartItems", { count: cart.itemCount })}
                     </p>
                     <p className="flex items-baseline justify-between gap-4 text-sm">
                       <span className="text-muted-foreground">{t("common.subtotal")}</span>
-                      <span className="font-medium tabular-nums">
+                      <span className="font-mono font-medium tabular-nums">
                         {formatMoney(cart.subtotalCents, cart.currency)}
                       </span>
                     </p>
@@ -365,11 +357,11 @@ async function Dashboard({
                     </Button>
                   </div>
                 ) : (
-                  <div className="border-t border-border px-5 py-4">
+                  <div className="space-y-3">
                     <p className="text-sm leading-6 text-muted-foreground">
                       {t("account.cartEmpty")}
                     </p>
-                    <Button asChild variant="secondary" size="sm" className="mt-3 w-fit">
+                    <Button asChild variant="secondary" size="sm" className="w-fit">
                       <Link href="/products">{t("common.browseCatalog")}</Link>
                     </Button>
                   </div>
@@ -377,47 +369,38 @@ async function Dashboard({
               ) : (
                 <UnavailableRow label={t("account.panelUnavailable")} />
               )}
-            </section>
+            </AccountPanel>
           ) : null}
 
           {isBuyer ? (
-            <section
-              aria-labelledby="account-wishlist"
-              className="overflow-hidden rounded-xl border border-border bg-surface"
-            >
-              <PanelHeader id="account-wishlist" title={t("account.wishlistHeading")} />
-              <div className="border-t border-border px-5 py-4">
-                <WishlistSummary />
-              </div>
-            </section>
+            <AccountPanel id="account-wishlist" title={t("account.wishlistHeading")}>
+              <WishlistSummary />
+            </AccountPanel>
           ) : null}
 
           {isBuyer ? (
-            <section
-              aria-labelledby="account-latest-updates"
-              className="overflow-hidden rounded-xl border border-border bg-surface"
+            <AccountPanel
+              id="account-latest-updates"
+              title={t("account.notificationsHeading")}
+              icon={Bell}
+              bodyClassName="p-0"
+              action={
+                <Link
+                  href="/account/notifications"
+                  className="rounded-sm text-xs font-medium text-muted-foreground underline-offset-4 transition-colors hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                >
+                  {t("common.viewAll")}
+                </Link>
+              }
             >
-              <PanelHeader
-                id="account-latest-updates"
-                title={t("account.notificationsHeading")}
-                icon={Bell}
-                action={
-                  <Button asChild variant="ghost" size="sm">
-                    <Link href="/account/notifications">
-                      {t("common.viewAll")}
-                      <ArrowRight className="size-4" aria-hidden="true" />
-                    </Link>
-                  </Button>
-                }
-              />
               {notificationsResult.ok ? (
                 notifications.length > 0 ? (
-                  <ul className="divide-y divide-border border-t border-border">
+                  <ul className="divide-y divide-border">
                     {notifications.map((notification) => (
                       <li key={notification.id}>
                         <Link
                           href={`/account/notifications/${notification.id}`}
-                          className="flex items-start gap-3 px-5 py-3 transition-colors hover:bg-surface-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-surface focus-visible:outline-none"
+                          className="flex items-start gap-3 px-4 py-3 transition-colors hover:bg-surface-muted/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset sm:px-5"
                         >
                           <span
                             aria-hidden="true"
@@ -435,7 +418,7 @@ async function Dashboard({
                                 ).title
                               }
                             </span>
-                            <span className="mt-0.5 block text-xs text-muted-foreground">
+                            <span className="mt-0.5 block text-[0.6875rem] text-muted-foreground">
                               {formatDate(notification.createdAt)}
                             </span>
                           </span>
@@ -444,23 +427,19 @@ async function Dashboard({
                     ))}
                   </ul>
                 ) : (
-                  <p className="border-t border-border px-5 py-4 text-sm leading-6 text-muted-foreground">
+                  <p className="px-4 py-4 text-sm leading-6 text-muted-foreground sm:px-5">
                     {t("account.notificationsEmpty")}
                   </p>
                 )
               ) : (
                 <UnavailableRow label={t("account.panelUnavailable")} />
               )}
-            </section>
+            </AccountPanel>
           ) : null}
 
           {studio ? (
-            <section
-              aria-labelledby="account-workspace"
-              className="overflow-hidden rounded-xl border border-border bg-surface"
-            >
-              <PanelHeader id="account-workspace" title={t("account.studioHeading")} icon={Store} />
-              <div className="space-y-3 border-t border-border px-5 py-4">
+            <AccountPanel id="account-workspace" title={t("account.studioHeading")} icon={Store}>
+              <div className="space-y-3">
                 <div className="flex flex-wrap items-center gap-2">
                   <p className="text-sm font-medium">{studio.name}</p>
                   <VendorStatusBadge status={studio.status} />
@@ -470,37 +449,12 @@ async function Dashboard({
                   <Link href="/vendor">{t("account.openStudioWorkspace")}</Link>
                 </Button>
               </div>
-            </section>
+            </AccountPanel>
           ) : null}
         </div>
       </div>
 
-      <section
-        aria-labelledby="account-quick-links"
-        className="mt-6 overflow-hidden rounded-xl border border-border bg-surface lg:mt-8"
-      >
-        <PanelHeader id="account-quick-links" title={t("account.quickActionsHeading")} />
-        <div className="grid grid-cols-2 gap-2 border-t border-border p-4 sm:grid-cols-3 lg:grid-cols-6">
-          <QuickAction href="/account/orders" icon={PackageSearch} label={t("account.myOrders")} />
-          <QuickAction
-            href="/account/deliveries"
-            icon={Truck}
-            label={t("account.shell.deliveries")}
-          />
-          <QuickAction href="/account/wishlist" icon={Heart} label={t("account.shell.wishlist")} />
-          <QuickAction
-            href="/account/notifications"
-            icon={Bell}
-            label={t("account.shell.notifications")}
-          />
-          <QuickAction
-            href="/account/settings"
-            icon={Settings}
-            label={t("account.shell.settings")}
-          />
-          <QuickAction href="/legal" icon={Scale} label={t("account.shell.legal")} />
-        </div>
-      </section>
+      {await QuickActionsPanel()}
     </div>
   );
 }
@@ -513,58 +467,58 @@ function AccountMissing({ message }: { message: string }) {
   );
 }
 
-function PanelHeader({
-  id,
-  title,
-  icon: Icon,
-  action,
-}: {
-  id: string;
-  title: string;
-  icon?: LucideIcon;
-  action?: ReactNode;
-}) {
-  return (
-    <div className="flex min-h-14 flex-wrap items-center justify-between gap-3 px-5 py-3">
-      <h2
-        id={id}
-        className="flex items-center gap-2 text-[0.8125rem] font-semibold tracking-[-0.01em]"
-      >
-        {Icon ? <Icon className="size-4 text-muted-foreground" aria-hidden="true" /> : null}
-        {title}
-      </h2>
-      {action}
-    </div>
-  );
-}
-
 /** Shown where a number would be, when the read behind it did not come back. */
 function UnavailableRow({ label }: { label: string }) {
-  return (
-    <p className="border-t border-border px-5 py-4 text-sm leading-6 text-muted-foreground">
-      {label}
-    </p>
-  );
+  return <p className="px-4 py-4 text-sm leading-6 text-muted-foreground sm:px-5">{label}</p>;
 }
 
-/** One shortcut into a destination the buyer already owns. */
-function QuickAction({
-  href,
-  icon: Icon,
-  label,
-}: {
-  href: string;
-  icon: LucideIcon;
-  label: string;
-}) {
+/**
+ * The buyer's own version of the seller studio's desk strip: one panel, hairline-divided cells,
+ * each cell a way into a destination the buyer already owns.
+ */
+async function QuickActionsPanel() {
+  const { t } = await getServerI18n();
+
+  const cells: { href: string; icon: LucideIcon; label: string }[] = [
+    { href: "/account/orders", icon: PackageSearch, label: t("account.myOrders") },
+    { href: "/account/deliveries", icon: Truck, label: t("account.shell.deliveries") },
+    { href: "/account/wishlist", icon: Heart, label: t("account.shell.wishlist") },
+    { href: "/account/notifications", icon: Bell, label: t("account.shell.notifications") },
+    { href: "/account/settings", icon: Settings, label: t("account.shell.settings") },
+    { href: "/legal", icon: Scale, label: t("account.shell.legal") },
+  ];
+
   return (
-    <Link
-      href={href}
-      className="flex min-h-16 flex-col justify-between gap-2 rounded-lg border border-border px-3 py-2.5 transition-colors hover:border-border-strong hover:bg-surface-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-surface focus-visible:outline-none"
+    <section
+      aria-labelledby="account-quick-links"
+      className="mt-3 overflow-hidden rounded-xl border border-border bg-surface"
     >
-      <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-      <span className="min-w-0 text-xs font-medium">{label}</span>
-    </Link>
+      <header className="flex items-center justify-between gap-3 border-b border-border px-4 py-2.5">
+        <h2 id="account-quick-links" className="eyebrow text-muted-foreground">
+          {t("account.quickActionsHeading")}
+        </h2>
+      </header>
+
+      <ul className="grid grid-cols-2 gap-px bg-border sm:grid-cols-3 lg:grid-cols-6">
+        {cells.map((cell) => {
+          const Icon = cell.icon;
+
+          return (
+            <li key={cell.href} className="bg-surface">
+              <Link
+                href={cell.href}
+                className="flex min-h-[5.5rem] flex-col gap-1.5 p-4 transition-colors hover:bg-surface-muted/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset"
+              >
+                <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                <span className="mt-auto text-[0.6875rem] leading-4 font-medium text-muted-foreground">
+                  {cell.label}
+                </span>
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }
 
@@ -583,40 +537,35 @@ function ActiveDeliveryPanel({
   const shipment = shipments[0];
 
   return (
-    <section
-      aria-labelledby="account-active-delivery"
-      className="overflow-hidden rounded-xl border border-border bg-surface"
+    <AccountPanel
+      id="account-active-delivery"
+      title={t("account.activeDeliveryHeading")}
+      icon={Truck}
+      action={
+        shipments.length > 1 ? (
+          <Badge tone="accent">
+            {t("account.activeDeliveryCount", { count: shipments.length })}
+          </Badge>
+        ) : null
+      }
     >
-      <PanelHeader
-        id="account-active-delivery"
-        title={t("account.activeDeliveryHeading")}
-        icon={Truck}
-        action={
-          shipments.length > 1 ? (
-            <Badge tone="accent">
-              {t("account.activeDeliveryCount", { count: shipments.length })}
-            </Badge>
-          ) : null
-        }
-      />
-
       {shipment ? (
         <Link
           href={`/account/deliveries/${shipment.id}`}
-          className="block border-t border-border px-5 py-4 transition-colors hover:bg-surface-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-surface focus-visible:outline-none"
+          className="block rounded-lg transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
         >
           <div className="flex flex-wrap items-center gap-2">
-            <p className="text-sm font-medium tabular-nums">{shipment.shipmentNumber}</p>
+            <p className="font-mono text-xs font-medium tabular-nums">{shipment.shipmentNumber}</p>
             <ShipmentStatusBadge status={shipment.status} t={t} />
           </div>
-          <p className="mt-1.5 text-xs leading-5 text-muted-foreground">
+          <p className="mt-1.5 text-[0.6875rem] leading-5 text-muted-foreground">
             {t("delivery.buyer.lineSummary", {
               vendor: shipment.vendor.name,
               order: shipment.order.orderNumber,
               date: formatDate(shipment.updatedAt),
             })}
           </p>
-          <p className="mt-1 text-xs text-muted-foreground">
+          <p className="mt-1 text-[0.6875rem] text-muted-foreground">
             {shipment.estimatedDeliveryAt
               ? t("account.expectedBy", { date: formatDate(shipment.estimatedDeliveryAt) })
               : t("delivery.buyer.noCourier")}
@@ -629,16 +578,16 @@ function ActiveDeliveryPanel({
       ) : unavailable ? (
         <UnavailableRow label={t("account.panelUnavailable")} />
       ) : (
-        <div className="border-t border-border px-5 py-5">
+        <div className="space-y-3">
           <p className="text-sm leading-6 text-muted-foreground">
             {hasAnyShipment ? t("account.noActiveDelivery") : t("account.noDeliveriesYet")}
           </p>
-          <Button asChild variant="secondary" size="sm" className="mt-3 w-fit">
+          <Button asChild variant="secondary" size="sm" className="w-fit">
             <Link href="/products">{t("common.browseCatalog")}</Link>
           </Button>
         </div>
       )}
-    </section>
+    </AccountPanel>
   );
 }
 
@@ -647,29 +596,27 @@ async function DashboardSkeleton() {
 
   return (
     <div role="status" aria-label={t("account.loadingAccount")}>
-      <div className="border-b border-border pb-6">
-        <Skeleton className="h-3 w-20" />
-        <Skeleton className="mt-4 h-10 w-72 max-w-full" />
-        <Skeleton className="mt-3 h-4 w-full max-w-lg" />
+      <div className="mb-5">
+        <Skeleton className="h-7 w-56" />
+        <Skeleton className="mt-2 h-3.5 w-80 max-w-full" />
       </div>
-      <div className="mt-8 grid grid-cols-2 gap-3 lg:grid-cols-5">
-        <Skeleton className="h-24 rounded-xl" />
-        <Skeleton className="h-24 rounded-xl" />
-        <Skeleton className="h-24 rounded-xl" />
-        <Skeleton className="h-24 rounded-xl" />
-        <Skeleton className="h-24 rounded-xl" />
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+        <Skeleton className="h-[6.5rem] w-full rounded-xl" />
+        <Skeleton className="h-[6.5rem] w-full rounded-xl" />
+        <Skeleton className="h-[6.5rem] w-full rounded-xl" />
+        <Skeleton className="h-[6.5rem] w-full rounded-xl" />
+        <Skeleton className="h-[6.5rem] w-full rounded-xl" />
       </div>
-      <div className="mt-8 grid items-start gap-6 lg:grid-cols-[1.35fr_1fr] lg:gap-8">
-        <div className="space-y-6">
-          <Skeleton className="h-40 rounded-xl" />
-          <Skeleton className="h-56 rounded-xl" />
-          <Skeleton className="h-44 rounded-xl" />
+      <div className="mt-3 grid items-start gap-3 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
+        <div className="flex flex-col gap-3">
+          <Skeleton className="h-40 w-full rounded-xl" />
+          <Skeleton className="h-56 w-full rounded-xl" />
+          <Skeleton className="h-44 w-full rounded-xl" />
         </div>
-        <div className="space-y-6">
-          <Skeleton className="h-32 rounded-xl" />
-          <Skeleton className="h-32 rounded-xl" />
-          <Skeleton className="h-44 rounded-xl" />
-          <Skeleton className="h-52 rounded-xl" />
+        <div className="flex flex-col gap-3">
+          <Skeleton className="h-32 w-full rounded-xl" />
+          <Skeleton className="h-32 w-full rounded-xl" />
+          <Skeleton className="h-44 w-full rounded-xl" />
         </div>
       </div>
       <span className="sr-only">{t("common.loading")}</span>

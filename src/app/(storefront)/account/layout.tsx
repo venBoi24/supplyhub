@@ -15,10 +15,12 @@ import { courierWorkspaceFor } from "@/server/auth/policies";
 import { requireActor } from "@/server/auth/guards";
 
 /**
- * The buyer account shell: a sticky rail and bottom bar on desktop, a toolbar and a fixed
- * five-target bar below `lg`, and the page content in one fluid column that never needs a
- * sideways scroll. Child pages render their own headings but never their own container, so
- * every destination lines up with the navigation.
+ * The buyer account shell: the same frame the seller studio is built from — a floating glass rail
+ * inset from the edge on desktop, a floating identity row on a phone, and the page content in one
+ * fluid column that never needs a sideways scroll.
+ *
+ * Child pages render their own headings but never their own container, so every destination lines
+ * up with the navigation.
  */
 export default async function AccountLayout({ children }: LayoutProps<"/account">) {
   const actor = await requireActor("/account");
@@ -46,12 +48,12 @@ export default async function AccountLayout({ children }: LayoutProps<"/account"
     <div className="account-bar-clearance flex min-h-full flex-col">
       <AccountViewScope />
 
-      <PageShell className="py-8 lg:py-10">
-        <AccountToolbar profile={profile} unreadCount={unreadCount} className="mb-6" />
+      <PageShell className="py-4 sm:py-6 lg:py-5">
+        <AccountToolbar profile={profile} unreadCount={unreadCount} className="mb-4 lg:mb-0" />
 
-        <div className="grid items-start gap-6 lg:grid-cols-[17rem_minmax(0,1fr)] lg:gap-10">
+        <div className="lg:flex lg:items-start lg:gap-1">
           <AccountSidebar profile={profile} unreadCount={unreadCount} />
-          <div className="min-w-0">
+          <div className="min-w-0 flex-1 lg:py-1">
             <Suspense fallback={<AccountColumnSkeleton />}>{children}</Suspense>
           </div>
         </div>
