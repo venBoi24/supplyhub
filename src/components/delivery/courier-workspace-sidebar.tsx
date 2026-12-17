@@ -133,6 +133,7 @@ export function CourierWorkspaceSidebar({
             <SignOutButton
               label={t("account.signOut")}
               pendingLabel={t("account.signingOut")}
+              errorLabel={t("account.signOutFailed")}
               variant="secondary"
               size="sm"
               className="text-foreground"

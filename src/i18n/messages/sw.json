@@ -327,7 +327,8 @@
       "detailsTitle": "Maelezo ya akaunti",
       "legalTitle": "Nyaraka za kisheria",
       "legalBody": "Kanuni za soko bali ni rasimu za kazi. Zimeorodheshwa hapa ili zikaguliwe kabla moja yoyote haijatumika."
-    }
+    },
+    "signOutFailed": "Sign out failed. Please try again."
   },
   "cart": {
     "cart": "Kikapu",
@@ -882,7 +883,8 @@
     "noticeSendFailed": "Hatuwezi kutuma nambari hiyo. Jaribu tena baadae.",
     "nothingToVerifyTitle": "Hakuna cha kuthibitisha.",
     "nothingToVerifyBody": "Hakuna kuingia kunakokusubiri katika kivinjari hiki. Anza tena na Google, au ingia kwa barua pepe na nenosiri lako.",
-    "useAnotherAccount": "Tumia akaunti nyingine"
+    "useAnotherAccount": "Tumia akaunti nyingine",
+    "noticeSessionExpired": "Your session ended after inactivity. Sign in again to continue."
   },
   "validation": {
     "emailInvalid": "Andika anuani sahihi ya barua pepe.",
@@ -4607,5 +4609,17 @@
     "statusPublished": "Imechapishwa",
     "publishedNoticeTitle": "Imechapishwa — inatumika kuanzia tarehe iliyotajwa",
     "publishedNoticeBody": "Nyaraka hii imekaguliwa na wakili wa kisheria aliye na sifa nchini Tanzania na imechapishwa na SupplyHub, na huongozi akaunti na miamala kuanzia tarehe yake ya kuanza kutumika. Toleo na alama ya maandishi vilivyo hapo juu vitambua maandishi hasa ambayo mtu alikubali."
+  },
+  "session": {
+    "warningTitle": "You have been inactive",
+    "warningBody": "You will be signed out in {seconds} seconds unless you continue.",
+    "expiredTitle": "You have been signed out",
+    "expiredBody": "Your session is no longer active. Sign in again to continue.",
+    "continue": "Continue session",
+    "continuing": "Continuing…",
+    "signOut": "Sign out now",
+    "signingOut": "Signing out…",
+    "continueError": "We could not confirm your session. Please try again.",
+    "signOutError": "We could not sign you out. Please try again."
   }
 }

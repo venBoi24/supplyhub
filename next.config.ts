@@ -86,6 +86,33 @@ const CAMERA_ROUTES = [
   "/vendor/onboarding/verification/selfie",
 ];
 
+/**
+ * Pages that must never be stored by a shared or browser cache, or restored from a back/forward
+ * cache after the session has ended. Everything reached through a session belongs here: the
+ * customer account, seller studio, admin, courier workspace, checkout and order history, plus the
+ * sign-in and recovery pages whose forms carry one-time codes or tokens.
+ */
+const PRIVATE_ROUTES = [
+  "/account/:path*",
+  "/vendor/:path*",
+  "/admin/:path*",
+  "/courier/:path*",
+  "/checkout/:path*",
+  "/orders/:path*",
+  "/sign-in/:path*",
+  "/sign-up/:path*",
+  "/forgot-password/:path*",
+  "/reset-password/:path*",
+  "/verify-email/:path*",
+  "/verify-sign-in/:path*",
+];
+
+const PRIVATE_HEADERS = [
+  { key: "Cache-Control", value: "private, no-store, max-age=0, must-revalidate" },
+  { key: "Pragma", value: "no-cache" },
+  { key: "Expires", value: "0" },
+];
+
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   cacheComponents: true,
@@ -127,6 +154,10 @@ const nextConfig: NextConfig = {
           { key: "Content-Type", value: "application/javascript; charset=utf-8" },
         ],
       },
+      ...PRIVATE_ROUTES.map((source) => ({
+        source,
+        headers: PRIVATE_HEADERS,
+      })),
     ];
   },
 };

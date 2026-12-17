@@ -1,20 +1,24 @@
 import "server-only";
 
+import { createHash } from "node:crypto";
+
 import NextAuth from "next-auth";
 import Credentials from "next-auth/providers/credentials";
 import { z } from "zod";
 
 import { emailField } from "@/features/identity/validation";
+import { authSessionClientTiming } from "@/features/auth/session-policy";
 import { getServerEnv } from "@/lib/config/env";
 import { logger } from "@/lib/logging/logger";
 import { safeNextPath } from "@/lib/security/safe-redirect";
 import { normalizeGoogleProfile, resolveSocialSignIn } from "@/server/auth/oauth-accounts";
 import { createSocialProviders, GOOGLE_PROVIDER_ID } from "@/server/auth/providers";
 import {
-  findPendingOtpId,
-  getSignInOtpState,
-  issueSignInOtp,
-} from "@/server/auth/sign-in-otp";
+  adoptLegacyAuthSession,
+  createAuthSession,
+  validateAuthSession,
+} from "@/server/auth/auth-sessions";
+import { findPendingOtpId, getSignInOtpState, issueSignInOtp } from "@/server/auth/sign-in-otp";
 import { readSignUpIntent } from "@/server/auth/sign-up-intent";
 import { AUTH_RATE_LIMITS } from "@/server/security/auth-rate-limits";
 import { getClientAddress, consumeRateLimit } from "@/server/security/rate-limit";
@@ -24,6 +28,30 @@ import { verifyPassword } from "./password";
 
 const DUMMY_PASSWORD_HASH =
   "$argon2id$v=19$m=19456,t=2,p=1$bPz++my3B+V51cll/U9LAQ$AAQCk0445FXvokrvdYPifa7RlE+Dm3UaaCs1AIK69SU";
+
+/** Stable UUID for a legacy sid-less JWT, derived from immutable claims inside the token. */
+export function legacySessionId(userId: string, token: unknown): string {
+  const record = token as Record<string, unknown>;
+  const digest = createHash("sha256")
+    .update(
+      [
+        "supplyhub-legacy-session",
+        userId,
+        typeof record.email === "string" ? record.email : "",
+        typeof record.iat === "number" ? String(record.iat) : "",
+        typeof record.jti === "string" ? record.jti : "",
+      ].join(":"),
+    )
+    .digest("hex")
+    .slice(0, 32);
+  return [
+    digest.slice(0, 8),
+    digest.slice(8, 12),
+    digest.slice(12, 16),
+    digest.slice(16, 20),
+    digest.slice(20, 32),
+  ].join("-");
+}
 
 const credentialsSchema = z.object({
   email: emailField,
@@ -127,10 +155,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       try {
         // Consumed here so the hint cannot be replayed on a later login.
         const intent = await readSignUpIntent();
-        const resolution = await resolveSocialSignIn(
-          normalized.profile,
-          intent?.role ?? null,
-        );
+        const resolution = await resolveSocialSignIn(normalized.profile, intent?.role ?? null);
         const issued = await issueSignInOtp({
           userId: resolution.userId,
           provider: normalized.profile.provider,
@@ -199,6 +224,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       const account = await getDatabase().user.findUnique({
         where: { id: token.sub },
         select: {
+          id: true,
           name: true,
           email: true,
           role: true,
@@ -216,6 +242,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         return null;
       }
 
+      let socialJustVerified = false;
       if (token.socialProvider) {
         token.name = account.name;
         token.email = account.email;
@@ -224,10 +251,49 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         // session unusable even if a page forgets to ask.
         if (!token.otpVerifiedAt && token.otpId) {
           const state = await getSignInOtpState(token.otpId);
-          if (state.state === "verified") token.otpVerifiedAt = state.verifiedAt.getTime();
+          if (state.state === "verified") {
+            token.otpVerifiedAt = state.verifiedAt.getTime();
+            socialJustVerified = true;
+          }
         }
       }
 
+      const pending = Boolean(token.socialProvider) && !token.otpVerifiedAt;
+      let sessionId = typeof token.sid === "string" && token.sid ? token.sid : null;
+
+      // A new sign-in always gets a fresh row. A pre-migration cookie without `sid` is adopted
+      // once under a stable derived id, so repeated reads share one row and revoking it ends that
+      // token for good.
+      if (user) {
+        const created = await createAuthSession({
+          userId: account.id,
+          sessionVersion: account.sessionVersion,
+        });
+        sessionId = created.id;
+        token.sid = sessionId;
+      } else if (!sessionId) {
+        const adopted = await adoptLegacyAuthSession({
+          id: legacySessionId(account.id, token),
+          userId: account.id,
+          sessionVersion: account.sessionVersion,
+        });
+        sessionId = adopted.id;
+        token.sid = sessionId;
+      }
+
+      const validation = await validateAuthSession({
+        sessionId,
+        userId: account.id,
+        sessionVersion: account.sessionVersion,
+        pending,
+        activate: socialJustVerified,
+      });
+
+      if (!validation.valid) {
+        return null;
+      }
+
+      token.sessionIdleExpiresAt = validation.session.idleExpiresAt.getTime();
       token.sessionVersion = account.sessionVersion;
       token.role = account.role;
       token.status = account.status;
@@ -248,6 +314,20 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       // A social session is real but incomplete: it exists so /verify-sign-in can name
       // the account it is waiting on, and nothing else.
       session.user.signInPending = Boolean(token.socialProvider) && !token.otpVerifiedAt;
+
+      Object.defineProperty(session, "sessionId", {
+        value: token.sid ?? null,
+        enumerable: false,
+        configurable: true,
+      });
+      Object.defineProperty(session, "sessionTiming", {
+        value:
+          typeof token.sessionIdleExpiresAt === "number"
+            ? authSessionClientTiming(new Date(token.sessionIdleExpiresAt), Date.now())
+            : null,
+        enumerable: false,
+        configurable: true,
+      });
 
       return session;
     },

@@ -75,6 +75,7 @@ export async function CourierApplicationShell({ children }: { children: ReactNod
                   <SignOutButton
                     label={t("account.signOut")}
                     pendingLabel={t("account.signingOut")}
+                    errorLabel={t("account.signOutFailed")}
                     variant="secondary"
                     size="sm"
                     className="text-foreground"

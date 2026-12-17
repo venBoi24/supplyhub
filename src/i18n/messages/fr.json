@@ -327,7 +327,8 @@
       "detailsTitle": "Détails du compte",
       "legalTitle": "Documents juridiques",
       "legalBody": "Les règles de la place de marché restent des projets de travail. Elles sont listées ici pour relecture avant d'avoir un quelconque effet."
-    }
+    },
+    "signOutFailed": "Sign out failed. Please try again."
   },
   "cart": {
     "cart": "Panier",
@@ -882,7 +883,8 @@
     "noticeSendFailed": "Nous n’avons pas pu envoyer ce code. Réessayez dans un instant.",
     "nothingToVerifyTitle": "Rien à confirmer.",
     "nothingToVerifyBody": "Aucune connexion n’attend ce navigateur. Recommencez avec Google, ou connectez-vous avec votre e-mail et votre mot de passe.",
-    "useAnotherAccount": "Utiliser un autre compte"
+    "useAnotherAccount": "Utiliser un autre compte",
+    "noticeSessionExpired": "Your session ended after inactivity. Sign in again to continue."
   },
   "validation": {
     "emailInvalid": "Saisissez une adresse e-mail valide.",
@@ -4607,5 +4609,17 @@
     "statusPublished": "Publié",
     "publishedNoticeTitle": "Publié — en vigueur à compter de la date indiquée",
     "publishedNoticeBody": "Ce document a été relu par un conseil juridique tanzanien qualifié et publié par SupplyHub ; il régit les comptes et les transactions à compter de sa date d'entrée en vigueur. La version et l'empreinte ci-dessus identifient le texte exact accepté par la personne."
+  },
+  "session": {
+    "warningTitle": "You have been inactive",
+    "warningBody": "You will be signed out in {seconds} seconds unless you continue.",
+    "expiredTitle": "You have been signed out",
+    "expiredBody": "Your session is no longer active. Sign in again to continue.",
+    "continue": "Continue session",
+    "continuing": "Continuing…",
+    "signOut": "Sign out now",
+    "signingOut": "Signing out…",
+    "continueError": "We could not confirm your session. Please try again.",
+    "signOutError": "We could not sign you out. Please try again."
   }
 }

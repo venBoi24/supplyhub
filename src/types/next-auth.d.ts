@@ -1,5 +1,6 @@
 import type { DefaultSession } from "next-auth";
 
+import type { AuthSessionClientTiming } from "@/features/auth/session-policy";
 import type {
   UserRole,
   UserStatus,
@@ -9,6 +10,12 @@ import type {
 
 declare module "next-auth" {
   interface Session {
+    /**
+     * Server-only handles attached non-enumerably by the session callback. They never appear in
+     * `/api/auth/session` JSON, but server code can revoke the exact row behind this cookie.
+     */
+    readonly sessionId?: string | null;
+    readonly sessionTiming?: AuthSessionClientTiming | null;
     user: {
       id: string;
       role: UserRole;
@@ -31,6 +38,8 @@ declare module "next-auth" {
 // token reads inside the callbacks lose their types.
 declare module "@auth/core/jwt" {
   interface JWT {
+    sid?: string;
+    sessionIdleExpiresAt?: number;
     sessionVersion?: number;
     role?: UserRole;
     status?: UserStatus;
@@ -45,6 +54,8 @@ declare module "@auth/core/jwt" {
 
 declare module "next-auth/jwt" {
   interface JWT {
+    sid?: string;
+    sessionIdleExpiresAt?: number;
     sessionVersion?: number;
     role?: UserRole;
     status?: UserStatus;

@@ -2,16 +2,18 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { router, fetchMock } = vi.hoisted(() => ({
-  router: { replace: vi.fn(), push: vi.fn(), refresh: vi.fn() },
+const { navigateDocument, fetchMock } = vi.hoisted(() => ({
+  navigateDocument: vi.fn(),
   fetchMock: vi.fn(),
 }));
 
-// The client router is what the hook moves after the session ends, and the only request a sign-out
-// makes is the one that deletes the cookie.
+vi.mock("@/components/auth/navigate-document", () => ({
+  navigateDocument,
+  reloadDocument: vi.fn(),
+}));
 vi.mock("next/navigation", () => ({
   usePathname: () => "/account",
-  useRouter: () => router,
+  useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }),
 }));
 
 import { SignOutMenuItem } from "@/components/auth/sign-out-menu-item";
@@ -41,13 +43,22 @@ function submitCount(form: HTMLFormElement) {
   return () => events;
 }
 
-/** The reply the route gives a fetch that asked not to follow it. */
+function jsonResponse(body: unknown, status = 200): Response {
+  return {
+    type: "basic",
+    ok: status >= 200 && status < 300,
+    status,
+    json: async () => body,
+  } as unknown as Response;
+}
+
+/** The verifiable answer the route gives a hydrated caller. */
 function endedSession() {
-  return { type: "opaqueredirect", ok: false, status: 0 } as Response;
+  return jsonResponse({ ok: true, redirectTo: "/" });
 }
 
 beforeEach(() => {
-  router.replace.mockReset();
+  navigateDocument.mockReset();
   fetchMock.mockReset();
   fetchMock.mockResolvedValue(endedSession());
   vi.stubGlobal("fetch", fetchMock);
@@ -59,7 +70,9 @@ describe("SignOutMenuItem", () => {
       <DropdownMenu defaultOpen>
         <DropdownMenuTrigger>Menu</DropdownMenuTrigger>
         <DropdownMenuContent>
-          <SignOutMenuItem pendingLabel="Signing out…">Sign out</SignOutMenuItem>
+          <SignOutMenuItem pendingLabel="Signing out…" errorLabel="Sign out failed">
+            Sign out
+          </SignOutMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>,
     );
@@ -77,14 +90,12 @@ describe("SignOutMenuItem", () => {
   it("is a plain POST form first, so a device that never hydrated can still sign out", () => {
     const { form } = renderRow();
 
-    // Not a React action: a function action leaves a `javascript:throw` placeholder on the form, which
-    // is exactly nothing for a browser that has no hydration. A real action URL signs out either way.
     expect(form.getAttribute("method")).toBe("post");
     expect(form.getAttribute("action")).toBe(ENDPOINT);
     expect(form.querySelector('input[name="next"]')).not.toBeNull();
   });
 
-  it("ends the session once and moves the page when the row is selected", async () => {
+  it("ends the session once and replaces the document when the row is selected", async () => {
     const { item, form } = renderRow();
     const submits = submitCount(form);
 
@@ -99,11 +110,10 @@ describe("SignOutMenuItem", () => {
     expect(init.redirect).toBe("manual");
     expect(init.cache).toBe("no-store");
     expect(init.credentials).toBe("same-origin");
+    expect(new Headers(init.headers).get("accept")).toBe("application/json");
     expect(String(init.body)).toContain("next=%2F");
 
-    // The navigation is the client router's, not a rendered redirect: a redirect inside the response
-    // would hold this page unchanged for as long as the destination takes to render.
-    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/"));
+    await waitFor(() => expect(navigateDocument).toHaveBeenCalledWith("/"));
   });
 
   it("submits for Enter on the keyboard too", async () => {
@@ -129,13 +139,11 @@ describe("SignOutMenuItem", () => {
     fireEvent.click(item);
     await waitFor(() => expect(item.textContent).toBe("Signing out…"));
 
-    // A closed menu over an unchanged page is how a working logout looks when it is not, so the row
-    // keeps its own pending copy until the page actually moves.
     expect(screen.getByRole("menuitem", { name: "Signing out…" })).toBeTruthy();
-    expect(router.replace).not.toHaveBeenCalled();
+    expect(navigateDocument).not.toHaveBeenCalled();
 
     release?.(endedSession());
-    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/"));
+    await waitFor(() => expect(navigateDocument).toHaveBeenCalledWith("/"));
   });
 
   it("refuses to queue a second logout behind the first", async () => {
@@ -150,26 +158,26 @@ describe("SignOutMenuItem", () => {
     fireEvent.click(item);
     fireEvent.click(item);
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
-    expect(router.replace).not.toHaveBeenCalled();
+    expect(navigateDocument).not.toHaveBeenCalled();
 
     release?.(endedSession());
-    await waitFor(() => expect(router.replace).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(navigateDocument).toHaveBeenCalledTimes(1));
   });
 
-  it("hands the control back when the request fails, because the session is still live", async () => {
+  it("hands the control back and names the failure when revocation is not proven", async () => {
     fetchMock.mockRejectedValue(new Error("offline"));
     const { item } = renderRow();
 
     fireEvent.click(item);
 
-    await waitFor(() => expect(item.textContent).toBe("Sign out"));
-    expect(router.replace).not.toHaveBeenCalled();
+    await waitFor(() => expect(item.textContent).toBe("Sign out failed"));
+    expect(item.getAttribute("aria-live")).toBe("assertive");
+    expect(navigateDocument).not.toHaveBeenCalled();
+    expect(screen.getByRole("menuitem", { name: "Sign out failed" })).toBeTruthy();
   });
 });
 
 describe("the sign-out row inside each real menu", () => {
-  // The trigger opens on pointerdown for a mouse and on Enter for a keyboard; a bare click does
-  // nothing, which is exactly how a real menu behaves.
   function openMenu(triggerName: RegExp) {
     fireEvent.keyDown(screen.getByRole("button", { name: triggerName }), { key: "Enter" });
     return screen.getByRole("menu");
@@ -197,7 +205,7 @@ describe("the sign-out row inside each real menu", () => {
 
     expect(submits()).toHaveLength(1);
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/"));
+    await waitFor(() => expect(navigateDocument).toHaveBeenCalledWith("/"));
   });
 
   it("storefront header: a buyer's Sign out row reaches the server", async () => {
@@ -221,6 +229,6 @@ describe("the sign-out row inside each real menu", () => {
     expect(String((fetchMock.mock.calls[0] as [string, RequestInit])[1].body)).toContain(
       "everywhere=0",
     );
-    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/"));
+    await waitFor(() => expect(navigateDocument).toHaveBeenCalledWith("/"));
   });
 });

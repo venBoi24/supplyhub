@@ -79,7 +79,10 @@ export function AccountMenuView({ actor }: { actor: Actor | null }) {
           </DropdownMenuItem>
         ) : null}
         <DropdownMenuSeparator />
-        <SignOutMenuItem pendingLabel={t("account.signingOut")}>
+        <SignOutMenuItem
+          pendingLabel={t("account.signingOut")}
+          errorLabel={t("account.signOutFailed")}
+        >
           <LogOut className="size-4" aria-hidden="true" />
           {t("account.signOut")}
         </SignOutMenuItem>

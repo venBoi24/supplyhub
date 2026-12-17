@@ -35,6 +35,7 @@ export function SignOutMenuItem({
   next = "/",
   className,
   pendingLabel,
+  errorLabel,
   children,
 }: {
   /** Root-relative page to land on. The route refuses anything that is not this site's own path. */
@@ -42,10 +43,12 @@ export function SignOutMenuItem({
   className?: string;
   /** Copy shown while the request is in flight, e.g. "Signing out…". */
   pendingLabel: string;
+  /** Copy shown when the server could not confirm revocation. */
+  errorLabel: string;
   children: React.ReactNode;
 }) {
   const formRef = useRef<HTMLFormElement>(null);
-  const { pending, submit } = useSignOut({ next });
+  const { pending, failed, submit } = useSignOut({ next });
 
   return (
     <form ref={formRef} method="post" action={SIGN_OUT_ENDPOINT} onSubmit={submit}>
@@ -53,7 +56,9 @@ export function SignOutMenuItem({
       <DropdownMenuItem
         className={className}
         data-pending={pending ? "true" : undefined}
+        data-failed={failed ? "true" : undefined}
         aria-disabled={pending || undefined}
+        aria-live={failed ? "assertive" : undefined}
         onSelect={(event) => {
           if (pending) {
             // A second tap while the first logout is in flight must not queue another one.
@@ -69,7 +74,7 @@ export function SignOutMenuItem({
         }}
       >
         {pending ? <Loader2 className="size-4 shrink-0 animate-spin" aria-hidden="true" /> : null}
-        {pending ? pendingLabel : children}
+        {pending ? pendingLabel : failed ? errorLabel : children}
       </DropdownMenuItem>
     </form>
   );

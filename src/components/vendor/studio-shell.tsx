@@ -85,6 +85,7 @@ export async function StudioShell({ shop, shopStatus, canTrade, children }: Stud
               <SignOutButton
                 label={t("account.signOut")}
                 pendingLabel={t("account.signingOut")}
+                errorLabel={t("account.signOutFailed")}
                 variant="ghost"
                 size="sm"
                 className="h-11 px-2.5 text-muted-foreground hover:text-foreground lg:h-9 lg:text-foreground"

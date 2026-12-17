@@ -1,40 +1,32 @@
-import { redirect } from "next/navigation";
 import { NextResponse } from "next/server";
 
 import { logger } from "@/lib/logging/logger";
-import { signOut } from "@/server/auth/config";
-import { getSessionActor } from "@/server/auth/session";
+import {
+  revokeAllAuthSessionsForUser,
+  revokeCurrentAuthSession,
+} from "@/server/auth/auth-sessions";
+import { getCurrentAuthSession } from "@/server/auth/session";
 import { getDatabase } from "@/server/db/client";
 import { isSameOriginWrite } from "@/server/security/request-origin";
 
 /**
  * The one way a session ends.
  *
- * Sign-out used to be a server action that called Auth.js with `redirectTo: "/"`. That works — the
- * cookie is cleared — but the response to the click is not the cookie deletion, it is the *rendered
- * home page*: Next streams the redirect target inside the action reply, so on this marketplace's
- * remote database the seller stares at an unchanged screen for five to eight seconds after pressing
- * the button. On a phone that reads exactly like the click was ignored, which is why the same complaint
- * came back after the menu item itself was fixed.
+ * The request is cookie-authenticated, so it is guarded against cross-site writes and the
+ * destination is restricted to a root-relative path on this site. Unlike a client-side redirect,
+ * the server answer itself carries the verdict: a JSON body for hydrated callers (`Accept:
+ * application/json`) and a 303 for plain HTML forms, always with deterministic `Set-Cookie`
+ * deletions and `Cache-Control: no-store`.
  *
- * A form that posts here is a browser navigation instead. The reply is a 302 with no page inside it,
- * so the browser commits immediately and shows its own loading state, and the work of answering the
- * next page belongs to that page. A hydrated tab can do better again: `useSignOut` posts here with
- * `fetch`, then moves the client router, which paints the route's `loading.tsx` skeleton the moment the
- * session is gone rather than waiting for any document. Both paths arrive at the same place, and the
- * no-JavaScript path is why this is a route and not an action — a React form fallback is a `javascript:`
- * URL, so a device whose hydration never arrived could not sign out at all.
- *
- * Two guards sit in front of it. `isSameOriginWrite` is required because the request is a
- * cookie-authenticated state change: without it, any page on the internet could log a signed-in seller
- * out by getting them to submit a form (a CSRF logout is a nuisance attack, and an annoying one — the
- * seller mid-verification loses nothing but trust). And the destination is never taken on trust either:
- * `next` has to be a path on this site, or this endpoint becomes an open redirect that hands a signed
- * out user to somebody else's page.
+ * Revocation is database-first. If the row (or the account's other rows, for "sign out
+ * everywhere") cannot be retired, the route answers 503 and does not delete the cookie or claim
+ * success — a logout that failed must never look like one that worked. Expired/revoked cookies
+ * are idempotent: clearing them is still a success, because there is no live session to retire.
  */
 
 /** Where the "sign out everywhere" button lands: the sign-in page, told why. */
 const EVERYWHERE_TARGET = "/sign-in?signout=all";
+const NO_STORE = "private, no-store, max-age=0, must-revalidate";
 
 /** Query strings are expected (`?next=%2Fvendor`), protocol schemes are not. */
 const SAFE_PATH = /^\/[A-Za-z0-9\-_.~:/?&=%+#]*$/;
@@ -57,44 +49,171 @@ async function readFields(request: Request): Promise<FormData | null> {
   return request.formData().catch(() => null);
 }
 
+function wantsJson(request: Request): boolean {
+  return (request.headers.get("accept") ?? "").toLowerCase().includes("application/json");
+}
+
+/** True when the browser sent any Auth.js session cookie (plain, secure-prefixed, or chunked). */
+function hasAuthSessionCookie(request: Request): boolean {
+  const cookie = request.headers.get("cookie") ?? "";
+  return /(?:^|;\s*)(?:__Secure-)?authjs\.session-token(?:\.\d+)?=/.test(cookie);
+}
+
+/**
+ * Deterministic deletions for every shape the session cookie can take: the plain HTTP name, the
+ * `__Secure-` HTTPS name, and Auth.js chunk suffixes. Both prefixes are cleared because the
+ * request itself may be served behind a proxy whose public scheme differs; a browser ignores
+ * cookies for another path/name and the matching one is deleted either way.
+ */
+function sessionCookieDeletionHeaders(): string[] {
+  const expires = "Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT";
+  const names: Array<{ name: string; secure: boolean }> = [];
+  const maxChunks = 6;
+
+  for (const [base, secure] of [
+    ["authjs.session-token", false],
+    ["__Secure-authjs.session-token", true],
+    ["authjs.callback-url", false],
+    ["__Secure-authjs.callback-url", true],
+  ] as const) {
+    const variants = base.includes("session-token")
+      ? [base, ...Array.from({ length: maxChunks }, (_, index) => `${base}.${index}`)]
+      : [base];
+    for (const name of variants) {
+      names.push({ name, secure });
+    }
+  }
+
+  return names.map(
+    ({ name, secure }) =>
+      `${name}=; Path=/; HttpOnly; SameSite=Lax; ${expires}${secure ? "; Secure" : ""}`,
+  );
+}
+
+function withCookies(response: NextResponse, cookies: string[]): NextResponse {
+  for (const cookie of cookies) {
+    response.headers.append("Set-Cookie", cookie);
+  }
+  return response;
+}
+
+function jsonResult(
+  body: Record<string, unknown>,
+  status: number,
+  cookies: string[] = [],
+): NextResponse {
+  return withCookies(
+    NextResponse.json(body, {
+      status,
+      headers: { "Cache-Control": NO_STORE, Pragma: "no-cache" },
+    }),
+    cookies,
+  );
+}
+
+function failureResponse(request: Request): NextResponse {
+  if (wantsJson(request)) {
+    return jsonResult({ ok: false, reason: "revocation_failed" }, 503);
+  }
+  return new NextResponse("Sign out failed. Please try again.", {
+    status: 503,
+    headers: {
+      "Content-Type": "text/plain; charset=utf-8",
+      "Cache-Control": NO_STORE,
+    },
+  });
+}
+
+function successResponse(request: Request, target: string): NextResponse {
+  const cookies = sessionCookieDeletionHeaders();
+
+  if (wantsJson(request)) {
+    return jsonResult({ ok: true, redirectTo: target }, 200, cookies);
+  }
+
+  return withCookies(
+    new NextResponse(null, {
+      status: 303,
+      headers: {
+        Location: target,
+        "Cache-Control": NO_STORE,
+        Pragma: "no-cache",
+      },
+    }),
+    cookies,
+  );
+}
+
 export async function POST(request: Request) {
   if (!isSameOriginWrite(request)) {
-    return NextResponse.json(
-      { ok: false, reason: "cross_origin" },
-      { status: 403, headers: { "Cache-Control": "no-store" } },
-    );
+    return jsonResult({ ok: false, reason: "cross_origin" }, 403);
   }
 
   const fields = await readFields(request);
   const everywhere = fields?.get("everywhere") === "1";
-  const actor = await getSessionActor();
+  const nextTarget = safeNext(fields?.get("next") ?? null, "/");
+  let target = everywhere ? EVERYWHERE_TARGET : nextTarget;
 
-  // Every other session this account has open, retired by the version bump the JWT check reads.
-  // The caller's own cookie is deleted below regardless, so an unauthenticated post changes nothing.
-  if (everywhere) {
-    if (!actor) redirect("/sign-in");
-
-    try {
-      await getDatabase().user.update({
-        where: { id: actor.id },
-        data: { sessionVersion: { increment: 1 } },
-      });
-    } catch (error: unknown) {
-      logger.error("auth.sign_out_everywhere_error", { actorId: actor.id, error: String(error) });
-      // Say nothing about the failure to the browser: this is a logout, and a logout that reports an
-      // error is indistinguishable from one that did not happen. The local session still ends.
-    }
+  let current;
+  try {
+    current = await getCurrentAuthSession();
+  } catch (error: unknown) {
+    logger.error("auth.sign_out_session_read_failed", { error: String(error) });
+    return failureResponse(request);
   }
 
-  await signOut({ redirect: false });
+  if (!current.sessionId) {
+    // An expired/revoked cookie on a reachable database is idempotent to clear. When a cookie
+    // was present yet Auth.js produced no session, confirm the database is actually reachable
+    // before claiming success — otherwise an outage masquerades as an already-ended session.
+    if (hasAuthSessionCookie(request)) {
+      try {
+        await getDatabase().$queryRaw`SELECT 1`;
+      } catch (error: unknown) {
+        logger.error("auth.sign_out_database_unreachable", { error: String(error) });
+        return failureResponse(request);
+      }
+    }
+    if (everywhere && !current.userId) {
+      target = "/sign-in";
+    }
+    return successResponse(request, target);
+  }
 
-  redirect(everywhere ? EVERYWHERE_TARGET : safeNext(fields?.get("next") ?? null, "/"));
+  if (!current.userId) {
+    logger.error("auth.sign_out_missing_user", {});
+    return failureResponse(request);
+  }
+
+  try {
+    if (everywhere) {
+      await revokeAllAuthSessionsForUser({
+        userId: current.userId,
+        reason: "sign_out_all",
+      });
+    } else {
+      await revokeCurrentAuthSession({
+        sessionId: current.sessionId,
+        userId: current.userId,
+        reason: "sign_out",
+      });
+    }
+  } catch (error: unknown) {
+    logger.error("auth.sign_out_revocation_failed", {
+      userId: current.userId,
+      everywhere,
+      error: String(error),
+    });
+    return failureResponse(request);
+  }
+
+  return successResponse(request, target);
 }
 
 /** A GET here cannot mean anything except a mistake, and must not clear anyone's session. */
 export async function GET() {
   return NextResponse.json(
     { ok: false, reason: "use_post" },
-    { status: 405, headers: { Allow: "POST", "Cache-Control": "no-store" } },
+    { status: 405, headers: { Allow: "POST", "Cache-Control": NO_STORE } },
   );
 }

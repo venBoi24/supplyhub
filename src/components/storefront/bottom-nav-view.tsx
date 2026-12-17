@@ -198,6 +198,7 @@ export function BottomNavView({
                 <SignOutButton
                   label={t("account.signOut")}
                   pendingLabel={t("account.signingOut")}
+                  errorLabel={t("account.signOutFailed")}
                   variant="ghost"
                   icon={
                     <LogOut className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />

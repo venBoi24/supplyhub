@@ -54,7 +54,11 @@ export function StudioAccountMenu({ name, slug }: { name: string; slug: string |
           </DropdownMenuItem>
         ) : null}
         <DropdownMenuSeparator />
-        <SignOutMenuItem className="text-destructive" pendingLabel={t("account.signingOut")}>
+        <SignOutMenuItem
+          className="text-destructive"
+          pendingLabel={t("account.signingOut")}
+          errorLabel={t("account.signOutFailed")}
+        >
           <LogOut className="size-4" aria-hidden="true" />
           {t("account.signOut")}
         </SignOutMenuItem>

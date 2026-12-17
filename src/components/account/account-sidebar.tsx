@@ -101,6 +101,7 @@ export async function AccountSidebar({
         <SignOutButton
           label={t("account.signOut")}
           pendingLabel={t("account.signingOut")}
+          errorLabel={t("account.signOutFailed")}
           variant="ghost"
           size="sm"
           formClassName="border-t border-border pt-4"

@@ -327,7 +327,8 @@
       "detailsTitle": "تفاصيل الحساب",
       "legalTitle": "الوثائق القانونية",
       "legalBody": "قواعد السوق ما زالت مشاريع عمل. تُدرَج هنا للمراجعة قبل أن يدخل أيٌّ منها حيّز النفاذ."
-    }
+    },
+    "signOutFailed": "Sign out failed. Please try again."
   },
   "cart": {
     "cart": "السلة",
@@ -882,7 +883,8 @@
     "noticeSendFailed": "لم نتمكن من إرسال هذا الرمز. حاول مرة أخرى بعد قليل.",
     "nothingToVerifyTitle": "لا شيء للتأكيد.",
     "nothingToVerifyBody": "لا توجد عملية تسجيل دخول بانتظار هذا المتصفح. ابدأ مجددًا عبر Google، أو سجّل الدخول ببريدك الإلكتروني وكلمة المرور.",
-    "useAnotherAccount": "استخدام حساب مختلف"
+    "useAnotherAccount": "استخدام حساب مختلف",
+    "noticeSessionExpired": "Your session ended after inactivity. Sign in again to continue."
   },
   "validation": {
     "emailInvalid": "أدخل بريداً إلكترونياً صحيحاً.",
@@ -4607,5 +4609,17 @@
     "statusPublished": "منشورة",
     "publishedNoticeTitle": "منشورة — نافذة من التاريخ المبيّن",
     "publishedNoticeBody": "راجع هذه الوثيقة مستشار قانوني تنزاني مؤهل ونشرتها SupplyHub، وهي تحكم الحسابات والمعاملات منذ تاريخ نفاذها. يحدّد الإصدار والبصمة أعلاه النص الذي قبله الشخص فعلاً."
+  },
+  "session": {
+    "warningTitle": "You have been inactive",
+    "warningBody": "You will be signed out in {seconds} seconds unless you continue.",
+    "expiredTitle": "You have been signed out",
+    "expiredBody": "Your session is no longer active. Sign in again to continue.",
+    "continue": "Continue session",
+    "continuing": "Continuing…",
+    "signOut": "Sign out now",
+    "signingOut": "Signing out…",
+    "continueError": "We could not confirm your session. Please try again.",
+    "signOutError": "We could not sign you out. Please try again."
   }
 }

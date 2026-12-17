@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Bricolage_Grotesque, Geist, Geist_Mono } from "next/font/google";
 
 import "./globals.css";
+import { AuthSessionGuard } from "@/components/auth/auth-session-guard";
 import { PwaRegistration } from "@/components/storefront/pwa-registration";
 import { DEFAULT_LOCALE, localeDir } from "@/i18n/config";
 import { loadDictionary } from "@/i18n/dictionary";
@@ -92,6 +93,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
           {children}
           {/* Inside the provider: it renders a translated install prompt via useT(). */}
           <PwaRegistration />
+          <AuthSessionGuard />
         </I18nProvider>
       </body>
     </html>

@@ -93,6 +93,7 @@ async function SecurityContent() {
               <SignOutButton
                 label={t("account.signOut")}
                 pendingLabel={t("account.signingOut")}
+                errorLabel={t("account.signOutFailed")}
                 variant="secondary"
                 size="sm"
                 className="w-auto"
@@ -100,6 +101,7 @@ async function SecurityContent() {
               <SignOutButton
                 label={t("account.signOutEverywhere")}
                 pendingLabel={t("account.endingSessions")}
+                errorLabel={t("account.signOutFailed")}
                 everywhere
                 variant="ghost"
                 size="sm"

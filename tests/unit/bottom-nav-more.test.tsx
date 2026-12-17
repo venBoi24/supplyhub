@@ -3,10 +3,12 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import type { ReactElement } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { router, route, fetchMock } = vi.hoisted(() => ({
+const { router, route, fetchMock, navigateDocument, reloadDocument } = vi.hoisted(() => ({
   router: { push: vi.fn(), refresh: vi.fn(), replace: vi.fn() },
   route: { path: "/products" },
   fetchMock: vi.fn(),
+  navigateDocument: vi.fn(),
+  reloadDocument: vi.fn(),
 }));
 
 // The bar reads the route through usePathname and its labels through the i18n context, and the
@@ -14,6 +16,10 @@ const { router, route, fetchMock } = vi.hoisted(() => ({
 vi.mock("next/navigation", () => ({
   usePathname: () => route.path,
   useRouter: () => router,
+}));
+vi.mock("@/components/auth/navigate-document", () => ({
+  navigateDocument,
+  reloadDocument,
 }));
 
 import { BottomNavView } from "@/components/storefront/bottom-nav-view";
@@ -41,7 +47,14 @@ function openMore() {
 beforeEach(() => {
   router.replace.mockReset();
   fetchMock.mockReset();
-  fetchMock.mockResolvedValue({ type: "opaqueredirect", ok: false, status: 0 } as Response);
+  fetchMock.mockResolvedValue({
+    type: "basic",
+    ok: true,
+    status: 200,
+    json: async () => ({ ok: true, redirectTo: "/" }),
+  } as Response);
+  navigateDocument.mockReset();
+  reloadDocument.mockReset();
   vi.stubGlobal("fetch", fetchMock);
   route.path = "/products";
 });
@@ -129,7 +142,25 @@ describe("the More sheet", () => {
 
     fireEvent.click(button);
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/"));
+    await waitFor(() => expect(navigateDocument).toHaveBeenCalledWith("/"));
+  });
+
+  it("keeps the sheet open and shows an error when sign-out cannot be proven", async () => {
+    fetchMock.mockResolvedValueOnce({ type: "opaqueredirect", ok: false, status: 0 } as Response);
+    renderBar();
+
+    const dialog = openMore();
+    const button = within(dialog).getByRole("button", { name: "Sign out" });
+    fireEvent.click(button);
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    await waitFor(() =>
+      expect(
+        within(dialog).getByRole("button", { name: "Sign out failed. Please try again." }),
+      ).toBeEnabled(),
+    );
+    expect(navigateDocument).not.toHaveBeenCalled();
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
   });
 
   it("sends a guest to sign-in and remembers where they were headed", () => {

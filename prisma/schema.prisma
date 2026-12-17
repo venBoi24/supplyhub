@@ -217,6 +217,7 @@ model User {
   courierVerificationHandoffs CourierVerificationHandoff[] @relation("CourierVerificationHandoffCreator")
   oauthAccounts               OAuthAccount[]
   signInOtps                  SignInOtp[]
+  authSessions                AuthSession[]
   auditEvents                 AuditLog[]                   @relation("AuditActor")
   cart                        Cart?
   orders                      Order[]                      @relation("CustomerOrders")
@@ -614,6 +615,28 @@ model SignInOtp {
   @@index([userId, verifiedAt])
   @@index([expiresAt])
   @@map("sign_in_otps")
+}
+
+// Server-authoritative browser session records keyed by the encrypted JWT `sid` claim.
+// The row, not the cookie, decides whether a session is still live: revocation, idle expiry
+// and absolute expiry are enforced on every protected read. Timestamps are absolute server
+// deadlines; client interaction only renews them through the authenticated activity endpoint.
+model AuthSession {
+  id                    String    @id @default(uuid()) @db.Uuid
+  userId                String    @map("user_id") @db.Uuid
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  sessionVersionAtIssue Int       @map("session_version_at_issue")
+  createdAt             DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  lastActivityAt        DateTime  @map("last_activity_at") @db.Timestamptz(6)
+  idleExpiresAt         DateTime  @map("idle_expires_at") @db.Timestamptz(6)
+  absoluteExpiresAt     DateTime  @map("absolute_expires_at") @db.Timestamptz(6)
+  revokedAt             DateTime? @map("revoked_at") @db.Timestamptz(6)
+  revokedReason         String?   @map("revoked_reason") @db.VarChar(40)
+
+  @@index([userId, revokedAt])
+  @@index([idleExpiresAt])
+  @@index([absoluteExpiresAt])
+  @@map("auth_sessions")
 }
 
 model AuditLog {

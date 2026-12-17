@@ -327,7 +327,8 @@
       "detailsTitle": "Account details",
       "legalTitle": "Legal documents",
       "legalBody": "The marketplace rules are still working drafts. They are listed here for review before any of them takes effect."
-    }
+    },
+    "signOutFailed": "Sign out failed. Please try again."
   },
   "cart": {
     "cart": "Cart",
@@ -882,7 +883,8 @@
     "noticeSendFailed": "We could not send that code. Try again in a moment.",
     "nothingToVerifyTitle": "Nothing to confirm.",
     "nothingToVerifyBody": "There is no sign-in waiting for this browser. Start again with Google, or sign in with your email and password.",
-    "useAnotherAccount": "Use a different account"
+    "useAnotherAccount": "Use a different account",
+    "noticeSessionExpired": "Your session ended after inactivity. Sign in again to continue."
   },
   "validation": {
     "emailInvalid": "Enter a valid email address.",
@@ -4607,5 +4609,17 @@
     "statusPublished": "Published",
     "publishedNoticeTitle": "Published — in effect from the date shown",
     "publishedNoticeBody": "This document has been reviewed by qualified Tanzanian legal counsel and published by SupplyHub, and it governs accounts and transactions from its effective date. The version and fingerprint above identify the exact text a person accepted."
+  },
+  "session": {
+    "warningTitle": "You have been inactive",
+    "warningBody": "You will be signed out in {seconds} seconds unless you continue.",
+    "expiredTitle": "You have been signed out",
+    "expiredBody": "Your session is no longer active. Sign in again to continue.",
+    "continue": "Continue session",
+    "continuing": "Continuing…",
+    "signOut": "Sign out now",
+    "signingOut": "Signing out…",
+    "continueError": "We could not confirm your session. Please try again.",
+    "signOutError": "We could not sign you out. Please try again."
   }
 }

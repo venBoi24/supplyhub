@@ -327,7 +327,8 @@
       "detailsTitle": "账户详情",
       "legalTitle": "法律文件",
       "legalBody": "市场规则目前仍为工作草案，在此列出仅供审阅，尚未有任何一份生效。"
-    }
+    },
+    "signOutFailed": "Sign out failed. Please try again."
   },
   "cart": {
     "cart": "购物车",
@@ -882,7 +883,8 @@
     "noticeSendFailed": "我们无法发送该验证码。请稍后重试。",
     "nothingToVerifyTitle": "没有需要确认的内容。",
     "nothingToVerifyBody": "此浏览器没有待处理的登录。请重新使用 Google 登录，或使用邮箱和密码登录。",
-    "useAnotherAccount": "使用其他账号"
+    "useAnotherAccount": "使用其他账号",
+    "noticeSessionExpired": "Your session ended after inactivity. Sign in again to continue."
   },
   "validation": {
     "emailInvalid": "请输入有效的电子邮箱地址。",
@@ -4607,5 +4609,17 @@
     "statusPublished": "已发布",
     "publishedNoticeTitle": "已发布——自所示日期起生效",
     "publishedNoticeBody": "本文件已经坦桑尼亚合格法律顾问审阅并由 SupplyHub 发布，自其生效日起约束账户与交易。上方的版本与指纹可确定当事人实际接受的文字。"
+  },
+  "session": {
+    "warningTitle": "You have been inactive",
+    "warningBody": "You will be signed out in {seconds} seconds unless you continue.",
+    "expiredTitle": "You have been signed out",
+    "expiredBody": "Your session is no longer active. Sign in again to continue.",
+    "continue": "Continue session",
+    "continuing": "Continuing…",
+    "signOut": "Sign out now",
+    "signingOut": "Signing out…",
+    "continueError": "We could not confirm your session. Please try again.",
+    "signOutError": "We could not sign you out. Please try again."
   }
 }

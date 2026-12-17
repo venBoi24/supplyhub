@@ -92,6 +92,7 @@ async function SignInContent({
           : queryValue(params.signout) === "all"
             ? t("auth.noticeSignoutAll")
             : null;
+  const expiredNotice = queryValue(params.expired) === "1";
 
   return (
     <>
@@ -106,7 +107,11 @@ async function SignInContent({
         description={t("auth.signInIntroBody")}
       />
 
-      {notice ? (
+      {expiredNotice ? (
+        <Notice tone="warning" className="mb-6">
+          {t("auth.noticeSessionExpired")}
+        </Notice>
+      ) : notice ? (
         <Notice tone="success" className="mb-6">
           {notice}
         </Notice>

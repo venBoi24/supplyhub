@@ -123,6 +123,7 @@ export function AdminHeader({ adminName, adminEmail, notifications }: AdminHeade
             <SignOutButton
               label={t("account.signOut")}
               pendingLabel={t("account.signingOut")}
+              errorLabel={t("account.signOutFailed")}
               aria-label={t("account.signOut")}
               variant="secondary"
               size="sm"
