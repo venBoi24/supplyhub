@@ -27,6 +27,17 @@ const ROLE_LABEL_KEYS: Partial<Record<UserRole, string>> = {
   COURIER: "account.role.courier",
 };
 
+/** The sections of this page, in the order they appear. The index links to these ids. */
+const SETTINGS_SECTIONS = [
+  { id: "profile", labelKey: "account.settings.profileTitle" },
+  { id: "email", labelKey: "account.settings.emailTitle" },
+  { id: "password", labelKey: "account.settings.passwordTitle" },
+  { id: "language", labelKey: "account.settings.languageTitle" },
+  { id: "sessions", labelKey: "account.settings.sessionsTitle" },
+  { id: "details", labelKey: "account.settings.detailsTitle" },
+  { id: "legal", labelKey: "account.settings.legalTitle" },
+] as const;
+
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getServerI18n();
   return {
@@ -36,18 +47,23 @@ export async function generateMetadata(): Promise<Metadata> {
   };
 }
 
-export default function AccountSettingsPage() {
+export default function AccountSettingsPage({ searchParams }: PageProps<"/account/settings">) {
   return (
     <Suspense fallback={<SettingsSkeleton />}>
-      <SettingsContent />
+      <SettingsContent searchParams={searchParams} />
     </Suspense>
   );
 }
 
-async function SettingsContent() {
-  const [{ t, formatDate }, actor] = await Promise.all([
+async function SettingsContent({
+  searchParams,
+}: {
+  searchParams: PageProps<"/account/settings">["searchParams"];
+}) {
+  const [{ t, formatDate }, actor, params] = await Promise.all([
     getServerI18n(),
     requireActor("/account/settings"),
+    searchParams,
   ]);
   const [profile, acceptance] = await Promise.all([
     getAccountProfile(actor.id),
@@ -66,6 +82,10 @@ async function SettingsContent() {
     );
   }
 
+  const verification = Array.isArray(params.verification)
+    ? params.verification[0]
+    : params.verification;
+
   return (
     <div className="space-y-6">
       <header className="border-b border-border pb-6">
@@ -77,6 +97,33 @@ async function SettingsContent() {
           {t("account.settings.intro")}
         </p>
       </header>
+
+      {verification === "sent" ? (
+        <Notice tone="success">{t("account.noticeEmailSent")}</Notice>
+      ) : null}
+      {verification === "slow-down" ? (
+        <Notice tone="warning">{t("account.noticeTooManyEmails")}</Notice>
+      ) : null}
+
+      {/* One index of every section on this page, so nothing has to be hunted for. */}
+      <nav
+        aria-label={t("account.settings.settingsIndexTitle")}
+        className="rounded-xl border border-border bg-surface px-4 py-3 lg:sticky lg:top-24 lg:z-10"
+      >
+        <p className="eyebrow text-muted-foreground">{t("account.settings.settingsIndexTitle")}</p>
+        <ul className="mt-2 flex flex-wrap gap-1.5">
+          {SETTINGS_SECTIONS.map((section) => (
+            <li key={section.id}>
+              <a
+                href={`#settings-${section.id}`}
+                className="inline-flex min-h-9 items-center rounded-lg px-3 text-xs font-medium text-muted-foreground transition-colors hover:bg-surface-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-surface focus-visible:outline-none"
+              >
+                {t(section.labelKey)}
+              </a>
+            </li>
+          ))}
+        </ul>
+      </nav>
 
       <Section
         id="profile"
@@ -279,7 +326,7 @@ function Section({
   return (
     <section
       aria-labelledby={`settings-${id}`}
-      className="overflow-hidden rounded-xl border border-border bg-surface"
+      className="scroll-mt-28 overflow-hidden rounded-xl border border-border bg-surface"
     >
       <div className="border-b border-border px-5 py-4">
         <h2

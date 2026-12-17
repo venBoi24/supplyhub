@@ -20,9 +20,10 @@ const DESTINATIONS: [string, string][] = [
   ["Wishlist", "/account/wishlist"],
   ["Notifications", "/account/notifications"],
   ["Orders", "/account/orders"],
+  ["Deliveries", "/account/deliveries"],
   ["Cart", "/cart"],
   ["Settings", "/account/settings"],
-  // Public reading material, so it rides the desktop rail but never the five-target bar.
+  // Public reading material, so it rides the desktop rail but never the phone bar.
   ["Legal", "/legal"],
 ];
 
@@ -43,7 +44,7 @@ afterEach(() => {
 });
 
 describe("AccountNav", () => {
-  it("exposes all seven destinations under the account menu landmark", () => {
+  it("exposes all eight destinations under the account menu landmark", () => {
     renderNav();
 
     const nav = screen.getByRole("navigation", { name: "Account menu" });
@@ -51,6 +52,32 @@ describe("AccountNav", () => {
     for (const [label, href] of DESTINATIONS) {
       expect(within(nav).getByRole("link", { name: label })).toHaveAttribute("href", href);
     }
+  });
+
+  it("has no secondary More section for the buyer destinations", () => {
+    renderNav();
+
+    const nav = screen.getByRole("navigation", { name: "Account menu" });
+
+    // Every buyer destination is in the rail itself, so nothing hides behind a second menu.
+    expect(within(nav).queryByRole("link", { name: "More" })).toBeNull();
+    expect(within(nav).getAllByRole("link")).toHaveLength(DESTINATIONS.length);
+  });
+
+  it("gives the phone bar the deliveries tab as well as the rail", () => {
+    render(
+      <I18nProvider>
+        <AccountNav variant="bottom" />
+      </I18nProvider>,
+    );
+
+    const bar = screen.getByRole("navigation", { name: "Account menu" });
+
+    // Deliveries is a bar tab of its own, so a phone reaches it without the toolbar.
+    expect(within(bar).getByRole("link", { name: "Deliveries" })).toHaveAttribute(
+      "href",
+      "/account/deliveries",
+    );
   });
 
   it("marks only the dashboard current on /account", () => {
@@ -110,7 +137,7 @@ describe("AccountNav", () => {
     }
   });
 
-  it("replaces the strip with a fixed five-target bar on small screens", () => {
+  it("replaces the strip with a fixed six-target bar on small screens", () => {
     render(
       <I18nProvider>
         <AccountNav variant="bottom" />
@@ -121,12 +148,19 @@ describe("AccountNav", () => {
 
     expect(nav.className).toContain("fixed");
     expect(nav.className).toContain("lg:hidden");
-    // Alerts belong to the toolbar, so the bar keeps five comfortable targets at 320px.
+    // Alerts belong to the toolbar, so the bar keeps six comfortable targets at 320px.
     expect(
       within(nav)
         .getAllByRole("link")
         .map((link) => link.getAttribute("href")),
-    ).toEqual(["/account", "/account/wishlist", "/account/orders", "/cart", "/account/settings"]);
+    ).toEqual([
+      "/account",
+      "/account/wishlist",
+      "/account/orders",
+      "/account/deliveries",
+      "/cart",
+      "/account/settings",
+    ]);
   });
 
   it("marks the current bar item and keeps the desktop rail ahead of it", () => {

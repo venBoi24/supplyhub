@@ -268,7 +268,14 @@ describe("every role's dock answers the same way", () => {
       name: "account",
       path: "/account/orders",
       view: <AccountNav variant="bottom" unreadCount={0} />,
-      hrefs: ["/account", "/account/wishlist", "/account/orders", "/cart", "/account/settings"],
+      hrefs: [
+        "/account",
+        "/account/wishlist",
+        "/account/orders",
+        "/account/deliveries",
+        "/cart",
+        "/account/settings",
+      ],
     },
     {
       name: "courier",

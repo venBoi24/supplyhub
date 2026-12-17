@@ -42,17 +42,15 @@ describe("AccountToolbar", () => {
     expect(region).toHaveTextContent("amina@example.com");
   });
 
-  it("links alerts and deliveries, the two places the bottom bar cannot hold", async () => {
+  it("links alerts, the one destination the bottom bar cannot hold", async () => {
     await renderToolbar(0);
 
     expect(screen.getByRole("link", { name: "Notifications" })).toHaveAttribute(
       "href",
       "/account/notifications",
     );
-    expect(screen.getByRole("link", { name: "Deliveries" })).toHaveAttribute(
-      "href",
-      "/account/deliveries",
-    );
+    // Deliveries is a bar tab of its own now, so the toolbar does not repeat it.
+    expect(screen.queryByRole("link", { name: "Deliveries" })).toBeNull();
   });
 
   it.each([

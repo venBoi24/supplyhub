@@ -1,4 +1,4 @@
-import { Bell, Truck } from "lucide-react";
+import { Bell } from "lucide-react";
 import Link from "next/link";
 
 import { getServerI18n } from "@/i18n/server";
@@ -14,9 +14,9 @@ export interface AccountToolbarProfile {
  * The account sub-header for phones and tablets, where the desktop rail is gone.
  *
  * It carries the two things the bottom bar cannot: the identity block that the rail shows
- * on desktop, and the links that would otherwise be a sixth and seventh bar item — the
- * buyer's real alerts inbox and their deliveries. Sign out stays one tap away in the site
- * header's account menu and on the settings page.
+ * on desktop, and the buyer's real alerts inbox, which is the seventh destination and so
+ * stays here. Deliveries is a bar tab of its own now. Sign out stays one tap away in the
+ * site header's account menu and on the settings page.
  */
 export async function AccountToolbar({
   profile,
@@ -56,14 +56,6 @@ export async function AccountToolbar({
       </div>
 
       <div className="flex shrink-0 items-center gap-1">
-        <Link
-          href="/account/deliveries"
-          className="inline-flex h-11 items-center gap-1.5 rounded-lg bg-surface-muted px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-border/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-surface focus-visible:outline-none"
-        >
-          <Truck className="size-4 shrink-0" aria-hidden="true" />
-          <span className="hidden min-[380px]:inline">{t("account.shell.deliveries")}</span>
-        </Link>
-
         <Link
           href="/account/notifications"
           aria-label={

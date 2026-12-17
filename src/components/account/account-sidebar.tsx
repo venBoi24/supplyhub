@@ -1,7 +1,7 @@
-import { Store, Truck } from "lucide-react";
+import { Store } from "lucide-react";
 import Link from "next/link";
 
-import { AccountNav } from "@/components/account/account-nav";
+import { ACCOUNT_NAV_ITEM_CLASS, AccountNav } from "@/components/account/account-nav";
 import { Badge } from "@/components/ui/badge";
 import { SignOutButton } from "@/components/auth/sign-out-button";
 import type { UserStatus } from "@/generated/prisma/enums";
@@ -17,13 +17,13 @@ export interface AccountSidebarProfile {
   vendor: { name: string } | null;
 }
 
-const RAIL_ITEM =
-  "flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm font-medium text-muted-foreground transition-colors hover:bg-surface-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-surface focus-visible:outline-none";
-
 /**
  * The account shell's navigation rail, desktop only. Below `lg` the destinations move to
  * the fixed account bottom bar and the identity block plus alerts move to the account
  * toolbar, so nothing here needs a mobile shape.
+ *
+ * Every buyer destination sits in one list — nothing is parked behind a second menu —
+ * and a role's own workspace follows it for the accounts that have one.
  */
 export async function AccountSidebar({
   profile,
@@ -41,9 +41,6 @@ export async function AccountSidebar({
     profile.vendor ? { href: "/vendor", label: t("account.studioWorkspace"), icon: Store } : null,
     profile.role === "ADMIN"
       ? { href: "/admin/vendors", label: t("account.vendorApplications"), icon: Store }
-      : null,
-    profile.role === "COURIER"
-      ? { href: "/courier", label: t("account.courierWorkspace"), icon: Store }
       : null,
   ].filter((entry): entry is { href: string; label: string; icon: typeof Store } => Boolean(entry));
 
@@ -82,21 +79,25 @@ export async function AccountSidebar({
           </div>
         </div>
 
-        <AccountNav variant="rail" unreadCount={unreadCount} />
-
-        <div className="space-y-1 border-t border-border pt-4">
-          <p className="eyebrow px-3 pb-1 text-muted-foreground">{t("account.shell.more")}</p>
-          <Link href="/account/deliveries" className={RAIL_ITEM}>
-            <Truck className="size-4 shrink-0" aria-hidden="true" />
-            {t("account.shell.deliveries")}
-          </Link>
-          {workspaceLinks.map(({ href, label, icon: Icon }) => (
-            <Link key={href} href={href} className={RAIL_ITEM}>
-              <Icon className="size-4 shrink-0" aria-hidden="true" />
-              {label}
-            </Link>
-          ))}
-        </div>
+        <AccountNav variant="rail" unreadCount={unreadCount}>
+          {workspaceLinks.length > 0 ? (
+            <div className="mt-4 space-y-1 border-t border-border pt-4">
+              <p className="eyebrow px-3 pb-1 text-muted-foreground">
+                {t("account.workspaceHeading")}
+              </p>
+              {workspaceLinks.map(({ href, label, icon: Icon }) => (
+                <Link
+                  key={href}
+                  href={href}
+                  className={`${ACCOUNT_NAV_ITEM_CLASS} text-muted-foreground hover:bg-surface-muted hover:text-foreground`}
+                >
+                  <Icon className="size-4 shrink-0" aria-hidden="true" />
+                  <span className="min-w-0 truncate">{label}</span>
+                </Link>
+              ))}
+            </div>
+          ) : null}
+        </AccountNav>
 
         <SignOutButton
           label={t("account.signOut")}

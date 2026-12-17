@@ -279,7 +279,6 @@
       "cart": "Kikapu",
       "settings": "Mipangilio",
       "deliveries": "Mituma",
-      "more": "Zaidi",
       "legal": "Kisheria"
     },
     "settings": {
@@ -326,9 +325,25 @@
       "sessionsNote": "Kutoka kila mahali huzisha vipindi vyako kwenye kivinjari chote, ikiwemo hiki.",
       "detailsTitle": "Maelezo ya akaunti",
       "legalTitle": "Nyaraka za kisheria",
-      "legalBody": "Kanuni za soko bali ni rasimu za kazi. Zimeorodheshwa hapa ili zikaguliwe kabla moja yoyote haijatumika."
+      "legalBody": "Kanuni za soko bali ni rasimu za kazi. Zimeorodheshwa hapa ili zikaguliwe kabla moja yoyote haijatumika.",
+      "settingsIndexTitle": "Sehemu za mipangilio"
     },
-    "signOutFailed": "Sign out failed. Please try again."
+    "signOutFailed": "Sign out failed. Please try again.",
+    "workspaceHeading": "Nyara",
+    "statWishlist": "Bidhaa zilizohifadhiwa",
+    "wishlistHeading": "Bidhaa zilizohifadhiwa",
+    "wishlistBody": "Bidhaa ulizohifadhi kwenye kifaa hiki.",
+    "wishlistEmpty": "Hakuna kilichohifadhiwa bado. Tumia moyo kwenye bidhaa yoyote ili kuiweka hapa.",
+    "cartHeading": "Kikapu chako",
+    "cartItems": "Bidhaa {count}",
+    "cartEmpty": "Kikapu chako ni tupu. Ongeza bidhaa ili kuanza.",
+    "notificationsHeading": "Taarifa za hivi karibuni",
+    "notificationsEmpty": "Hakuna jipya kwa sasa.",
+    "panelUnavailable": "Hatukuweza kupakia hii kwa sasa.",
+    "statUnavailable": "Haipatikani",
+    "backToAccount": "Rudi kwenye akaunti yako",
+    "errorTitle": "Akaunti yako hawezi kupakiwa",
+    "errorBody": "Hitilafu imetokea wakati ukurasa huu unapakia. Hakuna kilichobadilika — jaribu tena, au rudi kwenye akaunti yako."
   },
   "cart": {
     "cart": "Kikapu",

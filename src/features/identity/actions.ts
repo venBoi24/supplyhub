@@ -419,13 +419,13 @@ export async function resendVerificationAction(): Promise<void> {
   const actor = await getSessionActor();
 
   if (!actor) {
-    redirect("/sign-in?next=/account");
+    redirect("/sign-in?next=/account/settings");
   }
 
   if (
     !consumeRateLimits([{ key: `verify:resend:${actor.id}`, rule: AUTH_RATE_LIMITS.resendByUser }])
   ) {
-    redirect("/account?verification=slow-down");
+    redirect("/account/settings?verification=slow-down");
   }
 
   const user = await getDatabase().user.findUnique({
@@ -442,7 +442,9 @@ export async function resendVerificationAction(): Promise<void> {
     }
   }
 
-  redirect("/account?verification=sent");
+  // The notice lands on the page that owns the control, so the buyer sees the result
+  // of the click they just made instead of a dashboard they did not ask for.
+  redirect("/account/settings?verification=sent");
 }
 
 /**

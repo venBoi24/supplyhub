@@ -352,11 +352,12 @@ describe("the buyer's bars", () => {
       "/account",
       "/account/wishlist",
       "/account/orders",
+      "/account/deliveries",
       "/cart",
       "/account/settings",
     ]);
 
-    // Alerts live in the account top bar, so they cannot become a sixth dock cell.
+    // Alerts live in the account top bar, so they cannot become a seventh dock cell.
     expect(dockHrefs(dock).filter((href) => href.includes("notifications"))).toEqual([]);
     const active = dock.querySelector('a[href="/account"]');
     expect(active?.getAttribute("aria-current")).toBe("page");

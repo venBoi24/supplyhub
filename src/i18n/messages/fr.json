@@ -279,7 +279,6 @@
       "cart": "Panier",
       "settings": "Paramètres",
       "deliveries": "Livraisons",
-      "more": "Plus",
       "legal": "Mentions légales"
     },
     "settings": {
@@ -326,9 +325,25 @@
       "sessionsNote": "La déconnexion globale met fin à vos sessions sur tous les navigateurs, y compris celui-ci.",
       "detailsTitle": "Détails du compte",
       "legalTitle": "Documents juridiques",
-      "legalBody": "Les règles de la place de marché restent des projets de travail. Elles sont listées ici pour relecture avant d'avoir un quelconque effet."
+      "legalBody": "Les règles de la place de marché restent des projets de travail. Elles sont listées ici pour relecture avant d'avoir un quelconque effet.",
+      "settingsIndexTitle": "Sections des paramètres"
     },
-    "signOutFailed": "Sign out failed. Please try again."
+    "signOutFailed": "Sign out failed. Please try again.",
+    "workspaceHeading": "Espaces de travail",
+    "statWishlist": "Produits enregistrés",
+    "wishlistHeading": "Produits enregistrés",
+    "wishlistBody": "Les produits que vous avez enregistrés sur cet appareil.",
+    "wishlistEmpty": "Rien d’enregistré pour l’instant. Utilisez le cœur sur un produit pour le garder ici.",
+    "cartHeading": "Votre panier",
+    "cartItems": "{count} articles",
+    "cartEmpty": "Votre panier est vide. Ajoutez un article pour commencer.",
+    "notificationsHeading": "Dernières mises à jour",
+    "notificationsEmpty": "Rien de nouveau pour le moment.",
+    "panelUnavailable": "Impossible de charger ceci pour le moment.",
+    "statUnavailable": "Indisponible",
+    "backToAccount": "Retour à votre compte",
+    "errorTitle": "Votre compte n’a pas pu se charger",
+    "errorBody": "Une erreur s’est produite lors du chargement de cette page. Rien n’a été modifié — réessayez ou revenez à votre compte."
   },
   "cart": {
     "cart": "Panier",

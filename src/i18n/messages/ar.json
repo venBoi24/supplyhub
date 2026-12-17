@@ -279,7 +279,6 @@
       "cart": "سلة التسوق",
       "settings": "الإعدادات",
       "deliveries": "التوصيل",
-      "more": "المزيد",
       "legal": "قانوني"
     },
     "settings": {
@@ -326,9 +325,25 @@
       "sessionsNote": "تسجيل الخروج من كل الأجهزة ينهي جلساتك في كل المتصفحات، بما فيها هذا المتصفح.",
       "detailsTitle": "تفاصيل الحساب",
       "legalTitle": "الوثائق القانونية",
-      "legalBody": "قواعد السوق ما زالت مشاريع عمل. تُدرَج هنا للمراجعة قبل أن يدخل أيٌّ منها حيّز النفاذ."
+      "legalBody": "قواعد السوق ما زالت مشاريع عمل. تُدرَج هنا للمراجعة قبل أن يدخل أيٌّ منها حيّز النفاذ.",
+      "settingsIndexTitle": "أقسام الإعدادات"
     },
-    "signOutFailed": "Sign out failed. Please try again."
+    "signOutFailed": "Sign out failed. Please try again.",
+    "workspaceHeading": "مساحات العمل",
+    "statWishlist": "المنتجات المحفوظة",
+    "wishlistHeading": "المنتجات المحفوظة",
+    "wishlistBody": "المنتجات التي حفظتها على هذا الجهاز.",
+    "wishlistEmpty": "لا شيء محفوظ بعد. استخدم القلب على أي منتج للاحتفاظ به هنا.",
+    "cartHeading": "سلتك",
+    "cartItems": "{count} عناصر",
+    "cartEmpty": "سلتك فارغة. أضف شيئًا للبدء.",
+    "notificationsHeading": "آخر التحديثات",
+    "notificationsEmpty": "لا جديد الآن.",
+    "panelUnavailable": "تعذر تحميل هذا الآن.",
+    "statUnavailable": "غير متاح",
+    "backToAccount": "العودة إلى حسابك",
+    "errorTitle": "تعذّر تحميل حسابك",
+    "errorBody": "حدث خطأ أثناء تحميل هذه الصفحة. لم يتغيّر أي شيء — حاول مرة أخرى، أو عد إلى حسابك."
   },
   "cart": {
     "cart": "السلة",

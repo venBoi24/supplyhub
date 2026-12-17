@@ -279,7 +279,6 @@
       "cart": "购物车",
       "settings": "设置",
       "deliveries": "配送",
-      "more": "更多",
       "legal": "法律"
     },
     "settings": {
@@ -326,9 +325,25 @@
       "sessionsNote": "全部退出将结束您在所有浏览器中的会话，包括当前浏览器。",
       "detailsTitle": "账户详情",
       "legalTitle": "法律文件",
-      "legalBody": "市场规则目前仍为工作草案，在此列出仅供审阅，尚未有任何一份生效。"
+      "legalBody": "市场规则目前仍为工作草案，在此列出仅供审阅，尚未有任何一份生效。",
+      "settingsIndexTitle": "设置分区"
     },
-    "signOutFailed": "Sign out failed. Please try again."
+    "signOutFailed": "Sign out failed. Please try again.",
+    "workspaceHeading": "工作台",
+    "statWishlist": "已保存商品",
+    "wishlistHeading": "已保存商品",
+    "wishlistBody": "你保存在此设备上的商品。",
+    "wishlistEmpty": "还没有收藏任何商品。在任意商品上点击心形即可保存在这里。",
+    "cartHeading": "你的购物车",
+    "cartItems": "{count} 件商品",
+    "cartEmpty": "购物车是空的。添加商品即可开始。",
+    "notificationsHeading": "最新动态",
+    "notificationsEmpty": "暂时没有新消息。",
+    "panelUnavailable": "暂时无法加载此内容。",
+    "statUnavailable": "不可用",
+    "backToAccount": "返回你的账户",
+    "errorTitle": "无法加载你的账户",
+    "errorBody": "加载此页面时出错。没有任何更改 — 请重试，或返回你的账户。"
   },
   "cart": {
     "cart": "购物车",

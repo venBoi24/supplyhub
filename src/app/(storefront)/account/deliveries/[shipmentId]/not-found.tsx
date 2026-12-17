@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import { PackageSearch } from "lucide-react";
 import Link from "next/link";
 
-import { PageShell } from "@/components/storefront/page-shell";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { getServerI18n } from "@/i18n/server";
@@ -18,12 +17,15 @@ export async function generateMetadata(): Promise<Metadata> {
 /**
  * Returned for both "does not exist" and "belongs to another buyer" so the page never
  * reveals whether a shipment id exists for someone else.
+ *
+ * The buyer is not left here with a dead end: the actions lead back to the deliveries
+ * list, to their orders, and to their account, which is the shell this page lives in.
  */
 export default async function BuyerShipmentNotFound() {
   const { t } = await getServerI18n();
 
   return (
-    <PageShell className="pt-10 sm:pt-14">
+    <div className="py-6 lg:py-10">
       <EmptyState
         icon={<PackageSearch className="size-5" aria-hidden="true" />}
         title={t("delivery.buyer.missingTitle")}
@@ -35,8 +37,11 @@ export default async function BuyerShipmentNotFound() {
         <Button asChild variant="secondary">
           <Link href="/account/orders">{t("delivery.buyer.viewOrders")}</Link>
         </Button>
+        <Button asChild variant="ghost">
+          <Link href="/account">{t("account.backToAccount")}</Link>
+        </Button>
       </EmptyState>
-    </PageShell>
+    </div>
   );
 }
 

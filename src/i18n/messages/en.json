@@ -279,7 +279,6 @@
       "cart": "Cart",
       "settings": "Settings",
       "deliveries": "Deliveries",
-      "more": "More",
       "legal": "Legal"
     },
     "settings": {
@@ -326,9 +325,25 @@
       "sessionsNote": "Signing out everywhere ends your sessions on every browser, including this one.",
       "detailsTitle": "Account details",
       "legalTitle": "Legal documents",
-      "legalBody": "The marketplace rules are still working drafts. They are listed here for review before any of them takes effect."
+      "legalBody": "The marketplace rules are still working drafts. They are listed here for review before any of them takes effect.",
+      "settingsIndexTitle": "Settings sections"
     },
-    "signOutFailed": "Sign out failed. Please try again."
+    "signOutFailed": "Sign out failed. Please try again.",
+    "workspaceHeading": "Workspaces",
+    "statWishlist": "Saved items",
+    "wishlistHeading": "Saved items",
+    "wishlistBody": "Items you saved on this device.",
+    "wishlistEmpty": "Nothing saved yet. Use the heart on any product to keep it here.",
+    "cartHeading": "Your cart",
+    "cartItems": "{count} items",
+    "cartEmpty": "Your cart is empty. Add something to get started.",
+    "notificationsHeading": "Latest updates",
+    "notificationsEmpty": "Nothing new right now.",
+    "panelUnavailable": "We couldn't load this just now.",
+    "statUnavailable": "Unavailable",
+    "backToAccount": "Back to your account",
+    "errorTitle": "Your account could not load",
+    "errorBody": "Something went wrong while loading this page. Nothing was changed — try again, or head back to your account."
   },
   "cart": {
     "cart": "Cart",

@@ -60,7 +60,11 @@ vi.mock("@/i18n/server", () => ({
   }),
 }));
 
-import { changePasswordAction, updateAccountProfileAction } from "@/features/identity/actions";
+import {
+  changePasswordAction,
+  resendVerificationAction,
+  updateAccountProfileAction,
+} from "@/features/identity/actions";
 import { readNotificationLinks } from "@/features/account/notifications";
 
 const actor = { id: "user_1", role: "CUSTOMER", email: "amina@example.com", name: "Amina Juma" };
@@ -251,5 +255,29 @@ describe("readNotificationLinks", () => {
     expect(
       readNotificationLinks({ shipmentNumber: "x".repeat(40) }).shipmentNumber,
     ).toBeUndefined();
+  });
+});
+
+describe("resendVerificationAction", () => {
+  it("sends the mail and lands the buyer back on the settings page that asked for it", async () => {
+    state.userFindUnique.mockResolvedValue({
+      id: "user_1",
+      email: "amina@example.com",
+      emailVerifiedAt: null,
+      status: "ACTIVE",
+    });
+
+    await expect(resendVerificationAction()).rejects.toThrow(
+      "redirect:/account/settings?verification=sent",
+    );
+  });
+
+  it("reports the slow-down on the same page when the limit is spent", async () => {
+    state.consumeRateLimits.mockReturnValue(false);
+
+    await expect(resendVerificationAction()).rejects.toThrow(
+      "redirect:/account/settings?verification=slow-down",
+    );
+    expect(state.userFindUnique).not.toHaveBeenCalled();
   });
 });

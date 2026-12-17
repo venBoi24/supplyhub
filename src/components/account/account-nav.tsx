@@ -8,10 +8,12 @@ import {
   Scale,
   Settings,
   ShoppingCart,
+  Truck,
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import type { ReactNode } from "react";
 
 import { MobileDock, MobileDockTab } from "@/components/mobile/mobile-chrome";
 import { useScrollTuck } from "@/components/mobile/use-scroll-tuck";
@@ -27,17 +29,24 @@ interface AccountNavItem {
   /** The cart lives outside the account tree, so it is only current on itself. */
   external?: boolean;
   /**
-   * A phone bar has room for five comfortable targets at 320px, so alerts stay out of it
+   * A phone bar has room for six comfortable targets at 320px, so alerts stay out of it
    * and live in the account top bar instead.
    */
   bottomBar?: boolean;
 }
 
+/** One row, so the rail, the phone bar and the role links all look the same. */
+export const ACCOUNT_NAV_ITEM_CLASS =
+  "inline-flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none";
+
 /**
  * One list, two shapes: a vertical rail inside the desktop sidebar and a fixed bar above
  * the home indicator below `lg`. Keeping them in one component means the destinations
  * cannot drift apart between breakpoints, and the bottom bar reuses the rail's icons and
- * order so the same five places look and read the same way on every screen.
+ * order so the same six places look and read the same way on every screen.
+ *
+ * Every buyer destination is in this list. Nothing a buyer needs is left behind a second
+ * menu, so the account rail is the whole of the account navigation.
  */
 export const ACCOUNT_NAV_ITEMS: readonly AccountNavItem[] = [
   {
@@ -51,6 +60,12 @@ export const ACCOUNT_NAV_ITEMS: readonly AccountNavItem[] = [
   { href: "/account/notifications", labelKey: "account.shell.notifications", icon: Bell },
   { href: "/account/orders", labelKey: "account.shell.orders", icon: Package, bottomBar: true },
   {
+    href: "/account/deliveries",
+    labelKey: "account.shell.deliveries",
+    icon: Truck,
+    bottomBar: true,
+  },
+  {
     href: "/cart",
     labelKey: "account.shell.cart",
     icon: ShoppingCart,
@@ -63,7 +78,7 @@ export const ACCOUNT_NAV_ITEMS: readonly AccountNavItem[] = [
     icon: Settings,
     bottomBar: true,
   },
-  // The document pack is public, so it belongs on the desktop rail but never in the five-target bar.
+  // The document pack is public, so it belongs on the desktop rail but never in the phone bar.
   { href: "/legal", labelKey: "account.shell.legal", icon: Scale },
 ];
 
@@ -79,10 +94,13 @@ export function AccountNav({
   variant,
   unreadCount = 0,
   className,
+  children,
 }: {
   variant: "rail" | "bottom";
   unreadCount?: number;
   className?: string;
+  /** Role-specific workspaces, rendered in the same list as the buyer destinations. */
+  children?: ReactNode;
 }) {
   const pathname = usePathname();
   const t = useT();
@@ -107,8 +125,7 @@ export function AccountNav({
             href={item.href}
             aria-current={active ? "page" : undefined}
             className={cn(
-              "inline-flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm font-medium transition-colors",
-              "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none",
+              ACCOUNT_NAV_ITEM_CLASS,
               active
                 ? "bg-accent-soft text-accent"
                 : "text-muted-foreground hover:bg-surface-muted hover:text-foreground",
@@ -124,6 +141,7 @@ export function AccountNav({
           </Link>
         );
       })}
+      {children}
     </nav>
   );
 }
@@ -146,7 +164,15 @@ function AccountBottomDock({
   const tucked = useScrollTuck();
 
   return (
-    <MobileDock dockName="account" label={t("account.menu")} tucked={tucked}>
+    <MobileDock
+      dockName="account"
+      label={t("account.menu")}
+      tucked={tucked}
+      // Six tabs need the panel's full width: with the usual padding a cell is too narrow
+      // for the "Deliveries" caption and the selection pills touch each other. The caption's
+      // own padding goes too, so the longest word still fits at 320px.
+      className="px-0 [&_span.truncate]:px-0"
+    >
       {items.map((item) => (
         <MobileDockTab
           key={item.href}
